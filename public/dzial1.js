@@ -11,41 +11,39 @@
   const TABS = [['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
     ['rozliczenia', 'Projekty i rozliczenia', 'Rozliczenia', 'Projekty'], ['oferty', 'Oferty', 'Rozliczenia'], ['rentownosc', 'Rentowność', 'Rozliczenia'],
-    ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['urzadzenia', 'Urządzenia', 'Ewidencja'], ['reklamacje', 'Reklamacje', 'Ewidencja']];
+    ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
   const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
   const KT_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
   let tab = 'harmonogram', S = null;
-  const st = { devQ: '', devTyp: '', devSt: '', devPage: 1 };
+  const st = { eqQ: '', eqW: '' };   // filtry listy sprzętu
   // Przycisk eksportu do Excela (te same filtry co na ekranie); tylko dla ról z uprawnieniem export.xlsx.
   const xl = (list, params = {}) => U().has('export.xlsx')
     ? `<a class="btn btn-secondary btn-sm btn-xl" href="/api/eksport/d1/${list}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v))}" download>Eksport do Excela</a>` : '';
 
   async function page(root, path, alive) {
     // Link z powiadomienia lub wyszukiwania może wskazać zakładkę i rekord:
-    // ?tab=serwisy&z=<zlecenie>, ?b=<budynek> (karta budynku – zakładki budynków nie ma w menu), ?tab=harmonogram&m=<montaż>, ?tab=urzadzenia&q=<numer seryjny>.
+    // ?tab=serwisy&z=<zlecenie>, ?b=<budynek> (karta budynku – zakładki budynków nie ma w menu), ?tab=harmonogram&m=<montaż>.
     const sp = U().urlParams(), want = sp.get('tab');
     // Ranking rentowności to dane finansowe firmy – tylko dla ról finansowych.
     const tabs = TABS.filter(t => t[0] !== 'rentownosc' || U().has('finance.view'));
     if (want && tabs.some(([k]) => k === want)) tab = want;
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
-    if (tab === 'urzadzenia' && sp.get('q')) { st.devQ = sp.get('q').slice(0, 80); st.devTyp = ''; st.devSt = ''; st.devPage = 1; }
     const body = U().deptFrame(root, 'Ciepłomierze i podzielniki', tabs, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
-    // Liczby działu: KPI harmonogramu i liczniki w menu (serwisy do przydzielenia, odczyty po terminie, otwarte reklamacje).
+    // Liczby działu: KPI harmonogramu i liczniki w menu (serwisy do przydzielenia, odczyty po terminie).
     S = Promise.all([api('d1/podsumowanie'), api('serwisy/podsumowanie').catch(() => null), api('odczyty/podsumowanie').catch(() => null)]);
     S.then(([d, srv, odc]) => {
       if (!alive()) return;
       if (srv) U().wsBadge(root, 'serwisy', srv.nieprzypisane, srv.po_terminie_przydzialu ? 'danger' : 'warn');
       if (odc) U().wsBadge(root, 'odczyty', odc.po_terminie, 'danger');
-      U().wsBadge(root, 'reklamacje', d.reklamacje_otwarte, 'warn');
     }).catch(() => {});
     const panel = document.createElement('div'); panel.className = 'mod-body';
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    await ({ urzadzenia, harmonogram, serwisy, odczyty, ekipy, reklamacje, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    await ({ sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);
@@ -132,33 +130,44 @@
       toast('Dodano urządzeń: ' + r.added + '.'); reload();
     } });
   }
-  async function urzadzenia(body, reload, alive) {
-    // Lista stronicowana po 100 (projekty z tysiącami podzielników); łączna liczba z nagłówka X-Total-Count.
-    const filters = { q: st.devQ, typ: st.devTyp, status: st.devSt };
-    const qs = new URLSearchParams(Object.entries({ ...filters, strona: st.devPage }).filter(([, v]) => v));
-    const resp = await fetch('/api/d1/urzadzenia?' + qs, { credentials: 'same-origin', cache: 'no-store' });
-    if (!resp.ok) { const e = new Error((await resp.json().catch(() => ({}))).error || 'Nie udało się wczytać urządzeń.'); e.status = resp.status; throw e; }
-    const list = await resp.json(), total = +resp.headers.get('X-Total-Count') || list.length, pages = Math.max(1, Math.ceil(total / 100));
+  // ---------- sprzęt wydany pracownikom (zakładka „Sprzęt”) ----------
+  // Proste wydanie: nazwa, pracownik, ilość, numer seryjny / inwentarzowy (opcjonalnie), data wydania, uwagi.
+  async function equipmentForm(e, reload, workerId) {
+    const ws = await api('d1/pracownicy-dzialu'), d = e || { quantity: 1, issued_at: U().today(), installer_id: workerId || '' };
+    const wsOpts = ws.filter(w => w.is_active || w.id === d.installer_id);
+    modal(e ? 'Sprzęt – ' + e.name : 'Wydaj sprzęt pracownikowi', `
+      ${field('eq-n', 'Nazwa sprzętu', `<input id="eq-n" name="name" required maxlength="200" value="${esc(d.name || '')}" placeholder="np. wkrętarka Makita, laptop, telefon">`)}
+      <div class="field-row">${field('eq-w', 'Pracownik', `<select id="eq-w" name="installer_id">${opts(wsOpts, d.installer_id, w => w.name + (w.position ? ' – ' + w.position : ''), w => w.id, '– nie wydano / na stanie –')}</select>`)}
+        ${field('eq-q', 'Ilość', `<input id="eq-q" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="${esc(d.quantity || 1)}">`)}</div>
+      <div class="field-row">${field('eq-s', 'Numer seryjny / inwentarzowy (opcjonalnie)', `<input id="eq-s" name="serial_no" maxlength="100" value="${esc(d.serial_no || '')}">`)}
+        ${field('eq-d', 'Data wydania', `<input id="eq-d" name="issued_at" type="date" value="${esc(d.issued_at || '')}">`)}</div>
+      ${field('eq-o', 'Uwagi', `<textarea id="eq-o" name="notes" rows="2" maxlength="2000">${esc(d.notes || '')}</textarea>`)}
+      ${wsOpts.length ? '' : '<p class="muted small">Brak pracowników – dodaj ich w zakładce Pracownicy.</p>'}
+      ${e ? `<div class="ap-actions">${U().delBtn('d1/sprzet/' + e.id, 'Sprzęt ' + e.name, '', 'Usuń sprzęt')}</div>` : ''}`,
+    { submit: e ? 'Zapisz' : 'Wydaj sprzęt', onSubmit: async f => {
+      const b = { name: val(f, 'name'), installer_id: val(f, 'installer_id') || null, quantity: val(f, 'quantity'), serial_no: val(f, 'serial_no'), issued_at: val(f, 'issued_at') || null, notes: val(f, 'notes') };
+      if (e) await api('d1/sprzet/' + e.id, { ...b, updated_at: e.updated_at }, 'PATCH'); else await api('d1/sprzet', b);
+      toast(e ? 'Sprzęt zapisany.' : 'Sprzęt wydany' + (b.installer_id ? ' pracownikowi.' : '.')); reload();
+    } });
+  }
+  async function sprzet(body, reload, alive) {
+    const qs = new URLSearchParams(Object.entries({ q: st.eqQ, pracownik: st.eqW }).filter(([, v]) => v));
+    const [list, ws] = await Promise.all([api('d1/sprzet?' + qs), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
-    if (st.devPage > pages) { st.devPage = pages; return reload(); }
-    const filtered = !!(st.devQ || st.devTyp || st.devSt);
-    body.innerHTML = `<form class="toolbar" id="df"><label class="visually-hidden" for="dq">Numer seryjny</label><input id="dq" name="q" class="select-sm" placeholder="Szukaj po numerze seryjnym, modelu, lokalizacji" value="${esc(st.devQ)}">
-        <label class="visually-hidden" for="dt">Typ</label><select id="dt" name="typ" class="select-sm"><option value="">Każdy typ</option>${Object.entries(DEV).map(([k, v]) => `<option value="${k}"${st.devTyp === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        <label class="visually-hidden" for="dst">Status</label><select id="dst" name="status" class="select-sm"><option value="">Każdy status</option>${Object.entries(DEV_ST).map(([k, v]) => `<option value="${k}"${st.devSt === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="d-new">Dodaj urządzenia</button>${xl('urzadzenia', filters)}</form>
-      <p class="muted small list-count">${filtered ? 'Znaleziono' : 'Razem'}: <b>${esc(total)}</b> ${total === 1 ? 'urządzenie' : total % 10 >= 2 && total % 10 <= 4 && (total % 100 < 12 || total % 100 > 14) ? 'urządzenia' : 'urządzeń'}${pages > 1 ? ` · strona ${st.devPage} z ${pages}` : ''}</p>
-      <section class="panel">${table(['Numer seryjny', 'Typ', 'Model', 'Budynek', 'Lokalizacja', 'Montaż', 'Status'], list.map(d => `<tr>
-        <td><button type="button" class="linkish mono-ink" data-devc="${d.id}">${esc(d.serial_no)}</button></td><td>${esc(DEV[d.type])}</td><td>${esc(d.model || '–')}</td><td>${esc(d.building_name || '–')}</td><td>${esc(d.location || '–')}</td>
-        <td class="small">${esc(d.installation_number || '–')}${d.installed_at ? '<div class="muted">' + esc(fd(d.installed_at)) + '</div>' : ''}</td>
-        <td><label class="visually-hidden" for="ds-${d.id}">Status</label><select class="status-select" id="ds-${d.id}" data-dev="${d.id}">${Object.entries(DEV_ST).map(([k, v]) => `<option value="${k}"${k === d.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td></tr>`),
-        filtered ? 'Brak urządzeń dla tego wyszukiwania.' : 'Brak urządzeń. Dodaj je przyciskiem „Dodaj urządzenia” (możesz wkleić listę numerów seryjnych).')}
-        ${pages > 1 ? `<nav class="pager" aria-label="Strony listy urządzeń"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.devPage <= 1 ? ' disabled' : ''}>← Poprzednia</button>
-          <span class="small">Strona ${st.devPage} z ${pages}</span><button type="button" class="btn btn-secondary btn-sm" data-pg="1"${st.devPage >= pages ? ' disabled' : ''}>Następna →</button></nav>` : ''}</section>`;
-    body.querySelector('#df').addEventListener('submit', e => { e.preventDefault(); st.devQ = val(e.target, 'q').trim(); st.devTyp = val(e.target, 'typ'); st.devSt = val(e.target, 'status'); st.devPage = 1; reload(); });
-    body.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { st.devPage += Number(b.dataset.pg); reload(); }));
-    body.querySelector('#d-new').addEventListener('click', () => deviceForm(null, reload));
-    body.querySelectorAll('[data-devc]').forEach(b => b.addEventListener('click', () => window.MXT_ERP.deviceCard(b.dataset.devc, reload)));
-    body.querySelectorAll('[data-dev]').forEach(s => s.addEventListener('change', async () => { try { await api('d1/urzadzenia/' + s.dataset.dev, { status: s.value }, 'PATCH'); toast('Status urządzenia zmieniony.'); } catch (e) { toast(e.message); reload(); } }));
+    const filtered = !!(st.eqQ || st.eqW);
+    body.innerHTML = `<form class="toolbar" id="eqf"><label class="visually-hidden" for="eqq">Szukaj</label><input id="eqq" name="q" class="select-sm" placeholder="Szukaj: nazwa, numer, uwagi" value="${esc(st.eqQ)}">
+        <label class="visually-hidden" for="eqw">Pracownik</label><select id="eqw" name="w" class="select-sm"><option value="">Wszyscy pracownicy</option>${ws.map(w => `<option value="${w.id}"${st.eqW === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}<option value="brak"${st.eqW === 'brak' ? ' selected' : ''}>Nie wydany (na stanie)</option></select>
+        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="eq-new">Wydaj sprzęt</button></form>
+      <section class="panel">${table(['Sprzęt', 'Pracownik', { t: 'Ilość', num: 1 }, 'Nr seryjny / inw.', 'Data wydania', 'Uwagi', ''], list.map(x => `<tr>
+        <td><button type="button" class="linkish" data-eq="${x.id}"><b>${esc(x.name)}</b></button></td>
+        <td>${x.worker_name ? esc(x.worker_name) + (x.worker_active === false ? ' ' + chip('off', 'nieaktywny') : '') : '<span class="muted">na stanie</span>'}</td>
+        <td class="num">${esc(x.quantity)}</td><td class="mono-ink">${esc(x.serial_no || '–')}</td><td>${esc(fd(x.issued_at))}</td><td class="small">${esc(x.notes || '')}</td>
+        <td><button type="button" class="btn btn-ghost btn-sm" data-eq="${x.id}">Edytuj</button></td></tr>`),
+        filtered ? 'Brak sprzętu dla wybranych filtrów.' : 'Brak sprzętu. Dodaj go przyciskiem „Wydaj sprzęt” i wybierz pracownika.')}</section>`;
+    body.querySelector('#eqf').addEventListener('submit', ev => { ev.preventDefault(); st.eqQ = val(ev.target, 'q').trim(); st.eqW = val(ev.target, 'w'); reload(); });
+    body.querySelector('#eqw').addEventListener('change', ev => { st.eqW = ev.target.value; reload(); });
+    body.querySelector('#eq-new').addEventListener('click', () => equipmentForm(null, reload, st.eqW && st.eqW !== 'brak' ? st.eqW : ''));
+    body.querySelectorAll('[data-eq]').forEach(b => b.addEventListener('click', () => equipmentForm(list.find(x => x.id === b.dataset.eq), reload)));
   }
 
   // ---------- harmonogram montaży ----------
@@ -395,7 +404,6 @@
     else if (srv && srv.nieprzypisane) ai(srv.nieprzypisane, 'warn', 'Serwisy do przydzielenia', 'czekają na serwisanta', 'data-gotab="serwisy"');
     if (sum.do_odbioru) ai(sum.do_odbioru, 'warn', 'Montaże do protokołu odbioru', oldest ? 'najstarszy: ' + rel(oldest.planned_date) : 'wykonane, bez protokołu', 'data-filter="protokol"');
     if (odc && odc.po_terminie) ai(odc.po_terminie, 'danger', 'Odczyty po terminie', 'zaplanuj odczyt', 'data-gotab="odczyty"');
-    if (sum.reklamacje_otwarte) ai(sum.reklamacje_otwarte, 'warn', 'Otwarte reklamacje', 'do rozpatrzenia', 'data-gotab="reklamacje"');
     const okLine = `<p class="attn-fine"><span class="attn-n attn-ok">${ic('ok', 'ic ic-sm')}</span>${attn.length ? 'Pozostałe sprawy w terminie' : 'Wszystko w terminie – nic nie czeka na reakcję'}</p>`;
     // Pracownicy dziś: na montażu (montaż obejmuje dzisiejszy dzień) albo wolny z najbliższym montażem.
     const mine = (x, w) => wks(x).some(v => v.id === w.id);
@@ -511,20 +519,19 @@
     const ws = await api('d1/pracownicy-dzialu');
     if (!alive()) return;
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="w-new">${U().icon('plus')}Dodaj pracownika</button></div>
-      <section class="panel">${ws.length ? table(['Imię i nazwisko', 'Dział', 'Stanowisko', 'Telefon', 'E-mail', 'Montaże', ''], ws.map(w => `<tr${w.is_active ? '' : ' class="row-off"'}>
+      <section class="panel">${ws.length ? table(['Imię i nazwisko', 'Dział', 'Stanowisko', 'Telefon', 'E-mail', 'Montaże', 'Sprzęt', ''], ws.map(w => `<tr${w.is_active ? '' : ' class="row-off"'}>
         <td><button type="button" class="linkish" data-wk="${w.id}"><b>${esc(w.name)}</b></button>${w.is_active ? '' : ' ' + chip('off', 'nieaktywny')}${w.user_login ? `<div class="muted small">konto: ${esc(w.user_login)}</div>` : ''}</td>
         <td>${esc(WDEPT[w.department_id] || w.department_id)}</td><td>${esc(w.position || '–')}</td>
         <td>${w.phone ? `<a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : '–'}</td><td>${w.email ? `<a href="mailto:${esc(w.email)}">${esc(w.email)}</a>` : '–'}</td>
-        <td class="num">${esc(w.upcoming)}</td>
+        <td class="num">${esc(w.upcoming)}</td><td class="num">${w.equipment ? `<button type="button" class="linkish" data-weq="${w.id}">${esc(w.equipment)} szt.</button>` : '0'}</td>
         <td><button type="button" class="btn btn-ghost btn-sm" data-wk="${w.id}">Edytuj</button></td></tr>`))
         : '<p class="empty-inline">Brak pracowników. Dodaj pierwszego pracownika – potem przydzielisz go do montażu w harmonogramie.</p>'}</section>
-      <p class="muted small">„Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony. Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
+      <p class="muted small">„Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
     body.querySelector('#w-new').addEventListener('click', () => workerForm(null, reload));
     body.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => workerForm(ws.find(x => x.id === b.dataset.wk), reload)));
+    body.querySelectorAll('[data-weq]').forEach(b => b.addEventListener('click', () => { st.eqQ = ''; st.eqW = b.dataset.weq; tab = 'sprzet'; reload(); }));
   }
 
-  // ---------- reklamacje ----------
-  async function reklamacje(body, reload) { body.innerHTML = ''; await B().complaintsPanel(body, DEP, reload); }
 
   // ---------- rozliczenia kontraktów ----------
   async function rozliczenia(body, reload, alive) {

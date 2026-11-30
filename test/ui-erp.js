@@ -221,6 +221,23 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.goto(BASE + '/dzial/podzielniki-i-montaze?b=' + BLC.id); await p.waitForSelector(`#modal-box :text("[T-UI] Karta ${tag}")`);
     ok(true, 'link do budynku (wyszukiwarka) otwiera kartę budynku'); await p.keyboard.press('Escape');
 
+    // ---------- Ewidencja → Sprzęt (zamiast Urządzeń), bez Reklamacji ----------
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=sprzet'); await p.waitForSelector('#eq-new');
+    ok(!(await p.$('.ws-nav >> text=Urządzenia')) && !(await p.$('text=Reklamacje')), 'menu działu: „Sprzęt” zamiast „Urządzenia”, bez „Reklamacje”');
+    await p.click('#eq-new'); await p.waitForSelector('#eq-n');
+    ok((await p.$$eval('#modal-box [name]', x => x.map(y => y.name).join(','))) === 'name,installer_id,quantity,serial_no,issued_at,notes', 'formularz: nazwa, pracownik, ilość, nr, data, uwagi');
+    await p.fill('#eq-n', '[T-UI] Laptop ' + tag); await p.selectOption('#eq-w', WK.id); await p.fill('#eq-s', 'INW-' + tag);
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.waitForSelector(`text=[T-UI] Laptop ${tag}`);
+    const EQ = (await pool.query('SELECT * FROM equipment WHERE name = $1', ['[T-UI] Laptop ' + tag])).rows[0];
+    ok(EQ && EQ.installer_id === WK.id && EQ.serial_no === 'INW-' + tag && EQ.quantity === 1, 'sprzęt wydany wybranemu pracownikowi');
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=ekipy'); await p.waitForSelector(`[data-weq="${WK.id}"]`); await p.click(`[data-weq="${WK.id}"]`);
+    await p.waitForSelector(`#eqw >> option[value="${WK.id}"]:checked`, { state: 'attached' }); await p.waitForSelector(`text=[T-UI] Laptop ${tag}`);
+    ok(true, 'Pracownicy → kolumna „Sprzęt” otwiera sprzęt pracownika');
+    await p.click(`[data-eq="${EQ.id}"].linkish`); await p.waitForSelector(`#modal-box [data-usun="d1/sprzet/${EQ.id}"]`);
+    await p.click(`#modal-box [data-usun="d1/sprzet/${EQ.id}"]`); await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger');
+    await p.waitForSelector(`[data-eq="${EQ.id}"]`, { state: 'detached' });
+    ok(!(await pool.query('SELECT 1 FROM equipment WHERE id = $1', [EQ.id])).rows.length, 'sprzęt usunięty przyciskiem „Usuń”');
+
     // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
     await p.goto(BASE + '/magazyn'); await p.waitForSelector('#it-new'); await p.click('#it-new'); await p.waitForSelector('#if-n');
     ok((await p.$$eval('#modal-box input, #modal-box select, #modal-box textarea', x => x.map(y => y.name).join(','))) === 'name,dept,qty,purchase_price,description', 'nowa pozycja: nazwa, dział, ilość, cena zakupu netto, opis');
@@ -302,6 +319,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`DELETE FROM installations WHERE building_id = ANY($1::uuid[]) OR created_by = ANY($2::uuid[])`, [T.buildings, users]);
     await q(`DELETE FROM service_events WHERE order_id IN (SELECT id FROM service_orders WHERE created_by = ANY($1::uuid[]))`, [users]);
     await q(`DELETE FROM service_orders WHERE created_by = ANY($1::uuid[])`, [users]);
+    await q(`DELETE FROM equipment WHERE created_by = ANY($1::uuid[])`, [users]);
     await q(`DELETE FROM installers WHERE crew_id = ANY($1::uuid[]) OR (name LIKE '[T-UI]%' AND name LIKE '%' || $2)`, [T.crews, tag]);
     await q(`DELETE FROM crews WHERE id = ANY($1::uuid[])`, [T.crews]);
     await q(`DELETE FROM buildings WHERE id = ANY($1::uuid[])`, [T.buildings]);

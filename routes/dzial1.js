@@ -204,7 +204,8 @@ const WORKER_DEPTS = ['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport', 'ube
 const workerEmail = v => { const e = V.str(v, 200); if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw bad(400, 'Nieprawidłowy adres e-mail.'); return e; };
 r.get('/pracownicy-dzialu', use, wrap(async (req, res) => {
   res.json((await pool.query(`SELECT i.*, u.login AS user_login,
-      (SELECT count(*)::int FROM installation_workers w JOIN installations x ON x.id = w.installation_id WHERE w.installer_id = i.id AND x.status IN ('zaplanowany','w_toku') AND coalesce(x.planned_end, x.planned_date) >= current_date) AS upcoming
+      (SELECT count(*)::int FROM installation_workers w JOIN installations x ON x.id = w.installation_id WHERE w.installer_id = i.id AND x.status IN ('zaplanowany','w_toku') AND coalesce(x.planned_end, x.planned_date) >= current_date) AS upcoming,
+      (SELECT coalesce(sum(quantity), 0)::int FROM equipment e WHERE e.installer_id = i.id) AS equipment
     FROM installers i LEFT JOIN users u ON u.id = i.user_id ORDER BY i.is_active DESC, i.name`)).rows);
 }));
 r.post('/instalatorzy', use, wrap(async (req, res) => {
@@ -545,6 +546,45 @@ usun.register(r, '/urzadzenia', use, { table: 'devices', action: 'urzadzenie.usu
   hint: 'Zmień status urządzenia (np. „Zdemontowane” albo „Wadliwe”) – historia urządzenia zostanie.' });
 usun.register(r, '/ekipy', use, { table: 'crews', action: 'ekipa.usuniecie', what: x => `Ekipa ${x.name}`,
   hint: 'Wyłącz ekipę – jej montaże zostaną w historii, a ekipa zniknie z list wyboru.' });
+// ---------- sprzęt wydany pracownikom (Ewidencja → Sprzęt) ----------
+function equipmentFields(b, partial) {
+  const o = {}, has = k => !partial || b[k] !== undefined;
+  if (has('name')) o.name = V.str(b.name, 200, true, 'Nazwa sprzętu');
+  if (has('serial_no')) o.serial_no = V.str(b.serial_no, 100);
+  if (has('quantity')) o.quantity = Math.round(V.num(b.quantity === '' || b.quantity == null ? 1 : b.quantity, 1, 100000, 'Ilość'));
+  if (has('installer_id')) o.installer_id = V.uuid(b.installer_id, 'Pracownik');
+  if (has('issued_at')) o.issued_at = V.date(b.issued_at, 'Data wydania') || plToday();
+  if (has('notes')) o.notes = V.str(b.notes, 2000);
+  return o;
+}
+const EQ_SELECT = `SELECT e.*, i.name AS worker_name, i.is_active AS worker_active FROM equipment e LEFT JOIN installers i ON i.id = e.installer_id`;
+r.get('/sprzet', use, wrap(async (req, res) => {
+  const p = [], w = [];
+  if (req.query.pracownik === 'brak') w.push('e.installer_id IS NULL');
+  else if (req.query.pracownik) { p.push(V.uuid(req.query.pracownik)); w.push(`e.installer_id = $${p.length}`); }
+  if (req.query.q) { p.push('%' + String(req.query.q).slice(0, 80).replace(/[\\%_]/g, m => '\\' + m) + '%'); w.push(`(e.name ILIKE $${p.length} OR e.serial_no ILIKE $${p.length} OR e.notes ILIKE $${p.length})`); }
+  res.json((await pool.query(`${EQ_SELECT} ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY e.issued_at DESC, lower(e.name) LIMIT ${listLimit(req, 1000)}`, p)).rows);
+}));
+r.post('/sprzet', use, wrap(async (req, res) => {
+  const o = equipmentFields(req.body || {}, false);
+  if (o.installer_id && !(await pool.query('SELECT 1 FROM installers WHERE id = $1', [o.installer_id])).rows.length) throw bad(400, 'Nie znaleziono pracownika.');
+  const q = await pool.query(`INSERT INTO equipment (name, serial_no, quantity, installer_id, issued_at, notes, department_id, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+    [o.name, o.serial_no, o.quantity, o.installer_id, o.issued_at, o.notes, DEP, req.user.id]);
+  await audit(req, 'sprzet.wydanie', { resource: 'equipment', resourceId: q.rows[0].id, details: { nazwa: o.name, ilosc: o.quantity, pracownik: o.installer_id } });
+  res.status(201).json((await pool.query(EQ_SELECT + ' WHERE e.id = $1', [q.rows[0].id])).rows[0]);
+}));
+r.patch('/sprzet/:id', idParam, use, fresh('equipment'), wrap(async (req, res) => {
+  const o = equipmentFields(req.body || {}, true);
+  if (!Object.keys(o).length) throw bad(400, 'Brak zmian.');
+  if (o.installer_id && !(await pool.query('SELECT 1 FROM installers WHERE id = $1', [o.installer_id])).rows.length) throw bad(400, 'Nie znaleziono pracownika.');
+  const { sql, params } = patchSql('equipment', req.params.id, o);
+  const x = (await pool.query(sql, params)).rows[0];
+  if (!x) throw bad(404, 'Nie znaleziono sprzętu.');
+  await audit(req, 'sprzet.zmiana', { resource: 'equipment', resourceId: x.id, details: o });
+  res.json((await pool.query(EQ_SELECT + ' WHERE e.id = $1', [x.id])).rows[0]);
+}));
+usun.register(r, '/sprzet', use, { table: 'equipment', action: 'sprzet.usuniecie', what: x => `Sprzęt ${x.name}`, hint: '' });
+
 usun.register(r, '/instalatorzy', use, { table: 'installers', action: 'instalator.usuniecie', what: x => `Pracownik ${x.name}`,
   extra: [['przydziały do montaży', 'SELECT count(*)::int FROM installation_workers WHERE installer_id = $1']],
   blockers: x => x.user_id ? ['powiązane konto pracownika – najpierw odłącz je w Konta i role'] : [],

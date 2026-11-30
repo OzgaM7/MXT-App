@@ -317,6 +317,25 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       r = await call('magazyn/pozycje', { sku: 'TAUD-SKU-' + Date.now().toString().slice(-6), name: '[T-AUD] Własny indeks' }, MG.c); ok(r.s === 201 && r.j.sku.startsWith('TAUD-SKU-'), 'własny indeks nadal możliwy (import, API)'); T.items.push(r.j.id);
     }
 
+    // ---------- N10: sprzęt wydany pracownikom (Ewidencja → Sprzęt, migracja 024) ----------
+    {
+      const EW = (await call('d1/instalatorzy', { name: '[T-AUD] Pracownik ze sprzętem', position: 'Monter' }, UZ.c)).j; T.workers.push(EW.id);
+      eq((await call('d1/sprzet', { name: '' }, UZ.c)).s, 400, 'sprzęt bez nazwy – 400');
+      eq((await call('d1/sprzet', { name: '[T-AUD] Wkrętarka', installer_id: '00000000-0000-0000-0000-000000000000' }, UZ.c)).s, 400, 'nieistniejący pracownik – 400');
+      r = await call('d1/sprzet', { name: '[T-AUD] Wkrętarka', installer_id: EW.id, quantity: 2, serial_no: 'INW-T1', notes: '[T-AUD]' }, UZ.c);
+      ok(r.s === 201 && r.j.worker_name === EW.name && r.j.quantity === 2 && r.j.issued_at === today, 'sprzęt wydany pracownikowi (2 szt., dzisiejsza data)'); const E1 = r.j; T.equipment = [E1.id];
+      r = await call('d1/sprzet', { name: '[T-AUD] Drabina' }, UZ.c); ok(r.s === 201 && r.j.installer_id === null, 'sprzęt bez pracownika (na stanie)'); T.equipment.push(r.j.id);
+      r = await call('d1/sprzet?pracownik=' + EW.id, null, UZ.c); ok(r.s === 200 && r.j.length === 1 && r.j[0].id === E1.id, 'lista sprzętu pracownika');
+      ok((await call('d1/sprzet?pracownik=brak&q=Drabina', null, UZ.c)).j.some(x => x.name === '[T-AUD] Drabina'), 'filtr: sprzęt na stanie');
+      ok((await call('d1/pracownicy-dzialu', null, UZ.c)).j.find(w => w.id === EW.id).equipment === 2, 'Pracownicy: liczba wydanego sprzętu');
+      eq((await call('d1/sprzet', { name: '[T-AUD] x' }, MG.c)).s, 403, 'magazynier bez dostępu do sprzętu działu');
+      r = await call('d1/sprzet/' + E1.id, { installer_id: null, updated_at: '2000-01-01T00:00:00.000Z' }, UZ.c, 'PATCH'); eq(r.s, 409, 'zmiana ze starej wersji – 409');
+      r = await call('d1/sprzet/' + E1.id, { notes: 'zwrot', updated_at: E1.updated_at }, UZ.c, 'PATCH'); ok(r.s === 200 && r.j.notes === 'zwrot', 'edycja sprzętu');
+      r = await call('d1/instalatorzy/' + EW.id, null, UZ.c, 'DELETE'); ok(r.s === 409 && /wydany sprzęt/.test(r.j.error), 'pracownik z wydanym sprzętem – 409');
+      eq((await call('d1/sprzet/' + E1.id, null, UZ.c, 'DELETE')).s, 200, 'usunięcie sprzętu');
+      eq((await call('d1/instalatorzy/' + EW.id, null, UZ.c, 'DELETE')).s, 200, 'po usunięciu sprzętu pracownika można usunąć');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');
@@ -409,6 +428,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await q('DELETE FROM devices WHERE building_id = ANY($1::uuid[])', [T.buildings]);
     await q('DELETE FROM installations WHERE id = ANY($1::uuid[]) OR building_id = ANY($2::uuid[])', [T.installations, T.buildings]);
     await q('DELETE FROM projects WHERE id = ANY($1::uuid[])', [T.projects || []]);
+    await q('DELETE FROM equipment WHERE id = ANY($1::uuid[]) OR created_by = ANY($2::uuid[])', [T.equipment || [], users]);
     await q('DELETE FROM installers WHERE crew_id = ANY($1::uuid[]) OR id = ANY($2::uuid[])', [T.crews, T.workers || []]);
     await q('DELETE FROM crews WHERE id = ANY($1::uuid[])', [T.crews]);
     await q('DELETE FROM units WHERE building_id = ANY($1::uuid[])', [T.buildings]);
