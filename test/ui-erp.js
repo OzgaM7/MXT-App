@@ -211,6 +211,16 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`button.hm-assign[data-iw="${MNP.id}"]`, { state: 'detached' });
     ok((await pool.query('SELECT 1 FROM installation_workers WHERE installation_id = $1 AND installer_id = $2', [MNP.id, WK.id])).rows.length === 1, 'harmonogram: „Przydziel pracowników” zapisuje przydział');
 
+    // ---------- Dział 1: bez zakładki „Budynki i lokale”; agenci AI na Pulpicie działu ----------
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector('#i-new', { state: 'attached' });
+    ok(!(await p.$('text=Budynki i lokale')), 'menu działu bez „Budynki i lokale”');
+    await p.waitForTimeout(300); ok(!(await p.$('.agents-strip')), 'harmonogram bez paska agentów AI');
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=pulpit'); await p.waitForSelector('.agents-strip', { timeout: 15000 });
+    ok(true, 'agenci AI działu na Pulpicie działu');
+    const BLC = await call('d1/budynki', { name: '[T-UI] Karta ' + tag, address: 'ul. Kartowa ' + tag, city: 'Test', potwierdz_duplikat: true }, AC); T.buildings.push(BLC.id);
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?b=' + BLC.id); await p.waitForSelector(`#modal-box :text("[T-UI] Karta ${tag}")`);
+    ok(true, 'link do budynku (wyszukiwarka) otwiera kartę budynku'); await p.keyboard.press('Escape');
+
     // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
     await p.goto(BASE + '/magazyn'); await p.waitForSelector('#it-new'); await p.click('#it-new'); await p.waitForSelector('#if-n');
     ok((await p.$$eval('#modal-box input, #modal-box select, #modal-box textarea', x => x.map(y => y.name).join(','))) === 'name,dept,qty,purchase_price,description', 'nowa pozycja: nazwa, dział, ilość, cena zakupu netto, opis');

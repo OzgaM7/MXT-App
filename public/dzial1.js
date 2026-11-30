@@ -11,20 +11,20 @@
   const TABS = [['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
     ['rozliczenia', 'Projekty i rozliczenia', 'Rozliczenia', 'Projekty'], ['oferty', 'Oferty', 'Rozliczenia'], ['rentownosc', 'Rentowność', 'Rozliczenia'],
-    ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['budynki', 'Budynki i lokale', 'Ewidencja', 'Budynki'], ['urzadzenia', 'Urządzenia', 'Ewidencja'], ['reklamacje', 'Reklamacje', 'Ewidencja']];
+    ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['urzadzenia', 'Urządzenia', 'Ewidencja'], ['reklamacje', 'Reklamacje', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
   const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
   const KT_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
   let tab = 'harmonogram', S = null;
-  const st = { q: '', barch: '', devQ: '', devTyp: '', devSt: '', devPage: 1 };
+  const st = { devQ: '', devTyp: '', devSt: '', devPage: 1 };
   // Przycisk eksportu do Excela (te same filtry co na ekranie); tylko dla ról z uprawnieniem export.xlsx.
   const xl = (list, params = {}) => U().has('export.xlsx')
     ? `<a class="btn btn-secondary btn-sm btn-xl" href="/api/eksport/d1/${list}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v))}" download>Eksport do Excela</a>` : '';
 
   async function page(root, path, alive) {
     // Link z powiadomienia lub wyszukiwania może wskazać zakładkę i rekord:
-    // ?tab=serwisy&z=<zlecenie>, ?tab=budynki&b=<budynek>, ?tab=harmonogram&m=<montaż>, ?tab=urzadzenia&q=<numer seryjny>.
+    // ?tab=serwisy&z=<zlecenie>, ?b=<budynek> (karta budynku – zakładki budynków nie ma w menu), ?tab=harmonogram&m=<montaż>, ?tab=urzadzenia&q=<numer seryjny>.
     const sp = U().urlParams(), want = sp.get('tab');
     // Ranking rentowności to dane finansowe firmy – tylko dla ról finansowych.
     const tabs = TABS.filter(t => t[0] !== 'rentownosc' || U().has('finance.view'));
@@ -45,18 +45,19 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    await ({ budynki, urzadzenia, harmonogram, serwisy, odczyty, ekipy, reklamacje, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    await ({ urzadzenia, harmonogram, serwisy, odczyty, ekipy, reklamacje, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);
     // Parametry z linku działają raz (kolejne przełączenia zakładek nie wracają do zakładki z adresu).
     if (location.search) history.replaceState({}, '', location.pathname);
     const ub = sp.get('b'), um = sp.get('m'), uk = sp.get('k');
-    if (ub && tab === 'budynki') buildingCard(ub, reload).catch(e => toast(e.message));
+    // Budynek z wyszukiwarki lub karty klienta: karta budynku w oknie nad bieżącą zakładką (bez osobnej zakładki „Budynki i lokale”).
+    if (ub) buildingCard(ub, reload).catch(e => toast(e.message));
     if (um && tab === 'harmonogram') api('d1/montaze/' + um).then(x => installationForm(x, reload)).catch(e => toast(e.message));
     if (uk && tab === 'rozliczenia' && window.MXT_PROJEKT) window.MXT_PROJEKT.open(uk, reload);
-    // Agenci AI działu pod harmonogramem i ewidencją budynków – najważniejsze dane działu zostają na górze.
-    if (['budynki', 'harmonogram'].includes(tab)) await B().agentsStrip(panel, DEP, 'beforeend');
+    // Agenci AI działu – na dole Pulpitu działu.
+    if (tab === 'pulpit') await B().agentsStrip(panel, DEP, 'beforeend');
   }
 
   // ---------- budynki ----------
@@ -114,31 +115,6 @@
     window.MXT_ERP.unitsSection(box.querySelector('#bc-units'), b.id).catch(e => { box.querySelector('#bc-units').innerHTML = `<p class="small txt-danger">${esc(e.message)}</p>`; });
     box.querySelector('#bc-dev').addEventListener('click', () => deviceForm(b.id, reload));
     on('#bc-fin', async () => B().financeForm({ department_id: DEP, building_id: b.id }, reload));
-  }
-  async function budynki(body, reload, alive) {
-    const [sum, list] = await Promise.all([api('d1/podsumowanie'), api('d1/budynki?' + new URLSearchParams({ ...(st.q ? { q: st.q } : {}), ...(st.barch ? { archiwum: '1' } : {}), ...(st.blim ? { limit: st.blim } : {}) }))]);
-    if (!alive()) return;
-    const finOk = U().has('finance.view');
-    body.innerHTML = `<section class="kpis">
-        <div class="kpi kpi-blue"><span class="kpi-v">${esc(sum.budynki)}</span><span class="kpi-l">Budynki (${esc(sum.lokale)} lokali)</span></div>
-        <div class="kpi kpi-teal"><span class="kpi-v">${esc(sum.urzadzenia)}</span><span class="kpi-l">Zamontowane urządzenia</span></div>
-        <div class="kpi kpi-violet"><span class="kpi-v">${esc(sum.montaze_14d)}</span><span class="kpi-l">Montaże w 14 dni</span></div>
-        <div class="kpi ${sum.do_odbioru ? 'kpi-warn' : 'kpi-neutral'}"><span class="kpi-v">${esc(sum.do_odbioru)}</span><span class="kpi-l">Czekają na protokół</span></div>
-        <div class="kpi ${sum.reklamacje_otwarte ? 'kpi-warn' : 'kpi-neutral'}"><span class="kpi-v">${esc(sum.reklamacje_otwarte)}</span><span class="kpi-l">Otwarte reklamacje</span></div>
-        <div class="kpi kpi-neutral"><span class="kpi-v">${esc(sum.ekipy)}</span><span class="kpi-l">Pracownicy</span></div></section>
-      <form class="toolbar" id="bf"><label class="visually-hidden" for="bq">Szukaj</label><input id="bq" name="q" class="select-sm" placeholder="Szukaj: nazwa, adres, miasto, wspólnota" value="${esc(st.q)}">
-        <label class="visually-hidden" for="b-arch">Archiwum</label><select id="b-arch" name="arch" class="select-sm"><option value="">Aktywne</option><option value="1"${st.barch ? ' selected' : ''}>Archiwum</option></select>
-        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="b-new">Nowy budynek</button>${xl('budynki')}</form>
-      <section class="panel">${table(['Budynek', 'Wspólnota', { t: 'Lokale', num: 1 }, { t: 'Urządzenia', num: 1 }, { t: 'Montaże', num: 1 }, 'Reklamacje', ...(finOk ? [{ t: 'Marża', num: 1 }] : []), ''], list.map(b => `<tr>
-        <td><button type="button" class="linkish" data-b="${b.id}">${esc(b.name)}</button><div class="muted small">${esc(b.address)}${b.city ? ', ' + esc(b.city) : ''}</div></td><td>${esc(b.customer_name || '–')}</td>
-        <td class="num">${esc(b.units_count)}</td><td class="num">${esc(b.devices)}</td><td class="num">${esc(b.installations)}</td><td>${b.open_complaints ? chip('warn', b.open_complaints + ' otwarte') : '<span class="muted">–</span>'}</td>
-        ${finOk ? `<td class="num">${esc(pln(b.przychod - b.koszt))}</td>` : ''}<td class="nowrap"><button type="button" class="btn btn-ghost btn-sm" data-bedit="${b.id}">Edytuj</button></td></tr>`),
-        st.barch ? 'Archiwum jest puste.' : 'Brak budynków. Dodaj pierwszy budynek przyciskiem „Nowy budynek”.')}</section>`;
-    body.querySelector('#bf').addEventListener('submit', e => { e.preventDefault(); st.q = val(e.target, 'q').trim(); st.barch = val(e.target, 'arch'); st.blim = ''; reload(); });
-    U().moreBar(body, list, n => { st.blim = n; reload(); });
-    body.querySelectorAll('[data-bedit]').forEach(x => x.addEventListener('click', () => buildingForm(list.find(b => b.id === x.dataset.bedit), reload)));
-    body.querySelector('#b-new').addEventListener('click', () => buildingForm(null, reload));
-    body.querySelectorAll('[data-b]').forEach(x => x.addEventListener('click', () => buildingCard(x.dataset.b, reload)));
   }
 
   // ---------- urządzenia ----------
