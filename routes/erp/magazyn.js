@@ -85,11 +85,32 @@ r.get('/pozycje/:id', idParam, view, wrap(async (req, res) => {
   ]);
   res.json({ ...it, levels: lv.rows, moves: mv.rows, reservations: rs.rows });
 }));
+// Nowa pozycja: wystarczą nazwa, dział, ilość, cena zakupu netto i opis. Bez indeksu – nadawany automatycznie (POZ-00001…).
+// Ilość > 0 trafia na stan magazynu głównego dokumentem PZ (stan początkowy) – historia ruchów i średni koszt się zgadzają.
 r.post('/pozycje', items, wrap(async (req, res) => {
-  const o = itemFields(req.body || {}, false), k = Object.keys(o);
-  const q = await pool.query(`INSERT INTO stock_items (${k.join(', ')}, created_by) VALUES (${k.map((_, i) => '$' + (i + 1)).join(', ')}, $${k.length + 1}) RETURNING *`, [...k.map(x => o[x]), req.user.id]);
-  await audit(req, 'magazyn.pozycja', { resource: 'stock_items', resourceId: q.rows[0].id, details: { indeks: o.sku, nazwa: o.name } });
-  res.status(201).json(q.rows[0]);
+  const b = req.body || {}, autoSku = b.sku === undefined || String(b.sku).trim() === '';
+  const o = itemFields({ ...b, sku: autoSku ? 'POZ-AUTO' : b.sku }, false);
+  const qty = S.r3(V.num(b.qty, 0, 1e9, 'Ilość'));
+  if (qty > 0 && !can(req.user, 'stock.manage')) throw bad(403, 'Przyjęcie ilości na stan wymaga uprawnień magazynu. Dodaj pozycję bez ilości albo poproś magazyn o przyjęcie (PZ).');
+  const out = await S.tx(async client => {
+    if (autoSku) {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext('stock_items.auto_sku'))`);
+      const n = (await client.query(`SELECT coalesce(max(substring(sku from '^POZ-([0-9]+)$')::int), 0) + 1 AS n FROM stock_items WHERE sku ~ '^POZ-[0-9]+$'`)).rows[0].n;
+      o.sku = 'POZ-' + String(n).padStart(5, '0');
+    }
+    const k = Object.keys(o);
+    const it = (await client.query(`INSERT INTO stock_items (${k.join(', ')}, created_by) VALUES (${k.map((_, i) => '$' + (i + 1)).join(', ')}, $${k.length + 1}) RETURNING *`, [...k.map(x => o[x]), req.user.id])).rows[0];
+    let doc = null;
+    if (qty > 0) {
+      const wh = (await client.query(`SELECT id FROM warehouses WHERE code = 'MAG'`)).rows[0];
+      if (!wh) throw bad(409, 'Brak magazynu głównego (MAG) – dodaj pozycję bez ilości.');
+      doc = await S.post(client, { kind: 'PZ', warehouse_id: wh.id, lines: [{ item_id: it.id, qty, unit_cost: o.purchase_price || 0 }], note: 'Stan początkowy przy dodaniu pozycji', userId: req.user.id });
+    }
+    return { it, doc };
+  });
+  await audit(req, 'magazyn.pozycja', { resource: 'stock_items', resourceId: out.it.id, details: { indeks: out.it.sku, nazwa: out.it.name, ...(out.doc ? { ilosc: qty, dokument: out.doc.number } : {}) } });
+  if (out.doc) await audit(req, 'magazyn.dokument', { resource: 'stock_docs', resourceId: out.doc.id, details: { numer: out.doc.number, rodzaj: 'PZ', wartosc: out.doc.total_value } });
+  res.status(201).json({ ...out.it, stock_doc: out.doc ? out.doc.number : null });
 }));
 r.patch('/pozycje/:id', idParam, items, fresh('stock_items'), wrap(async (req, res) => {
   const o = itemFields(req.body || {}, true), k = Object.keys(o);

@@ -300,6 +300,23 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await call('d1/montaze/' + legacy.j.id, null, UZ.c)).j.building_name, B2.name, 'starszy montaż: nazwa z budynku');
     }
 
+    // ---------- N9: nowa pozycja magazynowa – nazwa, dział, ilość, cena zakupu netto, opis; indeks nadawany automatycznie ----------
+    {
+      const WL = await mk('taud.wlasciciel', 'wlasciciel');
+      eq((await call('magazyn/pozycje', { name: '', qty: 1 }, MG.c)).s, 400, 'nowa pozycja bez nazwy – 400');
+      r = await call('magazyn/pozycje', { name: '[T-AUD] Podzielnik szybki', department_id: 'podzielniki-i-montaze', qty: 5, purchase_price: 12.5, description: '[T-AUD] opis' }, MG.c);
+      eq(r.s, 201, 'nowa pozycja z ilością (magazyn)'); T.items.push(r.j.id);
+      ok(/^POZ-\d{5}$/.test(r.j.sku) && /^PZ\//.test(r.j.stock_doc || ''), 'indeks nadany automatycznie (' + r.j.sku + '), ilość przyjęta dokumentem ' + r.j.stock_doc);
+      const N1 = r.j, card = (await call('magazyn/pozycje/' + N1.id, null, MG.c)).j;
+      ok(card.qty === 5 && Number(card.avg_cost) === 12.5 && card.description === '[T-AUD] opis' && card.department_id === 'podzielniki-i-montaze', 'stan 5 szt., koszt 12,50 zł, opis i dział zapisane');
+      ok(card.moves.length === 1 && Number(card.moves[0].qty) === 5, 'przyjęcie widoczne w ruchach magazynowych');
+      r = await call('magazyn/pozycje', { name: '[T-AUD] Pozycja bez ilości', purchase_price: 3 }, MG.c); eq(r.s, 201, 'nowa pozycja bez ilości'); T.items.push(r.j.id);
+      ok(r.j.stock_doc === null && Number(r.j.sku.slice(4)) === Number(N1.sku.slice(4)) + 1, 'kolejny indeks automatyczny, bez dokumentu');
+      eq((await call('magazyn/pozycje', { name: '[T-AUD] Właściciel ilość', qty: 2 }, WL.c)).s, 403, 'ilość na stan tylko z uprawnieniami magazynu');
+      r = await call('magazyn/pozycje', { name: '[T-AUD] Właściciel bez ilości' }, WL.c); eq(r.s, 201, 'zakupy mogą dodać pozycję bez ilości'); T.items.push(r.j.id);
+      r = await call('magazyn/pozycje', { sku: 'TAUD-SKU-' + Date.now().toString().slice(-6), name: '[T-AUD] Własny indeks' }, MG.c); ok(r.s === 201 && r.j.sku.startsWith('TAUD-SKU-'), 'własny indeks nadal możliwy (import, API)'); T.items.push(r.j.id);
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');

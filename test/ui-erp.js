@@ -211,6 +211,15 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`button.hm-assign[data-iw="${MNP.id}"]`, { state: 'detached' });
     ok((await pool.query('SELECT 1 FROM installation_workers WHERE installation_id = $1 AND installer_id = $2', [MNP.id, WK.id])).rows.length === 1, 'harmonogram: „Przydziel pracowników” zapisuje przydział');
 
+    // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
+    await p.goto(BASE + '/magazyn'); await p.waitForSelector('#it-new'); await p.click('#it-new'); await p.waitForSelector('#if-n');
+    ok((await p.$$eval('#modal-box input, #modal-box select, #modal-box textarea', x => x.map(y => y.name).join(','))) === 'name,dept,qty,purchase_price,description', 'nowa pozycja: nazwa, dział, ilość, cena zakupu netto, opis');
+    await p.fill('#if-n', '[T-UI] Pozycja ' + tag); await p.selectOption('#if-d', 'podzielniki-i-montaze'); await p.fill('#if-q', '7'); await p.fill('#if-pp', '4.5'); await p.fill('#if-o', 'Opis ' + tag);
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    const NI = (await pool.query(`SELECT i.*, (SELECT sum(qty)::float FROM stock_levels l WHERE l.item_id = i.id) AS q FROM stock_items i WHERE name = $1`, ['[T-UI] Pozycja ' + tag])).rows[0];
+    if (NI) T.items.push(NI.id);
+    ok(NI && /^POZ-\d{5}$/.test(NI.sku) && NI.q === 7 && Number(NI.purchase_price) === 4.5 && NI.description === 'Opis ' + tag && NI.department_id === 'podzielniki-i-montaze', 'nowa pozycja zapisana: indeks automatyczny, 7 szt. na stanie');
+
     // ---------- Wszystkie zlecenia: „Dodaj zlecenie” – montaż, serwis albo odczyt z jednego miejsca ----------
     await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=zlecenia'); await p.waitForSelector('#zl-new');
     await p.click('#zl-new'); await p.waitForSelector('[data-new="serwis"]');

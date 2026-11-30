@@ -63,7 +63,24 @@
     const nb = body.querySelector('#it-new'); if (nb) nb.addEventListener('click', () => itemForm(null, reload));
     body.querySelectorAll('[data-doc]').forEach(b => b.addEventListener('click', () => docForm(b.dataset.doc, whs, reload)));
   }
+  // Nowa pozycja – krótki formularz: nazwa, dział, ilość sztuk, cena zakupu netto, opis (indeks nadaje system).
+  // Pozostałe dane (producent, ceny sprzedaży, dostawca, stan minimalny…) – w „Edytuj pozycję”.
+  function newItemForm(after) {
+    const canStock = has('stock.manage');
+    modal('Nowa pozycja magazynowa', `
+      ${field('if-n', 'Nazwa', '<input id="if-n" name="name" required maxlength="200">')}
+      <div class="field-row">${field('if-d', 'Dział', `<select id="if-d" name="dept">${Object.entries(DEPT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
+        ${canStock ? field('if-q', 'Ilość sztuk', '<input id="if-q" name="qty" type="number" min="0" step="1" inputmode="numeric" value="0">') : ''}
+        ${field('if-pp', 'Cena zakupu netto', '<input id="if-pp" name="purchase_price" type="number" min="0" step="0.01" inputmode="decimal" value="0">')}</div>
+      ${field('if-o', 'Opis', '<textarea id="if-o" name="description" rows="3" maxlength="2000"></textarea>')}
+      <p class="muted small">${canStock ? 'Ilość trafi na stan magazynu głównego (MAG) dokumentem przyjęcia PZ. ' : ''}Indeks nada system automatycznie.</p>`,
+    { submit: 'Dodaj pozycję', onSubmit: async f => {
+      const r = await api('magazyn/pozycje', { name: val(f, 'name'), department_id: val(f, 'dept') || null, qty: canStock ? val(f, 'qty') : 0, purchase_price: val(f, 'purchase_price'), description: val(f, 'description') });
+      toast(`Pozycja ${r.sku} dodana${r.stock_doc ? ' – na stan przyjęto dokumentem ' + r.stock_doc : ''}.`); after();
+    } });
+  }
   async function itemForm(it, after) {
+    if (!it) return newItemForm(after);
     const sup = await api('magazyn/dostawcy').catch(() => []);
     const d = it || { kind: 'material', unit: 'szt.', department_id: '' };
     modal(it ? 'Pozycja ' + it.sku : 'Nowa pozycja magazynowa', `
