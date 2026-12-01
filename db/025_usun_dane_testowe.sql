@@ -1,6 +1,7 @@
 -- MXT – jednorazowe usunięcie danych testowych z produkcji (polecenie właściciela 01.12.2026: „Usuń wszystkie testowe dane”).
 -- Usuwane są WYŁĄCZNIE wpisy o podanych identyfikatorach (spis z produkcji 01.12.2026) i tylko wtedy, gdy nadal
--- mają oznaczenie testowe ([TEST] w nazwie, konta test.*, rozmowa oznaczona jako testowa). Znacznik w mxt_maintenance
+-- mają oznaczenie testowe ([TEST] w nazwie, konta test.*, rozmowa oznaczona jako testowa), oraz – na wyraźne polecenie
+-- właściciela – anulowane zadanie „Faktura” i budynek „Dziewulskiego 21” (sprawdzane po nazwie). Znacznik w mxt_maintenance
 -- sprawia, że blok wykonuje się raz – kolejne starty aplikacji go pomijają.
 -- Zależności: wiersz, który nie może istnieć bez wpisu testowego (kolumna NOT NULL), jest usuwany razem z nim;
 -- w pozostałych wierszach odwołanie jest czyszczone (NULL) – np. „utworzył” w prawdziwych wpisach zostaje bez konta testowego.
@@ -73,6 +74,11 @@ BEGIN
   -- testowa rozmowa asystenta telefonicznego (i jej zgłoszenie)
   SELECT array_agg(id) INTO ids FROM phone_calls WHERE id = ANY('{240310bc-09b2-4d93-ad43-ca8315efde49}'::uuid[]) AND is_test;
   n := mxt_purge('phone_calls', ids); d := d || jsonb_build_object('rozmowy', n);
+  -- na polecenie właściciela: anulowane zadanie „Faktura” (Apator) i budynek „Dziewulskiego 21” (Toruń, bez historii)
+  SELECT array_agg(id) INTO ids FROM tasks WHERE id = ANY('{1a768ba3-8134-4baf-aaaf-fd42ce31bd26}'::uuid[]) AND title = 'Faktura' AND status = 'anulowane';
+  n := mxt_purge('tasks', ids); d := d || jsonb_build_object('zadania', n);
+  SELECT array_agg(id) INTO ids FROM buildings WHERE id = ANY('{ba040203-00ea-4f39-ad00-e35de52ef5d1}'::uuid[]) AND name = 'Dziewulskiego 21';
+  n := mxt_purge('buildings', ids); d := d || jsonb_build_object('budynek_dziewulskiego', n);
   -- konta testowe test.biuro, test.kierownik, test.monter, test.odczyty, test.serwis
   SELECT array_agg(id) INTO ids FROM users WHERE id = ANY('{7b2febf6-871c-434d-9be5-93ef53f19627,cea1a204-e06e-4f6d-b361-b0df475b26c5,7ed75247-987a-4908-a18e-5d61aacc5fb1,9e7cb373-bd6d-4649-8068-4bfb64b157dd,911b1825-a256-48f5-92e9-6ad74bb497c8}'::uuid[]) AND login LIKE 'test.%';
   n := mxt_purge('users', ids); d := d || jsonb_build_object('konta', n);
