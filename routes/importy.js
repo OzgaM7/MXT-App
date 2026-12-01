@@ -275,7 +275,7 @@ r.post('/dokument', use, wrap(async (req, res) => {
   res.status(201).json({ id: imp.id, tryb: extracted ? 'ai' : 'reczny', uwaga: note, dane: extracted, propozycja: await docread.propose(extracted) });
 }));
 r.get('/dokument/:id/plik', idParam, use, wrap(async (req, res) => {
-  const d = (await pool.query('SELECT file_name, file_pdf FROM doc_imports WHERE id = $1', [req.params.id])).rows[0];
+  const d = (await pool.query('SELECT file_name, file_pdf FROM doc_imports WHERE id = $1 AND purpose = \'montaz\'', [req.params.id])).rows[0];
   if (!d) throw bad(404, 'Nie znaleziono dokumentu.');
   sendPdf(res, d.file_pdf, d.file_name.replace(/\.[a-z0-9]+$/i, '') + '.pdf');
 }));
@@ -298,7 +298,7 @@ r.post('/dokument/:id/zatwierdz', idParam, use, wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const imp = (await client.query('SELECT * FROM doc_imports WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+    const imp = (await client.query('SELECT * FROM doc_imports WHERE id = $1 AND purpose = \'montaz\' FOR UPDATE', [req.params.id])).rows[0];
     if (!imp) throw bad(404, 'Nie znaleziono wczytanego dokumentu.');
     if (imp.status === 'zatwierdzony') throw bad(409, 'Ten dokument został już zapisany.');
     const k = b.kontrakt || {}, objects = Array.isArray(b.obiekty) ? b.obiekty.slice(0, 200) : [];

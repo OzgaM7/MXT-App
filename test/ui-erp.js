@@ -331,6 +331,25 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     const st = await g.evaluate(async () => Promise.all(['wlasciciel', 'finanse-erp/wyniki', 'polisy', 'pracownicy'].map(u => fetch('/api/' + u).then(r => r.status))));
     ok(st.every(s => s === 403), 'magazynier: API pulpitu, finansów, polis i pracowników → 403 (' + st + ')');
 
+    // ---------- dział: zakładka Faktury – import faktury z pliku (tryb ręczny, bez AI) → zapis z PDF ----------
+    {
+      const PDFDocument = require('pdfkit');
+      const buf = await new Promise(res => { const d = new PDFDocument(); const c = []; d.on('data', x => c.push(x)); d.on('end', () => res(Buffer.concat(c))); d.text('FAKTURA [T-UI] ' + tag); d.end(); });
+      await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=faktury'); await p.waitForSelector('#fv-imp');
+      ok(await p.isVisible('.fv-tiles') && (await p.$$('.hs-chips [data-fvf]')).length === 5, 'Faktury: kafelki i filtry');
+      await p.click('#fv-imp'); await p.waitForSelector('#fv-files', { state: 'attached' });
+      await p.setInputFiles('#fv-files', { name: 'fv-' + tag + '.pdf', mimeType: 'application/pdf', buffer: buf });
+      await p.click('#modal-box [type=submit]'); await p.waitForSelector('.fv-card[data-i="0"]');
+      await p.selectOption('.fv-card [name=kind]', 'koszt'); await p.fill('.fv-card [name=invoice_no]', 'FV/TUI/IMP/' + tag);
+      await p.fill('.fv-card [name=entry_date]', new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date()));
+      await p.fill('.fv-card [name=counterparty]', '[T-UI] Dostawca ' + tag); await p.fill('.fv-card [name=amount]', '123.45');
+      await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+      await p.waitForSelector(`#fv-rows tr:has-text("FV/TUI/IMP/${tag}") a[href^="/api/faktury/"]`);
+      ok(true, 'import faktury z pliku → wpis z podglądem PDF w zakładce Faktury');
+      await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=rozliczenia'); await p.waitForSelector('#k-new');
+      ok(await p.isVisible('.ws-side [data-dtab="kontrakty"].on'), 'dawny adres „Projekty i rozliczenia” → Kontrakty');
+    }
+
     // ---------- Approval Center (wniosek pracownika → odpowiedź → usunięcie), komunikator, Finanse, Agenci AI ----------
     await mk('tui.wn' + tag, 'pracownik'); const WN_ID = users[users.length - 1], AD_ID = users[0];
     const w = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(w, 'pracownik');
@@ -397,6 +416,8 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`DELETE FROM part_returns WHERE order_id = ANY($1::uuid[])`, [orders]);
     await q(`UPDATE part_orders SET finance_id = NULL, sale_id = NULL, wz_doc_id = NULL WHERE id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM finance WHERE part_order_id = ANY($1::uuid[])`, [orders]);
+    await q(`DELETE FROM finance WHERE created_by = ANY($1::uuid[]) AND invoice_no LIKE 'FV/TUI/IMP/%'`, [users]);
+    await q(`DELETE FROM doc_imports WHERE created_by = ANY($1::uuid[]) AND purpose = 'faktura'`, [users]);
     await q(`DELETE FROM sales_history WHERE number IN (SELECT number FROM part_orders WHERE id = ANY($1::uuid[]))`, [orders]);
     await q(`UPDATE part_order_lines SET reservation_id = NULL WHERE order_id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM part_orders WHERE id = ANY($1::uuid[])`, [orders]);

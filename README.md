@@ -20,6 +20,12 @@ Intelligence i Finansów firmy; **Communication Hub** jako komunikator pracownik
 komunikaty do wszystkich od administratora, powiadomienia; tabele `chat_messages`, `chat_broadcast_reads` – migracja 029); agenci AI w dwóch
 modułach: **Agenci AI** (zespół, Zarząd AI, karta wyników) i **Ustawienia AI** (ustawienia, automatyzacje) – dawne adresy prowadzą do zakładek.
 
+**Faktury (01.12.2026):** w dziale Ciepłomierze i podzielniki zakładka **Faktury** (kafelki: sprzedaż i koszty w miesiącu, nieopłacone; filtry;
+lista z podglądem PDF) oraz **Kontrakty** (z rentownością na dole) zamiast „Projekty i rozliczenia” i „Rentowność”. **Importuj faktury**: wiele plików
+PDF / JPG / PNG naraz → odczyt przez Claude (rodzaj sprzedaż/koszt, numer, kontrahent i NIP, daty, netto/brutto, zapłata) → sprawdzenie i poprawki →
+zapis jako wpisy finansowe z dołączonym plikiem. Ostrzeżenia o duplikatach (ten sam numer i NIP albo ten sam plik), jeden zapis na import.
+Bez klucza AI (`ANTHROPIC_API_KEY` + `DOC_AI=live`) import działa w trybie ręcznym. Migracja 030 (nowe kolumny). Import także w module Finanse.
+
 | Obszar / moduł | Adres | Najważniejsze funkcje |
 |---|---|---|
 | Ciepłomierze i podzielniki | `/dzial/podzielniki-i-montaze` | harmonogram montaży, wspólny rejestr zleceń (montaże, serwisy, odczyty), serwisy z kontrolą przydziału w 14 dni, odczyty per urządzenie, projekty z budżetem i protokołem miesięcznym, budynki i lokale, kartoteka urządzeń, pulpit działu |

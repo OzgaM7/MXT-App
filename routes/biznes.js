@@ -201,26 +201,40 @@ r.post('/finanse', fin, wrap(async (req, res) => {
   const amount = r2(V.num(b.amount, 0.01, 1e10, 'Kwota')), currency = (V.str(b.currency, 3) || 'PLN').toUpperCase(), date = V.date(b.entry_date) || plToday();
   if (!(amount >= 0.01)) throw bad(400, 'Kwota: co najmniej 0,01.');
   const instId = V.uuid(b.installation_id), invoiceNo = V.str(b.invoice_no, 60);
-  // Ochrona przed podwójnym przychodem: zlecenie już rozliczone albo ta sama faktura zapisana wcześniej – wymagane świadome potwierdzenie.
-  if (kind === 'przychod' && !b.potwierdz_duplikat) {
+  const counterparty = V.str(b.counterparty, 200), cpNip = String(b.counterparty_tax_id || '').replace(/\D/g, '').slice(0, 20);
+  const gross = b.amount_gross === '' || b.amount_gross == null ? null : r2(V.num(b.amount_gross, 0, 1e10, 'Kwota brutto'));
+  const importId = V.uuid(b.import_id);
+  // Ochrona przed podwójnym wpisem: zlecenie już rozliczone albo ta sama faktura zapisana wcześniej – wymagane świadome potwierdzenie.
+  if (!b.potwierdz_duplikat) {
     const warn = [];
-    if (instId) {
+    if (kind === 'przychod' && instId) {
       const st = (await pool.query(`SELECT i.number, i.settled_at, i.invoice_no FROM installations i WHERE i.id = $1`, [instId])).rows[0];
       if (st && st.settled_at) warn.push(`Montaż ${st.number} jest już rozliczony${st.invoice_no ? ' fakturą ' + st.invoice_no : ''}.`);
     }
-    if (invoiceNo) {
-      const dup = (await pool.query(`SELECT entry_date, amount_pln::float a FROM finance WHERE kind = 'przychod' AND lower(trim(invoice_no)) = lower(trim($1)) LIMIT 1`, [invoiceNo])).rows[0];
-      if (dup) warn.push(`Faktura ${invoiceNo} jest już zapisana (${String(dup.entry_date).slice(0, 10)}, ${dup.a.toFixed(2).replace('.', ',')} zł).`);
-    }
-    if (warn.length) return res.status(409).json({ error: warn.join(' ') + ' Zapisz ponownie z potwierdzeniem, jeśli to osobny przychód.', duplikat: true });
+    const dup = await require('../lib/fvread').duplicate({ kind, invoice_no: invoiceNo, counterparty_tax_id: cpNip });
+    if (dup) warn.push(dup);
+    if (warn.length) return res.status(409).json({ error: warn.join(' ') + ' Zapisz ponownie z potwierdzeniem, jeśli to osobny ' + (kind === 'przychod' ? 'przychód.' : 'koszt.'), duplikat: true });
   }
   let rate; try { rate = await nbp.rateFor(currency, date); } catch (e) { throw bad(e.status || 409, e.message); }
-  const q = await pool.query(`INSERT INTO finance (department_id, kind, category, description, amount, currency, rate_pln, amount_pln, entry_date, invoice_no, due_date, paid_at,
-      customer_id, project_id, building_id, installation_id, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
-    [dep, kind, V.str(b.category, 60), V.str(b.description, 500), amount, currency, rate.rate_pln, r2(amount * rate.rate_pln), date, invoiceNo,
-      V.date(b.due_date, 'Termin płatności'), V.date(b.paid_at, 'Data zapłaty'), V.uuid(b.customer_id), V.uuid(b.project_id), V.uuid(b.building_id), instId, req.user.id]);
-  await audit(req, 'finanse.wpis', { resource: 'finance', resourceId: q.rows[0].id, details: { rodzaj: kind, kwota: amount, waluta: currency } });
-  res.status(201).json(q.rows[0]);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // Plik z importu faktury: tylko raz (drugi zapis tego samego odczytu jest odrzucany).
+    if (importId) {
+      const imp = (await client.query(`UPDATE doc_imports SET status = 'zatwierdzony', confirmed_at = now() WHERE id = $1 AND purpose = 'faktura' AND status = 'odczytany' RETURNING id`, [importId])).rows[0];
+      if (!imp) throw bad(409, 'Ta faktura z importu została już zapisana albo plik nie istnieje.');
+    }
+    const q = await client.query(`INSERT INTO finance (department_id, kind, category, description, amount, currency, rate_pln, amount_pln, entry_date, invoice_no, due_date, paid_at,
+        customer_id, project_id, building_id, installation_id, created_by, invoice_file_id, counterparty, counterparty_tax_id, amount_gross)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
+      [dep, kind, V.str(b.category, 60), V.str(b.description, 500), amount, currency, rate.rate_pln, r2(amount * rate.rate_pln), date, invoiceNo,
+        V.date(b.due_date, 'Termin płatności'), V.date(b.paid_at, 'Data zapłaty'), V.uuid(b.customer_id), V.uuid(b.project_id), V.uuid(b.building_id), instId, req.user.id,
+        importId, counterparty, cpNip, gross]);
+    if (importId) await client.query(`UPDATE doc_imports SET result = $2 WHERE id = $1`, [importId, JSON.stringify({ finance_id: q.rows[0].id })]);
+    await audit(req, importId ? 'finanse.wpis_z_faktury' : 'finanse.wpis', { resource: 'finance', resourceId: q.rows[0].id, details: { rodzaj: kind, kwota: amount, waluta: currency, faktura: invoiceNo || undefined }, client });
+    await client.query('COMMIT');
+    res.status(201).json(q.rows[0]);
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 r.post('/finanse/:id/zaplacono', idParam, fin, wrap(async (req, res) => {
   const q = await pool.query(`UPDATE finance SET paid_at = coalesce($2::date, current_date) WHERE id = $1 RETURNING *`, [req.params.id, V.date((req.body || {}).paid_at)]);

@@ -10,7 +10,7 @@
   // Czwarty element: krótka nazwa w menu dolnym na telefonie (4 pierwsze pozycje + „Więcej”).
   const TABS = [['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
-    ['rozliczenia', 'Projekty i rozliczenia', 'Rozliczenia', 'Projekty'], ['oferty', 'Oferty', 'Rozliczenia'], ['rentownosc', 'Rentowność', 'Rozliczenia'],
+    ['faktury', 'Faktury', 'Rozliczenia', 'Faktury'], ['kontrakty', 'Kontrakty', 'Rozliczenia'], ['oferty', 'Oferty', 'Rozliczenia'],
     ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
@@ -25,9 +25,11 @@
   async function page(root, path, alive) {
     // Link z powiadomienia lub wyszukiwania może wskazać zakładkę i rekord:
     // ?tab=serwisy&z=<zlecenie>, ?b=<budynek> (karta budynku – zakładki budynków nie ma w menu), ?tab=harmonogram&m=<montaż>.
-    const sp = U().urlParams(), want = sp.get('tab');
-    // Ranking rentowności to dane finansowe firmy – tylko dla ról finansowych.
-    const tabs = TABS.filter(t => t[0] !== 'rentownosc' || U().has('finance.view'));
+    const sp = U().urlParams();
+    // Dawne zakładki „Projekty i rozliczenia” i „Rentowność” → Kontrakty (rentowność jest na dole zakładki Kontrakty).
+    const want = { rozliczenia: 'kontrakty', rentownosc: 'kontrakty' }[sp.get('tab')] || sp.get('tab');
+    // Faktury (finanse działu) – tylko role z dostępem do finansów.
+    const tabs = TABS.filter(t => t[0] !== 'faktury' || U().has('finance.view'));
     if (want && tabs.some(([k]) => k === want)) tab = want;
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const body = U().deptFrame(root, 'Ciepłomierze i podzielniki', tabs, tab, t => { tab = t; reload(); });
@@ -43,7 +45,7 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);
@@ -53,7 +55,7 @@
     // Budynek z wyszukiwarki lub karty klienta: karta budynku w oknie nad bieżącą zakładką (bez osobnej zakładki „Budynki i lokale”).
     if (ub) buildingCard(ub, reload).catch(e => toast(e.message));
     if (um && tab === 'harmonogram') api('d1/montaze/' + um).then(x => installationForm(x, reload)).catch(e => toast(e.message));
-    if (uk && tab === 'rozliczenia' && window.MXT_PROJEKT) window.MXT_PROJEKT.open(uk, reload);
+    if (uk && tab === 'kontrakty' && window.MXT_PROJEKT) window.MXT_PROJEKT.open(uk, reload);
     // Agenci AI działu – na dole Pulpitu działu.
     if (tab === 'pulpit') await B().agentsStrip(panel, DEP, 'beforeend');
   }
@@ -483,23 +485,39 @@
   }
 
 
-  // ---------- rozliczenia kontraktów ----------
-  async function rozliczenia(body, reload, alive) {
-    // Rejestr faktur i kosztów działu widzą role finansowe; pozostali – kontrakty i ich rozliczenie.
-    const finOk = U().has('finance.view');
-    const [kt, fin] = await Promise.all([api('d1/kontrakty'), finOk ? api('finanse?dzial=' + DEP) : Promise.resolve([])]);
+  // ---------- faktury działu: kafelki, import (PDF / skan), filtry, lista ----------
+  const fvF = { f: '' };
+  const FV_F = [['', 'Wszystkie'], ['sprzedaz', 'Sprzedaż'], ['koszty', 'Koszty'], ['nieoplacone', 'Nieopłacone'], ['po_terminie', 'Po terminie']];
+  async function faktury(body, reload, alive) {
+    const q = { dzial: DEP, rodzaj: { sprzedaz: 'przychod', koszty: 'koszt' }[fvF.f] || '', status: ['nieoplacone', 'po_terminie'].includes(fvF.f) ? fvF.f : '', limit: fvF.limit || '' };
+    const [list, s] = await Promise.all([api('finanse?' + new URLSearchParams(Object.entries(q).filter(([, v]) => v))), api('faktury/podsumowanie?dzial=' + DEP)]);
     if (!alive()) return;
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="k-new">Nowy kontrakt</button>${finOk ? '<button type="button" class="btn btn-secondary" id="f-new">Dodaj fakturę / koszt</button>' : ''}${xl('kontrakty')}${finOk ? xl('finanse').replace('Eksport do Excela', 'Finanse działu do Excela') : ''}</div>
+    const tile = (l, v, sub, tone, f) => `<button type="button" class="fv-tile${tone ? ' fv-' + tone : ''}${fvF.f === f ? ' on' : ''}" data-fvf="${f}"><span class="fv-tl">${esc(l)}</span><b>${esc(pln(v))}</b>${sub ? `<span class="fv-ts">${esc(sub)}</span>` : ''}</button>`;
+    body.innerHTML = `<p data-ws-sub>Faktury sprzedaży i koszty działu – import z PDF lub skanu</p>
+      <div class="fv-actions"><button type="button" class="btn btn-primary" id="fv-imp">Importuj faktury</button><button type="button" class="btn btn-secondary" id="f-new">Dodaj ręcznie</button>${xl('finanse')}</div>
+      <section class="fv-tiles">${tile('Sprzedaż w tym miesiącu', s.sprzedaz_mies, 'netto', '', 'sprzedaz')}${tile('Koszty w tym miesiącu', s.koszty_mies, 'netto', '', 'koszty')}
+        ${tile('Nieopłacone', s.nieoplacone, `${s.nieoplacone_n} faktur${s.po_terminie_n ? ' · po terminie ' + s.po_terminie_n : ''}`, s.po_terminie_n ? 'danger' : s.nieoplacone_n ? 'warn' : '', 'nieoplacone')}</section>
+      <div class="hs-chips" role="group" aria-label="Filtr">${FV_F.map(([k, v]) => `<button type="button" class="hs-chip${fvF.f === k ? ' hs-on' : ''}" data-fvf="${k}" aria-pressed="${fvF.f === k}">${esc(v)}</button>`).join('')}</div>
+      <section class="panel" id="fv-rows"></section>`;
+    const rows = body.querySelector('#fv-rows'); rows.innerHTML = B().financeRows(list, reload, rows);
+    body.querySelectorAll('[data-fvf]').forEach(b => b.addEventListener('click', () => { fvF.f = fvF.f === b.dataset.fvf && b.classList.contains('fv-tile') ? '' : b.dataset.fvf; fvF.limit = ''; reload(); }));
+    body.querySelector('#fv-imp').addEventListener('click', () => window.MXT_FV.importDialog(DEP, reload));
+    body.querySelector('#f-new').addEventListener('click', () => B().financeForm({ department_id: DEP }, reload));
+    U().moreBar(body, list, n => { fvF.limit = n; reload(); });
+  }
+
+  // ---------- kontrakty (rentowność na dole – tylko role finansowe) ----------
+  async function kontrakty(body, reload, alive) {
+    const finOk = U().has('finance.view');
+    const [kt, rent] = await Promise.all([api('d1/kontrakty'), finOk ? api('d1/rentownosc').catch(() => null) : Promise.resolve(null)]);
+    if (!alive()) return;
+    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="k-new">Nowy kontrakt</button>${xl('kontrakty')}</div>
       <section class="panel"><h2 class="panel-title">Kontrakty</h2>${table(['Kontrakt', 'Klient', 'Status', { t: 'Wartość', num: 1 }, { t: 'Zafakturowano', num: 1 }, { t: 'Zapłacono', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, 'Montaże'], kt.map(k => `<tr>
         <td><button type="button" class="linkish" data-proj="${k.id}"><b>${esc(k.number)}</b></button><div class="small">${esc(k.title)}</div>${k.document_id ? B().pdfLink('/api/dokumenty/' + k.document_id + '/plik', 'Umowa / harmonogram') : ''}</td><td>${esc(k.customer_name || '–')}</td>
         <td><label class="visually-hidden" for="ks-${k.id}">Status</label><select class="status-select" id="ks-${k.id}" data-ks="${k.id}">${Object.entries(KT_ST).map(([s, v]) => `<option value="${s}"${s === k.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
         <td class="num">${esc(pln(k.value_net))}</td><td class="num">${esc(pln(k.zafakturowano))}${k.do_zafakturowania ? `<div class="small muted">zostało ${esc(pln(k.do_zafakturowania))}</div>` : ''}</td><td class="num">${esc(pln(k.zaplacono))}</td>
         <td class="num">${esc(pln(k.koszt))}</td><td class="num"><b>${esc(pln(k.marza))}</b></td><td class="num">${esc(k.installations_done)}/${esc(k.installations)}</td></tr>`), 'Brak kontraktów.')}</section>
-      ${finOk ? '<section class="panel"><h2 class="panel-title">Faktury i koszty działu</h2><div id="fin-rows"></div></section>' : ''}`;
-    if (finOk) {
-      const fr = body.querySelector('#fin-rows'); fr.innerHTML = B().financeRows(fin, reload, fr);
-      body.querySelector('#f-new').addEventListener('click', () => B().financeForm({ department_id: DEP }, reload));
-    }
+      ${rent ? rentHtml(rent) : ''}`;
     body.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => window.MXT_ERP.projectCard(b.dataset.proj, reload)));
     body.querySelectorAll('[data-ks]').forEach(s => s.addEventListener('change', async () => { try { await api('d1/kontrakty/' + s.dataset.ks, { status: s.value }, 'PATCH'); toast('Status kontraktu zmieniony.'); } catch (e) { toast(e.message); reload(); } }));
     body.querySelector('#k-new').addEventListener('click', async () => {
@@ -511,19 +529,17 @@
     });
   }
 
-  // ---------- rentowność ----------
-  async function rentownosc(body, reload, alive) {
-    const r = await api('d1/rentownosc');
-    if (!alive()) return;
+  // ---------- rentowność (część zakładki Kontrakty) ----------
+  function rentHtml(r) {
     const max = Math.max(1, ...r.buildings.map(b => Math.abs(b.marza)));
     const row = (name, sub, x) => `<tr><td>${name}${sub ? `<div class="muted small">${sub}</div>` : ''}</td><td class="num">${esc(pln(x.przychod))}</td><td class="num">${esc(pln(x.koszt))}</td>
       <td class="num"><b class="${x.marza < 0 ? 'txt-danger' : ''}">${esc(pln(x.marza))}</b></td><td class="num">${x.marza_pct == null ? '–' : esc(x.marza_pct) + '%'}</td></tr>`;
-    body.innerHTML = `${xl('rentownosc') ? `<div class="toolbar">${xl('rentownosc')}</div>` : ''}<section class="panel"><h2 class="panel-title">Rentowność budynków</h2>
+    return `<h2 class="panel-sub hs-sec">Rentowność</h2>${xl('rentownosc') ? `<div class="toolbar">${xl('rentownosc')}</div>` : ''}<section class="panel"><h2 class="panel-title">Rentowność budynków</h2>
         <div class="hbars">${r.buildings.filter(b => b.przychod || b.koszt).map(b => `<div class="hb"><span class="hb-l">${esc(b.name)}</span><span class="hb-bar"><i class="${b.marza < 0 ? 'neg' : ''}" data-w="${Math.round(Math.abs(b.marza) / max * 100)}"></i></span><span class="hb-v">${esc(pln(b.marza))}</span></div>`).join('') || '<p class="empty-inline">Brak przychodów i kosztów przypisanych do budynków.</p>'}</div>
         ${table(['Budynek', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.buildings.map(b => row(esc(b.name), esc(b.address), b)), '')}</section>
       <section class="panel"><h2 class="panel-title">Rentowność zleceń montażowych</h2>${table(['Zlecenie', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.installations.map(i => row(esc(i.number), esc(i.building_name) + ' · ' + esc(fd(i.planned_date)), i)), 'Brak zleceń.')}</section>
       <section class="panel"><h2 class="panel-title">Rentowność kontraktów</h2>${table(['Kontrakt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.projects.map(k => row(esc(k.number), esc(k.title), k)), 'Brak kontraktów.')}</section>
-      <p class="muted small">Przychody i koszty pochodzą z wpisów Finance Intelligence przypisanych do budynku, zlecenia lub kontraktu.</p>`;
+      <p class="muted small">Przychody i koszty pochodzą z faktur i kosztów działu przypisanych do budynku, zlecenia lub kontraktu.</p>`;
   }
 
   // ---------- oferty (Handlowiec) ----------

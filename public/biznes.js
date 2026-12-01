@@ -160,7 +160,7 @@
       try { await api('finanse', body); }
       catch (e) {
         if (!(e.data && e.data.duplikat)) throw e;
-        if (!window.confirm(e.message.replace(' Zapisz ponownie z potwierdzeniem, jeśli to osobny przychód.', '') + '\n\nCzy to osobny przychód i zapisać go mimo to?')) throw new Error('Nie zapisano – możliwy podwójny przychód.');
+        if (!window.confirm(e.message.replace(/ Zapisz ponownie z potwierdzeniem.*$/, '') + '\n\nCzy to osobny wpis i zapisać go mimo to?')) throw new Error('Nie zapisano – możliwy podwójny wpis.');
         await api('finanse', { ...body, potwierdz_duplikat: true });
       }
       toast('Wpis zapisany.'); if (after) after();
@@ -170,9 +170,9 @@
     const html = table(['Data', 'Dział', 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }, { t: 'PLN', num: 1 }, 'Płatność', ''], list.map(x => {
       const overdue = x.kind === 'przychod' && !x.paid_at && x.due_date && x.due_date < U().today();
       return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td><td class="small">${esc(DEP[x.department_id])}</td><td>${chip(x.kind === 'przychod' ? 'ok' : 'warn', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
-        <td>${esc(x.description || x.category || '–')}<div class="muted small">${[x.customer_name, x.building_name, x.project_number, x.installation_number].filter(Boolean).map(esc).join(' · ')}</div></td>
-        <td class="small">${esc(x.invoice_no || '–')}</td><td class="num">${esc(money(x.amount, x.currency))}</td><td class="num">${esc(pln(x.amount_pln))}</td>
-        <td class="small">${x.kind !== 'przychod' || !x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : 'do ' + esc(fd(x.due_date))} <button type="button" class="linkish" data-paid="${x.id}">Zapłacono</button>`}</td>
+        <td>${esc(x.description || x.category || '–')}<div class="muted small">${[x.customer_name || x.counterparty, x.building_name, x.project_number, x.installation_number].filter(Boolean).map(esc).join(' · ')}</div></td>
+        <td class="small">${esc(x.invoice_no || '–')}${x.invoice_file_id ? `<div><a class="linkish small" href="/api/faktury/${esc(x.invoice_file_id)}/plik" target="_blank" rel="noopener">PDF</a></div>` : ''}</td><td class="num">${esc(money(x.amount, x.currency))}</td><td class="num">${esc(pln(x.amount_pln))}</td>
+        <td class="small">${!x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : (x.due_date ? 'do ' + esc(fd(x.due_date)) : 'nieopłacona')} <button type="button" class="linkish" data-paid="${x.id}">Zapłacono</button>`}</td>
         <td>${has('finance.cancel') ? `<button type="button" class="btn btn-ghost btn-sm" data-fdel="${x.id}" aria-label="Anuluj wpis">Anuluj</button>` : ''}</td></tr>`;
     }), 'Brak wpisów finansowych.');
     setTimeout(() => {

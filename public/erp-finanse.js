@@ -80,7 +80,7 @@
     if (!alive()) return;
     const sel = (id, name, label, opts) => `<label class="visually-hidden" for="${id}">${label}</label><select id="${id}" name="${name}" class="select-sm">${opts.map(([v, t]) => `<option value="${v}"${finFilter[name] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     body.innerHTML = `<p data-ws-sub>Faktury sprzedaży, przychody i koszty działów</p>
-      <section class="panel"><div class="panel-head"><h2 class="panel-title">Wpisy</h2><button type="button" class="btn btn-primary btn-sm" id="fi-new">Nowy wpis</button></div>
+      <section class="panel"><div class="panel-head"><h2 class="panel-title">Wpisy</h2><span class="fv-actions"><button type="button" class="btn btn-primary btn-sm" id="fi-imp">Importuj faktury</button><button type="button" class="btn btn-secondary btn-sm" id="fi-new">Dodaj ręcznie</button></span></div>
         <form class="toolbar" id="fi-f">
           ${sel('fi-d', 'dzial', 'Dział', [['', 'Wszystkie działy'], ...Object.entries(DEP)])}
           ${sel('fi-r', 'rodzaj', 'Rodzaj', [['', 'Przychody i koszty'], ['przychod', 'Przychody'], ['koszt', 'Koszty']])}
@@ -89,6 +89,7 @@
         <div id="fi-rows"></div></section>`;
     const rows = body.querySelector('#fi-rows'); rows.innerHTML = B.financeRows(list, reload, rows);
     body.querySelector('#fi-new').addEventListener('click', () => B.financeForm({}, reload));
+    body.querySelector('#fi-imp').addEventListener('click', () => window.MXT_FV.importDialog(finFilter.dzial || null, reload));
     body.querySelector('#fi-f').addEventListener('submit', e => { e.preventDefault(); const f = e.target; finFilter.dzial = f.elements.dzial.value; finFilter.rodzaj = f.elements.rodzaj.value; finFilter.status = f.elements.status.value; finFilter.limit = ''; reload(); });
     U().moreBar(body, list, n => { finFilter.limit = n; reload(); });
   }
@@ -150,7 +151,7 @@
       ${policyNote(f.polisy)}
       <div class="pu-grid"><section class="panel"><h2 class="panel-title">Wyniki działów</h2>${deptTable(f)}${deptBars(f.departments)}</section>
         <section class="panel"><h2 class="panel-title">Operacje</h2><ul class="ow-stats">
-          ${stat('Projekty w realizacji', o.projekty_aktywne, '/dzial/podzielniki-i-montaze?tab=rozliczenia')}${stat('Zlecenia otwarte', o.zlecenia_otwarte, '/dzial/podzielniki-i-montaze?tab=zlecenia')}
+          ${stat('Projekty w realizacji', o.projekty_aktywne, '/dzial/podzielniki-i-montaze?tab=kontrakty')}${stat('Zlecenia otwarte', o.zlecenia_otwarte, '/dzial/podzielniki-i-montaze?tab=zlecenia')}
           ${stat('Zlecenia po terminie', o.zlecenia_po_terminie, '/dzial/podzielniki-i-montaze?tab=zlecenia', 'danger')}${stat('Termin w ciągu 3 dni', o.zlecenia_zagrozone, '/dzial/podzielniki-i-montaze?tab=zlecenia', 'warn')}
           ${stat('Bez przydziału', o.bez_przydzialu, '/dzial/podzielniki-i-montaze?tab=zlecenia', 'warn')}${stat('Serwisy bez przydziału > 14 dni', o.serwisy_po_terminie_przydzialu, '/dzial/podzielniki-i-montaze?tab=serwisy', 'danger')}
           ${stat('Wykonane do rozliczenia', o.do_rozliczenia, '/dzial/podzielniki-i-montaze?tab=zlecenia')}${stat('Zadania po terminie', d.tasks.po_terminie, '/zadania', 'warn')}</ul></section></div>
