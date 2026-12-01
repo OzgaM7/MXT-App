@@ -401,6 +401,33 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       ok((await inst(r.j.id)).is_monter, 'dawna rola Monter włącza funkcję Monter');
     }
 
+    // ---------- N13: zadania – powiadomienia (przydział, przekazanie, status) i przypomnienia o terminie ----------
+    {
+      const nots = async (uid, kind, tid) => (await pool.query('SELECT * FROM notifications WHERE user_id = $1 AND kind = $2 AND related_id = $3', [uid, kind, tid])).rows;
+      r = await call('tasks', { title: '[T-AUD] Rozliczenie projektu', department_id: 'podzielniki-i-montaze', priority: 'pilny', assignee_id: UZ.id, due_date: inDays(5) }, AD.c);
+      eq(r.s, 201, 'zadanie przypisane'); const TK = r.j;
+      let n = await nots(UZ.id, 'zadanie.przydzial', TK.id);
+      ok(n.length === 1 && n[0].link === '/zadania?z=' + TK.id && /PILNE/.test(n[0].body) && /termin/.test(n[0].body), 'przypisana osoba: powiadomienie z linkiem, priorytetem i terminem');
+      eq((await nots(AD.id, 'zadanie.przydzial', TK.id)).length, 0, 'autor nie dostaje powiadomienia o własnym zadaniu');
+      r = await call('tasks/' + TK.id, { status: 'w_toku' }, UZ.c, 'PATCH'); eq(r.s, 200, 'przypisana osoba zmienia status');
+      n = await nots(AD.id, 'zadanie.status', TK.id); ok(n.length === 1 && /W toku/.test(n[0].title), 'autor: informacja zwrotna „W toku”');
+      eq((await nots(UZ.id, 'zadanie.status', TK.id)).length, 0, 'osoba zmieniająca status nie dostaje powiadomienia o własnej zmianie');
+      r = await call('tasks/' + TK.id, { assignee_id: KR.id }, AD.c, 'PATCH'); eq(r.s, 200, 'przekazanie zadania');
+      ok((await nots(KR.id, 'zadanie.przydzial', TK.id)).length === 1 && (await nots(UZ.id, 'zadanie.odwolanie', TK.id)).length === 1, 'nowa osoba – przydział, poprzednia – odwołanie');
+      await pool.query(`UPDATE tasks SET due_date = (now() AT TIME ZONE 'Europe/Warsaw')::date + 1 WHERE id = $1`, [TK.id]);
+      await require('../lib/zadania').reminders(); await require('../lib/zadania').reminders();
+      n = await nots(KR.id, 'zadanie.termin', TK.id); ok(n.length === 1 && /jutro/.test(n[0].title), 'przypomnienie dzień przed terminem (raz)');
+      await pool.query(`UPDATE tasks SET due_date = (now() AT TIME ZONE 'Europe/Warsaw')::date - 2 WHERE id = $1`, [TK.id]);
+      await require('../lib/zadania').reminders(); await require('../lib/zadania').reminders();
+      ok((await nots(KR.id, 'zadanie.po_terminie', TK.id)).length === 1 && (await nots(AD.id, 'zadanie.po_terminie', TK.id)).length === 1, 'po terminie: przypisana osoba i autor (raz)');
+      r = await call('tasks/' + TK.id, { status: 'zakonczone' }, KR.c, 'PATCH'); eq(r.s, 200, 'zakończenie zadania');
+      ok((await nots(AD.id, 'zadanie.status', TK.id)).some(x => /Zakończone/.test(x.title)), 'autor: informacja o zakończeniu');
+      const before = (await pool.query('SELECT count(*)::int n FROM notifications WHERE related_id = $1', [TK.id])).rows[0].n;
+      await require('../lib/zadania').reminders();
+      eq((await pool.query('SELECT count(*)::int n FROM notifications WHERE related_id = $1', [TK.id])).rows[0].n, before, 'zakończone zadanie – bez przypomnień');
+      r = await call('tasks', { title: '[T-AUD] Zadanie dla siebie', assignee_id: AD.id }, AD.c); eq((await nots(AD.id, 'zadanie.przydzial', r.j.id)).length, 0, 'zadanie przypisane sobie – bez powiadomienia');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');

@@ -355,6 +355,14 @@
     body.querySelector('#tk-dep').addEventListener('change', e => { taskFilter.department = e.target.value; taskFilter.limit = ''; reload(); });
     bindTaskRows(body, list, reload);
     moreBar(body, list, n => { taskFilter.limit = n; reload(); });
+    // Link z powiadomienia: /zadania?z=<id> otwiera zadanie (w razie potrzeby w widoku „Wszystkie”).
+    const z = urlParams().get('z');
+    if (z) {
+      const t = list.find(x => x.id === z);
+      if (t) { history.replaceState({}, '', path); taskForm(t, reload); }
+      else if (taskFilter.scope !== 'wszystkie') { taskFilter.scope = 'wszystkie'; taskFilter.limit = ''; reload(); }
+      else history.replaceState({}, '', path);
+    }
   }
 
   // ---------- Moje wnioski ----------

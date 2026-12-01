@@ -95,7 +95,7 @@
 
   // ---------- Powiadomienia ----------
   const KIND = { 'montaz.przydzial': 'Przydział', 'montaz.zmiana_terminu': 'Zmiana terminu', 'montaz.odwolanie': 'Przekazanie', 'montaz.anulowanie': 'Anulowanie',
-    'ekipa.przydzial': 'Ekipa', test: 'Test', 'serwis.przydzial': 'Serwis – przydział', 'serwis.odwolanie': 'Serwis – przekazanie', 'serwis.zmiana_terminu': 'Serwis – termin',
+    'ekipa.przydzial': 'Ekipa', test: 'Test', 'zadanie.przydzial': 'Zadanie – przydział', 'zadanie.odwolanie': 'Zadanie – przekazanie', 'zadanie.status': 'Zadanie – status', 'zadanie.termin': 'Zadanie – termin', 'zadanie.po_terminie': 'Zadanie – po terminie', 'serwis.przydzial': 'Serwis – przydział', 'serwis.odwolanie': 'Serwis – przekazanie', 'serwis.zmiana_terminu': 'Serwis – termin',
     'serwis.anulowanie': 'Serwis – anulowanie', 'serwis.pilne': 'Serwis – pilne', 'serwis.do_poprawy': 'Serwis – poprawka', 'serwis.termin_przydzialu': 'Termin przydziału',
     'serwis.termin_realizacji': 'Termin realizacji', 'serwis.po_terminie': 'Po terminie', 'serwis.ponowna_wizyta': 'Ponowna wizyta', 'serwis.do_zatwierdzenia': 'Do zatwierdzenia',
     'odczyt.termin': 'Odczyt – termin', 'odczyt.po_terminie': 'Odczyt po terminie', 'odczyt.przydzial': 'Odczyty – przydział' };

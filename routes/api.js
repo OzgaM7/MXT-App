@@ -76,6 +76,8 @@ r.post('/tasks', requirePerm('tasks.use'), wrap(async (req, res) => {
     [o.title, o.description || '', o.department_id || null, o.status || 'nowe', o.priority || 'normalny', o.due_date || null, o.assignee_type || null, o.assignee_id || null, req.user.id]);
   await audit(req, 'zadanie.utworzenie', { resource: 'tasks', resourceId: q.rows[0].id, details: { tytul: o.title } });
   require('../lib/events').emit('zadanie.utworzone', { tytul: o.title, dzial: o.department_id || '', priorytet: o.priority || 'normalny' });
+  // Powiadomienie dla przypisanej osoby (dzwonek, push, e-mail).
+  await require('../lib/zadania').onCreate((await pool.query('SELECT * FROM tasks WHERE id = $1', [q.rows[0].id])).rows[0], req.user.id).catch(e => console.error('zadanie – powiadomienie:', e.message));
   res.status(201).json((await pool.query(TASK_SELECT + ' WHERE t.id = $1', [q.rows[0].id])).rows[0]);
 }));
 
@@ -92,13 +94,15 @@ async function loadTaskFor(req, mode) {
 }
 
 r.patch('/tasks/:id', idParam, requirePerm('tasks.use'), fresh('tasks'), wrap(async (req, res) => {
-  await loadTaskFor(req, 'edit');
+  const before = await loadTaskFor(req, 'edit');
   const o = taskInput(req.body || {}, true), keys = Object.keys(o);
   if (!keys.length) throw new ops.PolicyError(400, 'Brak zmian.');
   const sets = keys.map((k, i) => `${k} = $${i + 2}`);
   if (o.status) sets.push(`completed_at = ${o.status === 'zakonczone' ? 'now()' : 'NULL'}`);
   await pool.query(`UPDATE tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [req.params.id, ...keys.map(k => o[k])]);
   await audit(req, 'zadanie.zmiana', { resource: 'tasks', resourceId: req.params.id, details: o });
+  // Przekazanie, zmiana statusu (informacja zwrotna dla drugiej strony), zmiana terminu.
+  await require('../lib/zadania').onUpdate(before, (await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id])).rows[0], req.user.id).catch(e => console.error('zadanie – powiadomienie:', e.message));
   res.json((await pool.query(TASK_SELECT + ' WHERE t.id = $1', [req.params.id])).rows[0]);
 }));
 
