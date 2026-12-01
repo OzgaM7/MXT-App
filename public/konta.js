@@ -7,20 +7,11 @@
 
   // ---------- Konta i role ----------
   const ROLE_HELP = {
-    administrator: 'pełny dostęp, konta, akceptacje, ustawienia systemu',
-    wlasciciel: 'wgląd w całą firmę: dashboard właściciela, finanse, analityka, wszystkie działy (bez administrowania kontami)',
-    uzytkownik: 'praca w działach, CRM, zlecenia, polisy',
-    kierownik: 'jak biuro + zarządzanie zespołem: pracownicy, czas pracy, zatwierdzanie serwisów, magazyn',
-    rozliczajacy: 'jak biuro + rozliczenia prac i materiałów, finanse',
-    ksiegowosc: 'finanse firmy, należności i zobowiązania, raporty i eksport (bez zarządzania zleceniami)',
-    magazynier: 'magazyn: przyjęcia, wydania, przesunięcia, inwentaryzacja, zamówienia zakupu',
-    ograniczony: 'tylko powiadomienia i własne sprawy – bez dostępu do działów i danych firmy',
-    monter: 'tylko „Moje montaże” (przydzielone montaże), bez finansów',
-    serwisant: 'tylko „Moje serwisy” – zlecenia przypisane do niego: status, zdjęcia, protokół z podpisem',
-    odczyty: 'tylko „Odczyty” – obiekty, klienci, terminy i wykonanie odczytów, bez finansów'
+    // opisy ról – z serwera (M.roleHelp); tu tylko na wypadek starszej wersji serwera
+    administrator: 'wszystko', kierownik: 'działy, CRM, zlecenia', ksiegowosc: 'finanse', pracownik: 'tylko swoje montaże i serwisy'
   };
   async function accountsPage(root, path, alive) {
-    const body = U().frame(root, path, 'Konta i role', 'Konta pracowników: role, powiązanie z instalatorem, wyłączanie kont i reset hasła.',
+    const body = U().frame(root, path, 'Konta i role', 'Konta pracowników: rola, powiązanie z pracownikiem (Ewidencja → Pracownicy), wyłączanie kont i reset hasła.',
       '<button type="button" class="btn btn-primary" id="acc-new">Nowe konto</button>');
     const reload = () => U().render(path, root);
     const [list, M, inst] = await Promise.all([api('konta'), U().meta(), api('konta/instalatorzy')]);
@@ -30,18 +21,18 @@
     const rows = arr => arr.map(a => `<tr class="${a.is_active ? '' : 'row-off'}">
         <td><b>${esc(a.login)}</b><div class="muted small">${esc(a.full_name || '–')}</div></td>
         <td>${a.role === 'administrator' ? chip('admin', roleTxt(a)) : esc(roleTxt(a))}</td>
-        <td class="small">${a.installer_name ? esc(a.installer_name) + (a.crew_name ? '<div class="muted">ekipa: ' + esc(a.crew_name) + '</div>' : '<div class="muted">bez ekipy</div>') : '<span class="muted">–</span>'}</td>
+        <td class="small">${a.installer_name ? esc(a.installer_name) : '<span class="muted">–</span>'}</td>
         <td class="small">${esc(a.email || '–')}${a.phone ? '<div class="muted">' + esc(a.phone) + '</div>' : ''}</td>
         <td>${!a.is_active ? chip('off', 'wyłączone') : a.must_change_password ? chip('warn', 'hasło tymczasowe') : chip('ok', 'aktywne')}</td>
         <td class="small">${esc(fdt(a.last_login))}${a.push_devices ? '<div class="muted">push: ' + esc(a.push_devices) + ' urz.</div>' : ''}</td>
         <td class="nowrap"><button type="button" class="btn btn-ghost btn-sm" data-edit="${a.id}">Edytuj</button>${a.id === U().me().id ? '' : a.is_active
           ? `<button type="button" class="btn btn-ghost btn-sm" data-reset="${a.id}">Reset hasła</button>` : ''}</td></tr>`).join('');
     body.innerHTML = `
-      <section class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Konto</th><th>Role</th><th>Instalator</th><th>Kontakt</th><th>Status</th><th>Ostatnie logowanie</th><th></th></tr></thead>
+      <section class="panel"><div class="table-wrap"><table class="table"><thead><tr><th>Konto</th><th>Rola</th><th>Pracownik</th><th>Kontakt</th><th>Status</th><th>Ostatnie logowanie</th><th></th></tr></thead>
         <tbody>${rows(active)}${rows(off)}</tbody></table></div>
         <p class="muted small">Po odejściu pracownika wyłącz konto (Edytuj → odznacz „Konto aktywne”) – jego wpisy zostają w historii. Usunąć można tylko konto bez historii, np. założone przez pomyłkę. Nowe konto dostaje hasło tymczasowe; pracownik ustawia własne przy pierwszym logowaniu.</p></section>
-      <section class="panel"><h2 class="panel-title">Role</h2><ul class="role-help">${Object.entries(M.roles).map(([k, v]) => `<li><b>${esc(v)}</b> – ${esc(ROLE_HELP[k] || '')}</li>`).join('')}</ul>
-        <p class="muted small">Konto może mieć rolę główną i role dodatkowe (np. monter, który też rozlicza) – uprawnienia się sumują. Pełna tabela uprawnień: Security &amp; Audit.</p></section>`;
+      <section class="panel"><h2 class="panel-title">Role</h2><ul class="role-help">${(M.roleKeys || Object.keys(M.roles)).map(k => [k, M.roles[k]]).map(([k, v]) => `<li><b>${esc(v)}</b> – ${esc((M.roleHelp || {})[k] || ROLE_HELP[k] || '')}</li>`).join('')}</ul>
+        <p class="muted small">Konto ma jedną rolę. Do czego pracownika można przydzielić (Monter, Serwisant), ustawiasz w Ewidencja → Pracownicy. Pełna tabela uprawnień: Security &amp; Audit.</p></section>`;
     body.parentElement.querySelector('#acc-new').addEventListener('click', () => accountForm(null, M, inst, reload));
     body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => accountForm(list.find(a => a.id === b.dataset.edit), M, inst, reload)));
     body.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', () => {
@@ -58,23 +49,25 @@
       <p class="label-sm">Hasło tymczasowe (pokazywane tylko teraz)</p><p class="mono sel token-box">${esc(r.temporary_password)}</p>`, {});
   }
   function accountForm(a, M, inst, after, pre) {
-    const isNew = !a, self = a && a.id === U().me().id, d = a || { role: 'monter', extra_roles: [], is_active: true, ...(pre || {}) };
-    const extras = ['wlasciciel', 'uzytkownik', 'kierownik', 'rozliczajacy', 'ksiegowosc', 'magazynier', 'monter', 'serwisant', 'odczyty'];
+    const isNew = !a, self = a && a.id === U().me().id, d = a || { role: 'pracownik', extra_roles: [], is_active: true, ...(pre || {}) };
+    // Jedna rola na konto (4 role). Konto z dawną rolą – zostaje pokazana, dopóki nie wybierzesz nowej.
+    const keys = M.roleKeys || Object.keys(M.roles), opts = keys.includes(d.role) ? keys : [d.role, ...keys];
+    const help = M.roleHelp || {};
     const free = inst.filter(i => i.is_active && (!i.user_id || (a && i.user_id === a.id)));
     modal(isNew ? 'Nowe konto pracownika' : 'Konto ' + a.login, `
       ${isNew ? field('a-login', 'Login (do logowania)', '<input id="a-login" name="login" required maxlength="64" autocapitalize="none" autocomplete="off" placeholder="np. j.kowalski">') : ''}
       ${field('a-name', 'Imię i nazwisko', `<input id="a-name" name="full_name" required maxlength="120" value="${esc(d.full_name || '')}">`)}
       <div class="field-row">${field('a-email', 'E-mail (opcjonalnie)', `<input id="a-email" name="email" type="email" maxlength="200" value="${esc(d.email || '')}">`)}
         ${field('a-phone', 'Telefon (opcjonalnie)', `<input id="a-phone" name="phone" type="tel" maxlength="40" value="${esc(d.phone || '')}">`)}</div>
-      ${field('a-role', 'Rola główna', `<select id="a-role" name="role"${self ? ' disabled' : ''}>${Object.entries(M.roles).map(([k, v]) => `<option value="${k}"${d.role === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)}
-      <fieldset class="checks"><legend>Role dodatkowe</legend>${extras.map(r => `<label class="toggle"><input type="checkbox" name="extra" value="${r}"${(d.extra_roles || []).includes(r) ? ' checked' : ''}> ${esc(M.roles[r])}</label>`).join('')}</fieldset>
-      ${field('a-inst', 'Powiązany pracownik (widzi montaże, do których jest przydzielony)', `<select id="a-inst" name="installer_id"><option value="">– brak –</option>${free.map(i =>
-        `<option value="${i.id}"${(a && i.user_id === a.id) || (!a && d.installer_id === i.id) ? ' selected' : ''}>${esc(i.name)}${i.crew_name ? ' – ' + esc(i.crew_name) : ' – bez ekipy'}</option>`).join('')}</select>`)}
+      ${field('a-role', 'Rola', `<select id="a-role" name="role"${self ? ' disabled' : ''}>${opts.map(k => `<option value="${k}"${d.role === k ? ' selected' : ''}>${esc(M.roles[k] || k)}${keys.includes(k) ? '' : ' (dawna rola)'}</option>`).join('')}</select>`)}
+      <p class="muted small" id="a-role-help">${esc(help[d.role] || '')}</p>
+      ${field('a-inst', 'Powiązany pracownik (Ewidencja → Pracownicy)', `<select id="a-inst" name="installer_id"><option value="">– brak –</option>${free.map(i =>
+        `<option value="${i.id}"${(a && i.user_id === a.id) || (!a && d.installer_id === i.id) ? ' selected' : ''}>${esc(i.name)}</option>`).join('')}</select>`)}
       ${free.length ? '' : '<p class="muted small">Brak wolnych pracowników. Dodaj pracownika w dziale Podzielniki i Montaże → Ewidencja → Pracownicy.</p>'}
       ${!isNew && !self ? `<label class="toggle"><input type="checkbox" name="is_active"${d.is_active ? ' checked' : ''}> Konto aktywne (wyłączone konto nie może się zalogować, dane zostają)</label>
         <p class="muted small">Konto założone przez pomyłkę (bez żadnej historii) można usunąć: <button type="button" class="btn btn-ghost btn-sm" id="a-del">Usuń konto</button></p>` : ''}`,
     { submit: isNew ? 'Utwórz konto' : 'Zapisz', onSubmit: async f => {
-      const extra = [...f.querySelectorAll('input[name=extra]:checked')].map(x => x.value);
+      const extra = [];   // bez ról dodatkowych – jedna rola na konto
       const body = { full_name: val(f, 'full_name'), email: val(f, 'email'), phone: val(f, 'phone'), extra_roles: extra, installer_id: val(f, 'installer_id') || null };
       if (!self) body.role = val(f, 'role');
       if (!isNew && !self) body.is_active = f.querySelector('[name=is_active]').checked;
@@ -88,6 +81,8 @@
       }
       after();
     } });
+    const rs = document.getElementById('a-role'), rh = document.getElementById('a-role-help');
+    if (rs && rh) rs.addEventListener('change', () => { rh.textContent = help[rs.value] || ''; });
     const del = document.getElementById('a-del');
     if (del) del.addEventListener('click', async () => {
       const h = await api('konta/' + a.id + '/historia').catch(() => []);

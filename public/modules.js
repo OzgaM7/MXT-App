@@ -438,7 +438,7 @@
     const q = new URLSearchParams(Object.entries(auditFilter).filter(([, v]) => v));
     const [stop, logs, M] = await Promise.all([api('security/agents-stop'), api('audit?' + q), meta()]);
     if (!alive()) return;
-    const roles = Object.keys(M.roles);
+    const roles = M.roleKeys || Object.keys(M.roles);
     body.innerHTML = `
       <section class="panel kill ${stop.stopped ? 'kill-on' : ''}">
         <div class="kill-text"><h2 class="panel-title">Wyłącznik wszystkich agentów AI</h2>
@@ -466,7 +466,7 @@
         <div class="table-wrap"><table class="table"><thead><tr><th>Uprawnienie</th>${roles.map(r => `<th class="c">${esc(M.roles[r])}</th>`).join('')}</tr></thead><tbody>
         ${Object.entries(M.permissions).map(([k, p]) => `<tr><td>${esc(p.label)}</td>${roles.map(r => `<td class="c">${p.roles.includes(r) ? '<b class="txt-ok">TAK</b>' : '<span class="muted">NIE</span>'}</td>`).join('')}</tr>`).join('')}
         </tbody></table></div>
-        <p class="muted small">Konto z kilkoma rolami ma sumę ich uprawnień. Aktywne konta: ${M.users.filter(u => u.is_active !== false).map(u => esc(u.login) + ' – ' + [u.role, ...(u.extra_roles || [])].map(r => esc(M.roles[r] || r)).join(' + ')).join(', ')}.</p></section>`;
+        <p class="muted small">Konto ma jedną rolę (konta sprzed uproszczenia ról zachowują dawne uprawnienia do czasu zmiany roli). Aktywne konta: ${M.users.filter(u => u.is_active !== false).map(u => esc(u.login) + ' – ' + [u.role, ...(u.extra_roles || [])].map(r => esc(M.roles[r] || r)).join(' + ')).join(', ')}.</p></section>`;
     body.querySelector('#kill').addEventListener('click', () => {
       const stopping = !stop.stopped;
       modal(stopping ? 'Zatrzymać wszystkich agentów?' : 'Wznowić pracę agentów?', `

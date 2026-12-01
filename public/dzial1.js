@@ -441,7 +441,7 @@
   async function createAccount(w, reload) {
     const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
     window.MXT_KONTA.accountForm(null, M, inst, reload, { full_name: w.name, phone: w.phone, email: w.email, installer_id: w.id,
-      role: w.is_serwisant && !w.is_monter ? 'serwisant' : 'monter', extra_roles: w.is_serwisant && w.is_monter ? ['serwisant'] : [] });
+      role: 'pracownik', extra_roles: [] });
   }
   function workerForm(w, reload) {
     const v = w || { department_id: DEP };
@@ -450,12 +450,10 @@
         ${field('w-s', 'Stanowisko', `<input id="w-s" name="position" maxlength="120" value="${esc(v.position || '')}" placeholder="np. Monter instalacji">`)}</div>
       <div class="field-row">${field('w-p', 'Numer telefonu', `<input id="w-p" name="phone" type="tel" maxlength="50" value="${esc(v.phone || '')}">`)}
         ${field('w-e', 'Adres e-mail', `<input id="w-e" name="email" type="email" maxlength="200" value="${esc(v.email || '')}">`)}</div>
-      <fieldset class="checks"><legend class="flabel">Funkcje</legend>${Object.entries(ROLE_FN).map(([k, [role, label, hint]]) => {
-        const main = w && w.user_role === role;
-        return `<label class="toggle"><input type="checkbox" name="${k}"${v[k] || main ? ' checked' : ''}${main ? ' disabled' : ''}> <span><b>${label}</b> <small class="muted">– ${hint}${main ? ' (rola główna konta)' : ''}</small></span></label>`;
-      }).join('')}</fieldset>
+      <fieldset class="checks"><legend class="flabel">Funkcje (do czego można przydzielić)</legend>${Object.entries(ROLE_FN).map(([k, [, label, hint]]) =>
+        `<label class="toggle"><input type="checkbox" name="${k}"${v[k] ? ' checked' : ''}> <span><b>${label}</b> <small class="muted">– ${hint}</small></span></label>`).join('')}</fieldset>
       ${w ? `<label class="toggle"><input type="checkbox" name="active"${w.is_active ? ' checked' : ''}> Pracownik aktywny</label>
-        <p class="muted small">${w.user_login ? 'Konto w aplikacji: <b>' + esc(w.user_login) + '</b> – funkcje są rolami tego konta (powiadomienia, „Moje montaże”, „Moje serwisy”).' : 'Bez konta w aplikacji – pracownika można przydzielać, ale nie dostaje powiadomień.'}
+        <p class="muted small">${w.user_login ? 'Konto w aplikacji: <b>' + esc(w.user_login) + '</b> – powiadomienia o przydziałach; z rolą Pracownik widzi „Moje montaże” i „Moje serwisy”.' : 'Bez konta w aplikacji – pracownika można przydzielać, ale nie dostaje powiadomień.'}
           ${!w.user_login && U().has('users.manage') ? ' <button type="button" class="btn btn-secondary btn-sm" id="w-acc">Załóż konto w aplikacji</button>' : ''}</p>
         <div class="ap-actions">${U().delBtn('d1/instalatorzy/' + w.id, 'Pracownik ' + w.name, 'Odznacz „Pracownik aktywny” – przydziały zostaną w historii.', 'Usuń pracownika')}</div>` : ''}`,
     { submit: w ? 'Zapisz' : 'Dodaj pracownika', onSubmit: async f => {
@@ -478,7 +476,7 @@
         <td class="num">${esc(w.upcoming)}</td><td class="num">${w.equipment ? `<button type="button" class="linkish" data-weq="${w.id}">${esc(w.equipment)} szt.</button>` : '0'}</td>
         <td><button type="button" class="btn btn-ghost btn-sm" data-wk="${w.id}">Edytuj</button></td></tr>`))
         : '<p class="empty-inline">Brak pracowników. Dodaj pierwszego pracownika – potem przydzielisz go do montażu w harmonogramie.</p>'}</section>
-      <p class="muted small">Jedna lista pracowników: konta z panelu głównego są tu automatycznie, a funkcje Monter / Serwisant są rolami konta. „Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
+      <p class="muted small">Jedna lista pracowników: konta z panelu głównego są tu automatycznie. Funkcje Monter / Serwisant decydują, do czego można pracownika przydzielić. „Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
     body.querySelector('#w-new').addEventListener('click', () => workerForm(null, reload));
     body.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => workerForm(ws.find(x => x.id === b.dataset.wk), reload)));
     body.querySelectorAll('[data-weq]').forEach(b => b.addEventListener('click', () => { st.eqQ = ''; st.eqW = b.dataset.weq; tab = 'sprzet'; reload(); }));

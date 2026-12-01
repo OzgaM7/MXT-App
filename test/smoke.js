@@ -33,7 +33,8 @@ const login = async l => { const r = await call('login', { login: l, password: '
     const S = {};
     for (const l of ['m.ozga', 'p.krajewski', 'm.ozga1', 'k.kretkowska']) S[l] = await login(l);
     eq(S['m.ozga'].user.role, 'administrator'); eq(S['p.krajewski'].user.role, 'administrator');
-    eq(S['m.ozga1'].user.role, 'uzytkownik'); eq(S['k.kretkowska'].user.role, 'uzytkownik');
+    // uproszczone role (migracja 028): pracownik biura → Kierownik
+    eq(S['m.ozga1'].user.role, 'kierownik'); eq(S['k.kretkowska'].user.role, 'kierownik');
     r = await call('me', null, S['k.kretkowska'].cookie); eq(r.s, 200); eq(r.j.login, 'k.kretkowska');
 
     // --- 2. RBAC: użytkownicy bez dostępu do Ustawień AI, Approval Center, Security & Audit (bezpośrednie API) ---

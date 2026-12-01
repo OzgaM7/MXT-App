@@ -118,7 +118,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     r = await call('konta/' + UZ.id, null, AD.c, 'DELETE'); ok(r.s === 409 && /klienci/.test(r.j.error), 'konto z historią (założeni klienci) – 409 z listą, zamiast usunięcia');
     r = await call('konta/' + KS.id, { is_active: false }, AD.c, 'PATCH'); eq(r.s, 200, 'wyłączenie konta'); ok(r.j.is_active === false, 'konto wyłączone');
     eq((await call('finanse', null, KS.c)).s, 401, 'wyłączone konto zostało wylogowane');
-    ok((await call('pracownicy', null, KR.c)).j.rows.some(x => x.id === KS.id && !x.is_active), 'kartoteka pokazuje wyłączone konto (filtr w interfejsie)');
+    ok((await call('pracownicy', null, AD.c)).j.rows.some(x => x.id === KS.id && !x.is_active), 'kartoteka pokazuje wyłączone konto (filtr w interfejsie)');
 
     // ---------- N4b: budynki – duplikat adresu, archiwum, usuwanie bez historii, finanse tylko z uprawnieniem ----------
     const BD = { name: '[T-AUD] Blok A', address: 'ul. Kontrolna 7', city: 'Testowo' };
@@ -127,7 +127,8 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     r = await call('d1/budynki', { ...BD, name: '[T-AUD] Blok A – klatka B', potwierdz_duplikat: true }, UZ.c); eq(r.s, 201, 'potwierdzony drugi budynek pod tym adresem'); const B3 = r.j; T.buildings.push(B3.id);
     ok(!('przychod' in ((await call('d1/budynki?q=' + encodeURIComponent('[T-AUD] Blok A'), null, UZ.c)).j[0] || {})), 'biuro bez finance.view – lista budynków bez przychodów i kosztów');
     r = await call('d1/budynki/' + B1.id, null, UZ.c); ok(!('przychod' in r.j) && r.j.finance.length === 0, 'karta budynku bez finansów dla biura');
-    ok('przychod' in (await call('d1/budynki/' + B1.id, null, KR.c)).j, 'kierownik widzi finanse budynku');
+    ok(!('przychod' in (await call('d1/budynki/' + B1.id, null, KR.c)).j), 'kierownik bez finansów budynku (uproszczone role)');
+    ok('przychod' in (await call('d1/budynki/' + B1.id, null, AD.c)).j, 'administrator / właściciel widzi finanse budynku');
     eq((await call('d1/budynki/' + B3.id, null, UZ.c, 'DELETE')).s, 200, 'budynek bez historii usunięty');
     await pool.query(`INSERT INTO units (building_id, number, created_by) VALUES ($1, '1', $2)`, [B2.id, AD.id]);
     r = await call('d1/budynki/' + B2.id, null, UZ.c, 'DELETE'); ok(r.s === 409 && /lokale: 1/.test(r.j.error), 'budynek z lokalami – 409');
@@ -161,7 +162,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await require('../lib/erp/policies').tick(new Date());
     eq((await pool.query(`SELECT count(*)::int n FROM policy_reminders WHERE policy_id = ANY($1::uuid[])`, [[P2.id, P3.id]])).rows[0].n, 0, 'brak przypomnień o anulowanych polisach');
     ok((await pool.query(`SELECT count(*)::int n FROM policy_reminders WHERE policy_id = $1`, [P1.id])).rows[0].n === 1, 'przypomnienie o polisie 1 (koniec za 20 dni)');
-    r = await call('finanse-erp/wyniki?od=' + today + '&do=' + today, null, KR.c);
+    r = await call('finanse-erp/wyniki?od=' + today + '&do=' + today, null, AD.c);
     ok(r.s === 200, 'wyniki działów liczą się bez anulowanych polis');
     eq((await call('polisy/' + P2.id + '/przywroc', {}, UZ.c)).s, 200, 'cofnięcie anulowania polisy 2');
     r = await call('polisy/' + P1.id, null, UZ.c); eq(r.j.renewed_by, P2.id, 'po przywróceniu polisa 2 znów odnawia polisę 1');
@@ -366,31 +367,38 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await call('serwisy', { ...base, worker_id: '00000000-0000-0000-0000-000000000000' }, AD.c)).s, 400, 'nieistniejący pracownik – 400');
     }
 
-    // ---------- N12: jedna lista pracowników – konto ↔ pracownik, funkcje Monter / Serwisant = role konta (migracja 027) ----------
+    // ---------- N12: jedna lista pracowników (migracja 027) i uproszczone role (migracja 028) ----------
     {
       const sfx3 = Date.now().toString().slice(-6);
       const inst = async uid => (await pool.query('SELECT * FROM installers WHERE user_id = $1', [uid])).rows[0];
       const user = async uid => (await pool.query('SELECT role, extra_roles, full_name, phone FROM users WHERE id = $1', [uid])).rows[0];
-      r = await call('konta', { login: 'taud.prac' + sfx3, full_name: '[T-AUD] Nowy Monter ' + sfx3, phone: '600 300 400', role: 'monter' }, AD.c);
-      eq(r.s, 201, 'nowe konto (rola Monter)'); const U1 = r.j.id; users.push(U1);
-      let w = await inst(U1); ok(w && w.name === '[T-AUD] Nowy Monter ' + sfx3 && w.is_monter && !w.is_serwisant && w.phone === '600 300 400', 'konto automatycznie na liście Pracownicy z funkcją Monter'); T.workers.push(w.id);
-      r = await call('d1/instalatorzy/' + w.id, { is_serwisant: true, updated_at: w.updated_at }, UZ.c, 'PATCH'); eq(r.s, 200, 'pracownik: zaznaczenie funkcji Serwisant');
-      ok((await user(U1)).extra_roles.includes('serwisant'), 'funkcja Serwisant → rola Serwisant na koncie');
+      const M = (await call('meta', null, AD.c)).j;
+      ok(JSON.stringify(M.roleKeys) === JSON.stringify(['administrator', 'kierownik', 'ksiegowosc', 'pracownik']) && M.roles.administrator === 'Administrator / Właściciel', 'role nadawane: 4 (Administrator / Właściciel, Kierownik, Księgowość, Pracownik)');
+      r = await call('konta', { login: 'taud.prac' + sfx3, full_name: '[T-AUD] Nowy Pracownik ' + sfx3, phone: '600 300 400' }, AD.c);
+      eq(r.s, 201, 'nowe konto (domyślnie rola Pracownik)'); const U1 = r.j.id; users.push(U1);
+      eq((await user(U1)).role, 'pracownik', 'rola Pracownik');
+      let w = await inst(U1); ok(w && w.name === '[T-AUD] Nowy Pracownik ' + sfx3 && w.phone === '600 300 400' && !w.is_monter && !w.is_serwisant, 'konto automatycznie na liście Pracownicy (funkcje do zaznaczenia)'); T.workers.push(w.id);
+      await pool.query('UPDATE users SET must_change_password = false, password_hash = (SELECT password_hash FROM users WHERE id = $2) WHERE id = $1', [U1, AD.id]);
+      const pc = (await raw('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'taud.prac' + sfx3, password: PASS }) })).headers.get('set-cookie').split(';')[0];
+      const me = (await call('me', null, pc)).j;
+      ok(me.permissions.includes('field.own') && me.permissions.includes('service.own') && !me.permissions.includes('departments.view') && !me.permissions.includes('finance.view'), 'Pracownik: tylko „Moje montaże” i „Moje serwisy”, bez danych firmy');
+      ok(!(await call('me', null, KR.c)).j.permissions.includes('finance.view'), 'Kierownik: bez finansów');
+      r = await call('d1/instalatorzy/' + w.id, { is_serwisant: true, is_monter: true, updated_at: w.updated_at }, UZ.c, 'PATCH'); ok(r.s === 200 && r.j.is_serwisant && r.j.is_monter, 'pracownik: funkcje Monter i Serwisant');
+      const u1 = await user(U1); ok(u1.role === 'pracownik' && u1.extra_roles.length === 0, 'funkcje nie zmieniają roli konta');
       ok((await call('serwisy/pracownicy', null, AD.c)).j.some(x => x.id === w.id && x.is_serwisant), 'pracownik na liście serwisantów');
       w = await inst(U1);
-      r = await call('d1/instalatorzy/' + w.id, { is_monter: false, name: '[T-AUD] Monter Zmieniony ' + sfx3, updated_at: w.updated_at }, UZ.c, 'PATCH');
-      ok(r.s === 200 && r.j.is_monter === true, 'funkcji z roli głównej konta (Monter) nie da się zdjąć przy pracowniku');
-      eq((await user(U1)).full_name, '[T-AUD] Monter Zmieniony ' + sfx3, 'zmiana imienia i nazwiska pracownika → na koncie');
-      const acc = (await call('konta', null, AD.c)).j.find(x => x.id === U1);
-      r = await call('konta/' + U1, { extra_roles: [], updated_at: acc.updated_at }, AD.c, 'PATCH'); eq(r.s, 200, 'konto: zdjęcie roli Serwisant');
-      ok((await inst(U1)).is_serwisant === false, 'rola konta → funkcja pracownika (Serwisant zdjęty)');
+      r = await call('d1/instalatorzy/' + w.id, { name: '[T-AUD] Pracownik Zmieniony ' + sfx3, updated_at: w.updated_at }, UZ.c, 'PATCH'); eq(r.s, 200, 'zmiana danych pracownika');
+      eq((await user(U1)).full_name, '[T-AUD] Pracownik Zmieniony ' + sfx3, 'zmiana imienia i nazwiska pracownika → na koncie');
       // istniejący pracownik bez konta + nowe konto z tym samym imieniem i nazwiskiem → powiązanie, bez duplikatu
       const P0 = (await call('d1/instalatorzy', { name: '[T-AUD] Anna Serwis ' + sfx3, is_monter: false, is_serwisant: true }, UZ.c)).j; T.workers.push(P0.id);
       ok(P0.is_serwisant && !P0.is_monter, 'nowy pracownik z funkcją Serwisant (bez konta)');
-      r = await call('konta', { login: 'taud.anna' + sfx3, full_name: '[T-AUD] Anna Serwis ' + sfx3, role: 'serwisant' }, AD.c); const U2 = r.j.id; users.push(U2);
+      r = await call('konta', { login: 'taud.anna' + sfx3, full_name: '[T-AUD] Anna Serwis ' + sfx3, role: 'pracownik' }, AD.c); const U2 = r.j.id; users.push(U2);
       const w2 = await inst(U2);
-      ok(w2 && w2.id === P0.id && w2.is_serwisant, 'konto powiązane z istniejącym pracownikiem (bez duplikatu)');
+      ok(w2 && w2.id === P0.id && w2.is_serwisant, 'konto powiązane z istniejącym pracownikiem (bez duplikatu, funkcje zostają)');
       eq((await pool.query('SELECT count(*)::int n FROM installers WHERE name = $1', ['[T-AUD] Anna Serwis ' + sfx3])).rows[0].n, 1, 'jedna osoba na liście');
+      // konto z dawną rolą „monter” (API, zgodność) → funkcja Monter
+      r = await call('konta', { login: 'taud.mont' + sfx3, full_name: '[T-AUD] Dawny Monter ' + sfx3, role: 'monter' }, AD.c); users.push(r.j.id);
+      ok((await inst(r.j.id)).is_monter, 'dawna rola Monter włącza funkcję Monter');
     }
 
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
@@ -434,7 +442,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
         ['pozycja magazynowa', 'magazyn/pozycje/' + IT.id, async () => (await call('magazyn/pozycje/' + IT.id, null, MG.c)).j, { location: 'A1' }, { location: 'B1' }, MG.c],
         ['magazyn', 'magazyn/magazyny/' + W.id, async () => (await call('magazyn/magazyny', null, MG.c)).j.find(x => x.id === W.id), { name: W.name }, { name: W.name }, MG.c],
         ['kontrakt', 'd1/projekty/' + kt.id, async () => (await call('d1/projekty/' + kt.id, null, KR.c)).j, { title: '[T-AUD] Kontrakt A' }, { title: '[T-AUD] Kontrakt B' }, KR.c],
-        ['pracownik (kartoteka)', 'pracownicy/' + UZ.id, async () => (await call('pracownicy', null, KR.c)).j.rows.find(x => x.id === UZ.id), { position: 'A' }, { position: 'B' }, KR.c],
+        ['pracownik (kartoteka)', 'pracownicy/' + UZ.id, async () => (await call('pracownicy', null, AD.c)).j.rows.find(x => x.id === UZ.id), { position: 'A' }, { position: 'B' }, AD.c],
         ['konto', 'konta/' + MG.id, async () => (await call('konta', null, AD.c)).j.find(x => x.id === MG.id), { phone: '111' }, { phone: '222' }, AD.c],
       ];
       for (const [label, url, load, bodyA, bodyB, who] of cases) {
@@ -456,7 +464,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       ok(one.s === 200 && one.j.length <= 1 && (one.j.length === 0 || Number.isInteger(one.j[0].total_count)), u + ': porcja z limitem i liczbą wszystkich wyników');
     }
     r = await call('klienci?limit=1', null, AD.c); ok(r.j[0].total_count >= 2, 'CRM: lista wie, że wyników jest więcej niż pokazano');
-    r = await call('finanse?limit=1', null, KR.c); ok(r.s === 200 && r.j.length === 1 && r.j[0].total_count >= 3, 'Finance Intelligence: porcja i suma wyników');
+    r = await call('finanse?limit=1', null, AD.c); ok(r.s === 200 && r.j.length === 1 && r.j[0].total_count >= 3, 'Finance Intelligence: porcja i suma wyników');
     eq((await call('klienci?limit=999999', null, AD.c)).s, 200, 'limit z górną granicą (bez błędu)');
 
     console.log(`OK – testy poprawek po audycie: ${passed} sprawdzeń.`);

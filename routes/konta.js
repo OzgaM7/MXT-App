@@ -64,7 +64,7 @@ r.post('/', manage, wrap(async (req, res) => {
   const b = req.body || {};
   const login = V.str(b.login, 64, true, 'Login').toLowerCase();
   if (!LOGIN.test(login)) throw bad(400, 'Login: 3–64 znaki, małe litery, cyfry, kropka, myślnik lub podkreślenie (np. j.kowalski).');
-  const role = roleOf(b.role || 'monter'), extra = extraRoles(b.extra_roles, role);
+  const role = roleOf(b.role || 'pracownik'), extra = extraRoles(b.extra_roles, role);
   const temp = tempPassword();
   const client = await pool.connect();
   try {

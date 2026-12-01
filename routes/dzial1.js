@@ -22,7 +22,6 @@ const INST_ST = ['zaplanowany', 'w_toku', 'wykonany', 'odebrany', 'anulowany'];
 const { PROFIT } = require('../lib/erp/profit');   // przychody z finansów, koszty z księgi kosztów (materiały, robocizna)
 const { plToday } = require('../lib/dzis');
 const usun = require('../lib/usun');
-const PR = require('../lib/pracownik');   // pracownik ↔ konto: funkcje Monter / Serwisant = role konta
 
 // ---------- budynki ----------
 const noMoney = ({ przychod, koszt, ...rest }) => rest;   // bez finance.view: bez przychodów i kosztów
@@ -237,13 +236,12 @@ r.patch('/instalatorzy/:id', idParam, use, fresh('installers'), wrap(async (req,
     i = (await client.query(sql, params)).rows[0];
     if (!i) throw bad(404, 'Nie znaleziono pracownika.');
     if (i.user_id) {
-      // Pracownik z kontem: imię i nazwisko, telefon, e-mail i funkcje (role monter / serwisant) – także na koncie.
+      // Pracownik z kontem: imię i nazwisko, telefon i e-mail – także na koncie.
       const uf = {};
       if (f.name !== undefined) uf.full_name = f.name;
       if (f.phone !== undefined) uf.phone = f.phone;
       if (f.email !== undefined) uf.email = f.email;
       if (Object.keys(uf).length) await client.query(`UPDATE users SET ${Object.keys(uf).map((k, n) => `${k} = $${n + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [i.user_id, ...Object.values(uf)]);
-      if (f.is_monter !== undefined || f.is_serwisant !== undefined) i = await PR.toUser(client, i);
     }
     await audit(req, 'instalator.zmiana', { resource: 'installers', resourceId: req.params.id, details: { pola: Object.keys(f) }, client });
     await client.query('COMMIT');

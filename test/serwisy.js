@@ -128,7 +128,7 @@ const day = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.ge
     ok(!(await call('moje/serwisy', null, s1.c)).j.some(x => x.id === o1.id) && (await call('moje/serwisy?zakres=zakonczone', null, s1.c)).j.some(x => x.id === o1.id), 'wykonane w zakładce zakończonych');
 
     // ---------- zatwierdzenie i zamknięcie ----------
-    eq((await call(`serwisy/${o1.id}/zatwierdz`, {}, U)).s, 403, 'pracownik biura nie zatwierdza');
+    eq((await call(`serwisy/${o1.id}/zatwierdz`, {}, (await mk('t6.biuro', 'uzytkownik')).c)).s, 403, 'dawna rola „pracownik biura” nie zatwierdza');
     r = await call(`serwisy/${o1.id}/zatwierdz`, {}, K.c); eq(r.s, 200); eq(r.j.status, 'zatwierdzone');
     eq((await call('serwisy/' + o1.id, { description: 'zmiana po zatwierdzeniu' }, A, 'PATCH')).s, 409, 'zatwierdzone – bez edycji');
     eq((await call(`serwisy/${o1.id}/anuluj`, { powod: 'x' }, A)).s, 409, 'zatwierdzonego nie anuluje się');

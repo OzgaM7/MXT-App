@@ -37,6 +37,8 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     };
     const BIU = await mk('terp4.biuro', 'uzytkownik'), KIE = await mk('terp4.kierownik', 'kierownik'), KS = await mk('terp4.ksiegowa', 'ksiegowosc');
     const MG = await mk('terp4.magazyn', 'magazynier'), SV = await mk('terp4.serwisant', 'serwisant'), OD = await mk('terp4.odczyty', 'odczyty');
+    // Kadry i finanse (stawki, koszt robocizny, rentowność) – administrator / właściciel; kierownik pracuje na działach, CRM i zleceniach.
+    const ADM = await mk('terp4.admin', 'administrator');
 
     // ---------- magazyn: pozycja, przyjęcia, średni koszt ----------
     const W = (await call('magazyn/magazyny', null, MG.c)).j.find(w => w.code === 'MAG');
@@ -95,25 +97,26 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     near(svcCost, 1100 - 110, 'koszt materiałów serwisu = RW 100 × 11 − ZW 10 × 11');
 
     // ---------- pracownicy: stawka, czas pracy, nieobecność ----------
-    eq((await call('pracownicy/' + SV.id, { hourly_rate: 50, position: 'Serwisant' }, BIU.c, 'PATCH')).s, 403, 'kartoteka pracownika – tylko kierownik');
-    eq((await call('pracownicy/' + SV.id, { hourly_rate: 50, position: 'Serwisant', employment: 'umowa_o_prace' }, KIE.c, 'PATCH')).s, 200, 'kierownik ustawia stawkę');
+    eq((await call('pracownicy/' + SV.id, { hourly_rate: 50, position: 'Serwisant' }, BIU.c, 'PATCH')).s, 403, 'kartoteka pracownika – tylko administrator / właściciel');
+    eq((await call('pracownicy/' + SV.id, { hourly_rate: 1 }, KIE.c, 'PATCH')).s, 403, 'kierownik nie widzi stawek (kadry – administrator / właściciel)');
+    eq((await call('pracownicy/' + SV.id, { hourly_rate: 50, position: 'Serwisant', employment: 'umowa_o_prace' }, ADM.c, 'PATCH')).s, 200, 'administrator ustawia stawkę');
     r = await call('czas', { work_date: today, hours: 3, related_type: 'installation', related_id: X.id, note: '[T-ERP4]' }, SV.c); eq(r.s, 201, 'serwisant wpisuje czas na montaż'); eq(r.j.project_id, P.id, 'czas przypisany do projektu');
     eq((await call('czas', { work_date: today, hours: 22, related_type: 'inne' }, SV.c)).s, 400, 'suma godzin w dniu ≤ 24');
     eq((await call('czas', { work_date: '2099-01-01', hours: 1 }, SV.c)).s, 400, 'bez czasu w przyszłości');
     r = await call('czas', null, SV.c); ok(r.j.rows.every(x => x.user_id === SV.id) && r.j.rows[0].cost === undefined, 'serwisant widzi tylko własny czas, bez kosztów');
-    r = await call('czas?osoba=' + SV.id, null, KIE.c); ok(r.j.team && r.j.total_cost === 150, 'kierownik widzi koszt robocizny (3 h × 50 zł)');
-    eq((await call('nieobecnosci', { user_id: SV.id, kind: 'urlop', date_from: today, date_to: today }, KIE.c)).s, 201, 'nieobecność');
-    eq((await call('nieobecnosci', { user_id: SV.id, kind: 'l4', date_from: today, date_to: today }, KIE.c)).s, 409, 'nakładające się nieobecności odrzucone');
-    r = await call('pracownicy', null, KIE.c); ok(r.j.rows.find(x => x.id === SV.id).nieobecnosc.kind === 'urlop', 'obciążenie: nieobecność dziś widoczna');
+    r = await call('czas?osoba=' + SV.id, null, ADM.c); ok(r.j.team && r.j.total_cost === 150, 'administrator widzi koszt robocizny (3 h × 50 zł)');
+    eq((await call('nieobecnosci', { user_id: SV.id, kind: 'urlop', date_from: today, date_to: today }, ADM.c)).s, 201, 'nieobecność');
+    eq((await call('nieobecnosci', { user_id: SV.id, kind: 'l4', date_from: today, date_to: today }, ADM.c)).s, 409, 'nakładające się nieobecności odrzucone');
+    r = await call('pracownicy', null, ADM.c); ok(r.j.rows.find(x => x.id === SV.id).nieobecnosc.kind === 'urlop', 'obciążenie: nieobecność dziś widoczna');
     eq((await call('pracownicy', null, BIU.c)).s, 403, 'lista pracowników – tylko kierownik');
 
     // ---------- projekt: kierownik, zespół, budżet, zlecenie, karta ----------
     eq((await call('d1/projekty/' + P.id, { manager_id: KIE.id, billing: 'miesiecznie' }, BIU.c, 'PATCH')).s, 200, 'kierownik projektu i rozliczanie miesięczne');
     eq((await call('d1/projekty/' + P.id + '/zespol', { user_id: SV.id, role: 'serwisant' }, BIU.c)).s, 201, 'pracownik w zespole projektu');
     eq((await call('d1/projekty/' + P.id + '/budzet', { lines: [{ kind: 'przychod', category: 'montaz', amount: 20000 }, { kind: 'koszt', category: 'materialy', amount: 2000 }, { kind: 'koszt', category: 'robocizna', amount: 3000 }] }, BIU.c, 'PUT')).s, 403, 'budżet – rola finansowa');
-    r = await call('d1/projekty/' + P.id + '/budzet', { lines: [{ kind: 'przychod', category: 'montaz', amount: 20000 }, { kind: 'koszt', category: 'materialy', amount: 2000 }, { kind: 'koszt', category: 'robocizna', amount: 3000 }] }, KIE.c, 'PUT');
+    r = await call('d1/projekty/' + P.id + '/budzet', { lines: [{ kind: 'przychod', category: 'montaz', amount: 20000 }, { kind: 'koszt', category: 'materialy', amount: 2000 }, { kind: 'koszt', category: 'robocizna', amount: 3000 }] }, ADM.c, 'PUT');
     eq(r.s, 200, 'budżet projektu'); near(r.j.budzet_koszt, 5000, 'budżet kosztów'); near(r.j.budzet_przychod, 20000, 'budżet przychodów');
-    eq((await call('d1/projekty/' + P.id + '/budzet', { lines: [{ kind: 'koszt', category: 'materialy', amount: 1 }, { kind: 'koszt', category: 'materialy', amount: 2 }] }, KIE.c, 'PUT')).s, 400, 'kategoria budżetu tylko raz');
+    eq((await call('d1/projekty/' + P.id + '/budzet', { lines: [{ kind: 'koszt', category: 'materialy', amount: 1 }, { kind: 'koszt', category: 'materialy', amount: 2 }] }, ADM.c, 'PUT')).s, 400, 'kategoria budżetu tylko raz');
     eq((await call('d1/zlecenia/projekt', { typ: 'serwis', id: SO.id, projekt: P.id }, BIU.c)).s, 200, 'serwis dodany do projektu');
     let card = (await call('d1/projekty/' + P.id, null, BIU.c)).j;
     ok(card.members.some(m => m.user_id === SV.id) && card.orders.some(o => o.id === SO.id) && card.orders.some(o => o.id === X.id), 'karta projektu: zespół i zlecenia (montaż + serwis)');
@@ -148,7 +151,7 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     near(card.money.przychod, 5300, 'przychód projektu (montaż + serwis)');
     ok(card.money.marza === Math.round((card.money.przychod - card.money.koszt) * 100) / 100 && card.money.wykorzystanie_budzetu_pct > 0, 'marża i wykorzystanie budżetu');
     // zakładka „Rentowność” liczy tak samo jak karta projektu: koszty z księgi kosztów (materiały z RW, robocizna z czasu pracy)
-    r = await call('d1/rentownosc', null, KIE.c);   // rentowność – tylko z finance.view (biuro: 403)
+    r = await call('d1/rentownosc', null, ADM.c);   // rentowność – tylko z finance.view (biuro: 403)
     const rp = r.j.projects.find(x => x.id === P.id), ri = r.j.installations.find(x => x.id === X.id), rb = r.j.buildings.find(x => x.id === B.id);
     near(rp.przychod, card.money.przychod, 'rentowność kontraktu: przychód = karta projektu'); near(rp.koszt, card.money.koszt, 'rentowność kontraktu: koszt = karta projektu (z materiałami i robocizną)');
     const instCost = (await pool.query(`SELECT sum(amount)::float s FROM cost_ledger WHERE installation_id = $1`, [X.id])).rows[0].s;

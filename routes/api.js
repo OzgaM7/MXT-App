@@ -3,7 +3,7 @@
 const express = require('express');
 const { pool } = require('../db');
 const { audit } = require('../lib/audit');
-const { requirePerm, can, PERMISSIONS, ROLES } = require('../lib/rbac');
+const { requirePerm, can, PERMISSIONS, ROLES, ROLE_KEYS, ROLE_HELP } = require('../lib/rbac');
 const ops = require('../lib/operations');
 const catalog = require('../lib/ai/catalog');
 const { listLimit, withTotal, fresh } = require('./_util');
@@ -27,7 +27,7 @@ r.get('/meta', requirePerm('departments.view'), wrap(async (req, res) => {
     pool.query(`SELECT a.id, s.display_name, a.title, a.department_id, s.is_active FROM agents a JOIN agent_settings s ON s.agent_id = a.id ORDER BY a.sort_order`).catch(() => ({ rows: [] }))
   ]);
   res.json({
-    departments: d.rows, users: u.rows, roles: ROLES, agents: ag.rows,
+    departments: d.rows, users: u.rows, roles: ROLES, roleKeys: ROLE_KEYS, roleHelp: ROLE_HELP, agents: ag.rows,
     permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, v]) => [k, { label: v.label, roles: v.roles }])),
     levels: ops.LEVELS,
     operations: Object.fromEntries(Object.entries(ops.OPERATIONS).map(([k, v]) => [k, { ...v, requestable: ops.REQUESTABLE_BY_USER.includes(k) }]))

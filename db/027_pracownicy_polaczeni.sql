@@ -1,7 +1,7 @@
 -- MXT – jedna lista pracowników (decyzja właściciela 01.12.2026). Idempotentna, tylko dodaje.
 -- Pracownik (tabela installers) = osoba w firmie; konto (users) = logowanie do aplikacji (opcjonalne, powiązane 1:1).
--- Funkcje pracownika: Monter (przydział do montaży) i Serwisant (przydział do serwisów). Dla pracownika z kontem
--- funkcje odpowiadają rolom konta (monter / serwisant) – aplikacja pilnuje zgodności w obie strony.
+-- Funkcje pracownika: Monter (przydział do montaży) i Serwisant (przydział do serwisów) – niezależne od roli konta
+-- (rola decyduje o dostępie do aplikacji, funkcja – do czego można pracownika przydzielić).
 
 ALTER TABLE installers ADD COLUMN IF NOT EXISTS is_monter boolean NOT NULL DEFAULT false;
 ALTER TABLE installers ADD COLUMN IF NOT EXISTS is_serwisant boolean NOT NULL DEFAULT false;
@@ -33,10 +33,5 @@ BEGIN
   UPDATE installers i SET is_monter = i.is_monter OR (u.role = 'monter' OR 'monter' = ANY(u.extra_roles)),
       is_serwisant = i.is_serwisant OR (u.role = 'serwisant' OR 'serwisant' = ANY(u.extra_roles))
     FROM users u WHERE u.id = i.user_id;
-  -- i odwrotnie: funkcje pracownika → role dodatkowe konta (konto i pracownik mają od teraz te same funkcje)
-  UPDATE users u SET extra_roles = (SELECT array_agg(DISTINCT x) FROM unnest(u.extra_roles || CASE WHEN i.is_monter AND u.role <> 'monter' THEN ARRAY['monter'] ELSE '{}'::text[] END
-      || CASE WHEN i.is_serwisant AND u.role <> 'serwisant' THEN ARRAY['serwisant'] ELSE '{}'::text[] END) x), updated_at = now()
-    FROM installers i WHERE i.user_id = u.id AND ((i.is_monter AND u.role <> 'monter' AND NOT 'monter' = ANY(u.extra_roles))
-      OR (i.is_serwisant AND u.role <> 'serwisant' AND NOT 'serwisant' = ANY(u.extra_roles)));
   INSERT INTO mxt_maintenance (key, details) VALUES ('pracownicy-polaczenie-2026-12-01', jsonb_build_object('polaczono', linked, 'utworzono', created));
 END $$;

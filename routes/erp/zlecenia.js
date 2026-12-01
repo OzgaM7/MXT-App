@@ -305,7 +305,7 @@ r.get('/plany', view, wrap(async (req, res) => {
   res.json({ month, metrics: Object.entries(METRICS).map(([k, label]) => ({ key: k, label, target: targets[k] ?? null, actual: a[k],
     pct: targets[k] > 0 ? r2(a[k] / targets[k] * 100) : null })) });
 }));
-r.put('/plany', mgr, wrap(async (req, res) => {
+r.put('/plany', requirePerm('plans.manage'), wrap(async (req, res) => {
   const b = req.body || {}, month = monthOf(b.miesiac), t = b.cele && typeof b.cele === 'object' ? b.cele : {};
   await tx(async c => {
     for (const k of Object.keys(METRICS)) {

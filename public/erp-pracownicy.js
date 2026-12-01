@@ -55,7 +55,7 @@
       const w = ws.find(x => x.id === b.dataset.acc);
       const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
       window.MXT_KONTA.accountForm(null, M, inst, reload, { full_name: w.name, phone: w.phone, email: w.email, installer_id: w.id,
-        role: w.is_serwisant && !w.is_monter ? 'serwisant' : 'monter', extra_roles: w.is_serwisant && w.is_monter ? ['serwisant'] : [] });
+        role: 'pracownik', extra_roles: [] });
     }));
     const accForm = async x => {
       const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
