@@ -4,7 +4,8 @@ services:
   - type: web
     name: mxt
     runtime: docker
-    plan: free
+    # Plany jak w panelu Render (01.12.2026): aplikacja 0.5c-512mb (nie usypia), baza 0.1c-256mb (bez wygaśnięcia, kopie 3 dni).
+    plan: 0.5c-512mb
     region: frankfurt
     healthCheckPath: /api/health
     envVars:
@@ -35,5 +36,5 @@ services:
         sync: false
 databases:
   - name: mxt-db
-    plan: free
+    plan: 0.1c-256mb
     region: frankfurt
