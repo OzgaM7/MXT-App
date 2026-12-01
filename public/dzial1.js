@@ -11,7 +11,7 @@
   const TABS = [['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
     ['rozliczenia', 'Projekty i rozliczenia', 'Rozliczenia', 'Projekty'], ['oferty', 'Oferty', 'Rozliczenia'], ['rentownosc', 'Rentowność', 'Rozliczenia'],
-    ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
+    ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
   const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
@@ -43,7 +43,7 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    await ({ sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenia, rentownosc, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);
@@ -130,6 +130,16 @@
       toast('Dodano urządzeń: ' + r.added + '.'); reload();
     } });
   }
+  // ---------- klienci (CRM w dziale: ta sama lista i karta klienta co w module CRM) ----------
+  async function klienci(body, reload, alive) {
+    const box = document.createElement('div');
+    body.innerHTML = `<p data-ws-sub>Klienci, osoby kontaktowe i historia współpracy.</p>
+      <div data-ws-actions hidden><button type="button" class="btn btn-primary ws-fab" id="crm-new">${U().icon('plus')}Dodaj klienta</button></div>`;
+    body.append(box);
+    body.querySelector('#crm-new').addEventListener('click', () => B().customerForm(null, reload, { kind: 'firma', departments: [DEP] }));
+    await B().crmList(box, reload, alive);
+  }
+
   // ---------- sprzęt wydany pracownikom (zakładka „Sprzęt”) ----------
   // Proste wydanie: nazwa, pracownik, ilość, numer seryjny / inwentarzowy (opcjonalnie), data wydania, uwagi.
   async function equipmentForm(e, reload, workerId) {

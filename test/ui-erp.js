@@ -248,6 +248,17 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`[data-eq="${EQ.id}"]`, { state: 'detached' });
     ok(!(await pool.query('SELECT 1 FROM equipment WHERE id = $1', [EQ.id])).rows.length, 'sprzęt usunięty przyciskiem „Usuń”');
 
+    // ---------- Dział → Ewidencja → Klienci (CRM w dziale) ----------
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=klienci'); await p.waitForSelector('#crm-f');
+    ok(await p.$('#crm-new') !== null, 'zakładka „Klienci” w dziale: lista CRM i „Dodaj klienta”');
+    await p.evaluate(() => document.querySelector('#crm-new').click()); await p.waitForSelector('#c-name');
+    await p.fill('#c-name', '[T-UI] Klient działu ' + tag); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    await p.waitForSelector(`[data-cust]:has-text("[T-UI] Klient działu ${tag}")`);
+    const KD = (await pool.query('SELECT id, departments FROM customers WHERE name = $1', ['[T-UI] Klient działu ' + tag])).rows[0]; if (KD) T.customers.push(KD.id);
+    ok(KD && KD.departments.includes('podzielniki-i-montaze'), 'klient dodany z działu – przypisany do działu');
+    await p.click(`[data-cust].linkish:has-text("[T-UI] Klient działu ${tag}")`); await p.waitForSelector('#cc-note'); await p.keyboard.press('Escape');
+    ok(true, 'karta klienta otwiera się z zakładki działu');
+
     // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
     await p.goto(BASE + '/magazyn'); await p.waitForSelector('#it-new'); await p.click('#it-new'); await p.waitForSelector('#if-n');
     ok((await p.$$eval('#modal-box input, #modal-box select, #modal-box textarea', x => x.map(y => y.name).join(','))) === 'name,dept,qty,purchase_price,description', 'nowa pozycja: nazwa, dział, ilość, cena zakupu netto, opis');

@@ -113,6 +113,10 @@
     // Link z wyszukiwania lub innej karty: /crm?klient=<id> otwiera kartę klienta.
     const open = new URLSearchParams(location.search).get('klient');
     if (open) { history.replaceState({}, '', location.pathname); customerCard(open, reload); }
+    await crmList(body, reload, alive);
+  }
+  // Lista klientów CRM – strona /crm i zakładka „Klienci” w dziale (ten sam widok i te same dane).
+  async function crmList(body, reload, alive) {
     const q = new URLSearchParams(Object.entries(crmFilter).filter(([, v]) => v));
     const list = await api('klienci?' + q);
     if (!alive()) return;
@@ -428,7 +432,7 @@
     body.querySelectorAll('[data-task-agent]').forEach(b => b.addEventListener('click', () => U().taskForm({ assignee_id: b.dataset.taskAgent, department_id: dep }, () => toast('Zadanie dodane. Uruchomisz agenta w oknie zadania (moduł Zadania).'))));
   }
 
-  window.MXT_BIZ = { offersPanel, complaintsPanel, agentsStrip, customerForm, customerCard, financeForm, financeRows, table, opts, pdfLink, fileToB64, DEP, OFFER_ST, CPL_ST, pln };
+  window.MXT_BIZ = { offersPanel, complaintsPanel, agentsStrip, customerForm, customerCard, crmList, financeForm, financeRows, table, opts, pdfLink, fileToB64, DEP, OFFER_ST, CPL_ST, pln };
   const reg = window.MXT_MODULES.register;
   reg('/crm', { title: 'CRM', perm: 'tasks.use', render: crmPage }, { tab: true, after: '/ai-workforce' });
   reg('/finanse', { title: 'Finance Intelligence', perm: 'finance.view', render: financePage }, { tab: true, after: '/crm' });
