@@ -818,18 +818,24 @@
       ? `<div class="ws-group ws-owner"><button type="button" class="ws-i" data-go="/pulpit-wlasciciela">${icon('wyniki')}<span class="ws-l">Pulpit właściciela</span></button></div>` : '';
     const navList = cls => ownerLink + groups.map(g => `<div class="ws-group">${g.name ? `<p class="ws-gname">${esc(g.name)}</p>` : ''}${g.items.map(t => item(t, cls)).join('')}</div>`).join('');
     const logo = dep.logo ? `<img class="ws-logo" src="${esc(dep.logo.src)}" width="${dep.logo.w}" height="${dep.logo.h}" alt="${esc(dep.logo.alt)}">` : '';
+    // Przełącznik obszaru: najpierw „Firma” (Pulpit właściciela, moduły firmy), potem działy. Bieżące miejsce jest zaznaczone.
+    const onOwner = location.pathname === '/pulpit-wlasciciela', onFirm = !isDept && !onOwner && location.pathname !== '/dzialy';
+    const DEP_IC = { 'podzielniki-i-montaze': 'odczyty', 'sprzedaz-czesci-i-eksport': 'produkty', ubezpieczenia: 'polisy', 'asystent-telefoniczny': 'rozmowy' };
+    const popI = (go, ic, label, isOn) => `<button type="button" class="pop-i${isOn ? ' on' : ''}" data-go="${esc(go)}"${isOn ? ' aria-current="true"' : ''}>${icon(ic, 'ic ic-sm')}<span>${esc(label)}</span>${isOn ? icon('ok', 'ic ic-sm pop-check') : ''}</button>`;
+    const firm = [has('owner.dashboard') && ROUTES['/pulpit-wlasciciela'] ? popI('/pulpit-wlasciciela', 'wyniki', 'Pulpit właściciela', onOwner) : '',
+      allowed(me(), ROUTES['/command-center']) ? popI('/command-center', 'pulpit', 'Command Center i moduły firmy', onFirm) : ''].join('');
     const switcher = `<div class="ws-switch"><button type="button" class="ws-switch-b" data-pop aria-haspopup="true" aria-expanded="false">
-        <span class="ws-switch-t"><span class="ws-k">${isDept ? 'Dział' : 'Moduł'}</span><span class="ws-n">${esc(dep.name)}</span></span>${icon('chev', 'ic ic-sm')}</button>
-      <div class="pop ws-switch-menu" hidden>${deps.map(d => `<button type="button" class="pop-i${d.slug === slug ? ' on' : ''}" data-go="/dzial/${esc(d.slug)}"${d.slug === slug ? ' aria-current="true"' : ''}>${esc(d.name)}</button>`).join('')}
-        <button type="button" class="pop-i pop-all" data-go="/dzialy">${icon('all', 'ic ic-sm')}Wszystkie działy</button>
-        ${has('owner.dashboard') && ROUTES['/pulpit-wlasciciela'] ? `<button type="button" class="pop-i" data-go="/pulpit-wlasciciela">${icon('wyniki', 'ic ic-sm')}Pulpit właściciela</button>` : ''}
-        ${allowed(me(), ROUTES['/command-center']) ? `<button type="button" class="pop-i" data-go="/command-center">${icon('pulpit', 'ic ic-sm')}Command Center i moduły firmy</button>` : ''}</div></div>`;
+        <span class="ws-switch-t"><span class="ws-k">${isDept ? 'Dział' : 'Firma'}</span><span class="ws-n">${esc(onOwner ? 'Pulpit właściciela' : dep.name)}</span></span>${icon('chev', 'ic ic-sm')}</button>
+      <div class="pop ws-switch-menu" hidden>
+        ${firm ? `<p class="pop-h">Firma</p>${firm}` : ''}
+        <p class="pop-h">Działy</p>${deps.map(d => popI('/dzial/' + d.slug, DEP_IC[d.slug] || 'all', d.name, d.slug === slug)).join('')}
+        ${popI('/dzialy', 'all', 'Wszystkie działy', location.pathname === '/dzialy')}</div></div>`;
     // Menu dolne (telefon): do 5 pozycji; przy większej liczbie 4 pierwsze + „Więcej” z pełną listą.
     const many = tabs.length > 5, first = many ? tabs.slice(0, 4) : tabs, moreOn = many && !first.some(on);
     root.innerHTML = `<div class="ws" data-dept="${esc(slug)}">
       <aside class="ws-side" aria-label="Menu działu">${logo}${switcher}<nav class="ws-nav" aria-label="Funkcje działu">${navList('ws-i')}</nav></aside>
       <div class="ws-main">
-        <div class="ws-top"><nav class="ws-crumbs" aria-label="Ścieżka"><button type="button" data-go="/dzialy">Działy</button><span aria-hidden="true">/</span>
+        <div class="ws-top"><nav class="ws-crumbs" aria-label="Ścieżka">${isDept ? '<button type="button" data-go="/dzialy">Działy</button><span aria-hidden="true">/</span>' : ''}
           ${tabs.length > 1 ? `<button type="button" data-dtab-home>${esc(dep.name)}</button><span aria-hidden="true">/</span><b>${esc(cur[1])}</b>` : `<b>${esc(dep.name)}</b>`}</nav></div>
         <div class="ws-mhead">${logo}${switcher}</div>
         <div class="ws-content">

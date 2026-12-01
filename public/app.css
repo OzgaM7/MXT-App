@@ -884,6 +884,11 @@ div.kpi { cursor: default; }
 .pop-i:hover, .pop-i:focus-visible { background: var(--bg); outline: none; }
 .pop-i.on { color: var(--dc, var(--accent)); }
 .pop-all { border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; color: var(--muted); }
+.pop-h { margin: 6px 12px 2px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.pop-h:not(:first-child) { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ws-switch-menu .pop-i span { flex: 1; min-width: 0; }
+.ws-switch-menu .pop-i.on { background: var(--bg); }
+.pop-check { flex: none; }
 .ws-nav { display: flex; flex-direction: column; gap: 16px; }
 .ws-group { display: flex; flex-direction: column; gap: 2px; }
 .ws-gname { margin: 0 12px 4px; font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: .07em; text-transform: uppercase; }
