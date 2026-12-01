@@ -1281,3 +1281,6 @@ a.pop-i { text-decoration: none; color: inherit; }
 .o-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
 .o-more > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .o-more[open] > summary { margin-bottom: 8px; color: var(--ink); }
+
+.o-site { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px 4px; margin: 6px 0 12px; }
+.o-site > legend { padding: 0 6px; }

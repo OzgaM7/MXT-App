@@ -116,8 +116,9 @@
       <div><b>${esc(e.kind === 'status' ? ST[e.to_status] || e.to_status : EV[e.kind] || e.kind)}</b> · ${esc(e.full_name || e.login || 'system')} · ${esc(fdt(e.created_at))}${e.note ? `<div class="tl-note">${esc(e.note)}</div>` : ''}</div></li>`).join('');
     return `
       <p class="card-chips">${office ? gChip(o) : chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' && !(office && o.priority === 'pilny') ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
-      <div class="job-addr"><b>${esc(o.client_name || '–')}</b><span>${esc(addr(o))}</span>
-        ${o.contact_name || o.contact_phone ? `<span>${esc(o.contact_name || '')}${o.contact_phone ? ` · <a href="tel:${esc(tel(o.contact_phone))}">${esc(o.contact_phone)}</a>` : ''}</span>` : ''}
+      ${o.customer_name ? `<p class="small">Zleceniodawca: <b>${esc(o.customer_name)}</b></p>` : ''}
+      <div class="job-addr"><b>${esc(o.client_name || o.contact_name || '–')}</b><span>${esc(addr(o))}</span>
+        ${o.contact_phone || (o.contact_name && o.contact_name !== o.client_name) ? `<span>${o.contact_name && o.contact_name !== o.client_name ? esc(o.contact_name) + ' · ' : ''}${o.contact_phone ? `<a href="tel:${esc(tel(o.contact_phone))}">${esc(o.contact_phone)}</a>` : ''}</span>` : ''}
         <a class="btn btn-secondary btn-sm" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Nawiguj (mapy)</a></div>
       <dl class="kv"><dt>Otrzymano</dt><dd>${esc(fd(o.received_at))}</dd>
         <dt>Termin przydziału</dt><dd>${esc(fd(o.assign_due))}${['nowe', 'oczekuje'].includes(o.status) ? ' · ' + (o.dni_do_przydzialu < 0 ? '<b class="txt-danger">po terminie ' + days(o.dni_do_przydzialu) + '</b>' : 'zostało ' + days(o.dni_do_przydzialu)) : ''}</dd>
@@ -159,9 +160,9 @@
       <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       ${techs.length ? '' : '<p class="notice">Dodaj pracowników w Ewidencja → Pracownicy – z tej listy wybierasz serwisanta.</p>'}
-      <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Klient i adres</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
+      <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Miejsce serwisu</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr><td class="nowrap"><button type="button" class="linkish" data-open="${o.id}"><b>${esc(o.number)}</b></button><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
-          <td>${esc(o.client_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div></td>
+          <td>${esc(o.client_name || o.contact_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div>${o.customer_name ? `<div class="muted small">zleceniodawca: <b>${esc(o.customer_name)}</b></div>` : ''}</td>
           <td>${gChip(o)}<div class="flags">${flags(o)}</div></td>
           <td class="small">${assignInfo(o)}</td>
           <td><button type="button" class="btn btn-ghost btn-sm" data-open="${o.id}">Otwórz</button></td></tr>`).join('')}</tbody></table></div>`
@@ -178,47 +179,53 @@
     if (z) { history.replaceState({}, '', location.pathname); officeCard(z, techs, reload); }
   }
 
-  // Formularz zlecenia: klient (z listy Klienci albo nowa nazwa), adres, telefon, opis, „Pilne”, serwisant z listy Pracownicy.
-  // Rzadziej potrzebne pola (data otrzymania, termin realizacji, osoba kontaktowa, e-mail) – w zwiniętej sekcji „Więcej”.
-  async function orderForm(o, techs, after) {
-    const isNew = !o, d = o || { priority: 'normalny', received_at: today() };
-    const custs = await api('klienci').catch(() => []);
+  // Formularz zlecenia: zleceniodawca z listy Klienci (np. Apator) oraz miejsce serwisu – osoba pod adresem (zwykle lokator),
+  // adres serwisu i telefon do tej osoby (wpisywane ręcznie). Dalej: opis, „Pilne”, serwisant z listy Pracownicy.
+  // Rzadziej potrzebne pola (data otrzymania, termin realizacji, e-mail) – w zwiniętej sekcji „Więcej”.
+  async function orderForm(o, techs, after, draft) {
+    const isNew = !o, d0 = o || { priority: 'normalny', received_at: today() };
+    const d = draft ? { ...d0, ...draft } : d0;
+    const custs = (await api('klienci').catch(() => [])).filter(c => !c.archived_at);
     const fullAddr = d.address ? [d.address, d.unit ? 'lok. ' + d.unit : '', d.city].filter(Boolean).join(', ') : '';
-    const more = !!(o && (o.due_date || o.contact_email || (o.contact_name && o.contact_name !== o.client_name) || o.received_at !== today()));
+    const person = d.contact_name || d.client_name || '';
+    const more = !!(o && (o.due_date || o.contact_email || o.received_at !== today()));
     modal(isNew ? 'Nowe zlecenie serwisowe' : 'Edycja zlecenia ' + o.number, `
-      ${field('o-cl', 'Klient', `<input id="o-cl" name="client_name" list="o-cl-list" maxlength="200" autocomplete="off" value="${esc(d.client_name || '')}" placeholder="wybierz z listy Klienci albo wpisz">
-        <datalist id="o-cl-list">${custs.map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist>`)}
-      ${field('o-a', 'Adres', `<input id="o-a" name="address" required maxlength="300" value="${esc(fullAddr)}" placeholder="np. Leśna 4/12, Zielona Góra">`)}
-      ${field('o-cp', 'Telefon', `<input id="o-cp" name="contact_phone" type="tel" maxlength="40" value="${esc(d.contact_phone || '')}">`)}
+      <div class="field-row">${field('o-cust', 'Klient (zleceniodawca)', `<select id="o-cust" name="customer_id" required><option value="">– wybierz z listy Klienci –</option>${custs.map(c => `<option value="${c.id}"${d.customer_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
+        <div class="field"><span class="flabel">&nbsp;</span><button type="button" class="btn btn-ghost btn-sm" id="o-newc">Nowy klient w CRM</button></div></div>
+      <fieldset class="o-site"><legend class="flabel">Miejsce serwisu</legend>
+        ${field('o-cl', 'Imię i nazwisko (osoba pod adresem)', `<input id="o-cl" name="client_name" maxlength="200" autocomplete="off" value="${esc(person)}" placeholder="np. Anna Kowalska">`)}
+        ${field('o-a', 'Adres serwisu', `<input id="o-a" name="address" required maxlength="300" value="${esc(fullAddr)}" placeholder="np. Leśna 4/12, Zielona Góra">`)}
+        ${field('o-cp', 'Telefon do osoby pod adresem', `<input id="o-cp" name="contact_phone" type="tel" maxlength="40" value="${esc(d.contact_phone || '')}">`)}</fieldset>
       ${field('o-d', 'Co się stało?', `<textarea id="o-d" name="description" rows="3" required maxlength="4000" placeholder="np. podzielnik w kuchni nie pokazuje odczytu">${esc(d.description || '')}</textarea>`)}
       <label class="toggle"><input type="checkbox" name="pilne"${d.priority === 'pilny' ? ' checked' : ''}> Pilne</label>
-      ${isNew ? `<div class="field-row">${field('o-t', 'Serwisant', `<select id="o-t" name="worker_id"><option value="">– przydzielę później –</option>${techs.map(t => `<option value="${t.id}">${esc(t.name)} (otwarte: ${t.otwarte})</option>`).join('')}</select>`)}
-        <div id="o-pdw" hidden>${field('o-pd', 'Termin wizyty', '<input id="o-pd" name="planned_date" type="date">')}</div></div>` : ''}
-      <details class="o-more"${more ? ' open' : ''}><summary>Więcej (data otrzymania, termin realizacji, osoba kontaktowa, e-mail)</summary>
+      ${isNew ? `<div class="field-row">${field('o-t', 'Serwisant', `<select id="o-t" name="worker_id"><option value="">– przydzielę później –</option>${techs.map(t => `<option value="${t.id}"${d.worker_id === t.id ? ' selected' : ''}>${esc(t.name)} (otwarte: ${t.otwarte})</option>`).join('')}</select>`)}
+        <div id="o-pdw"${d.worker_id ? '' : ' hidden'}>${field('o-pd', 'Termin wizyty', `<input id="o-pd" name="planned_date" type="date" value="${esc(d.planned_date || '')}">`)}</div></div>` : ''}
+      <details class="o-more"${more ? ' open' : ''}><summary>Więcej (data otrzymania, termin realizacji, e-mail)</summary>
         <div class="field-row">${field('o-rec', 'Data otrzymania', `<input id="o-rec" name="received_at" type="date" max="${today()}" value="${esc(d.received_at || '')}">`)}
           ${field('o-due', 'Termin realizacji', `<input id="o-due" name="due_date" type="date" value="${esc(d.due_date || '')}">`)}</div>
-        <div class="field-row">${field('o-cn', 'Osoba kontaktowa (gdy inna niż klient)', `<input id="o-cn" name="contact_name" maxlength="120" value="${esc(d.contact_name && d.contact_name !== d.client_name ? d.contact_name : '')}">`)}
-          ${field('o-ce', 'E-mail', `<input id="o-ce" name="contact_email" type="email" maxlength="200" value="${esc(d.contact_email || '')}">`)}</div>
+        ${field('o-ce', 'E-mail do osoby pod adresem', `<input id="o-ce" name="contact_email" type="email" maxlength="200" value="${esc(d.contact_email || '')}">`)}
         <p class="muted small">Termin przydzielenia serwisanta liczy się sam: 14 dni od daty otrzymania.</p></details>`,
-    { submit: isNew ? 'Przyjmij zlecenie' : 'Zapisz', onSubmit: async f => {
-      const name = val(f, 'client_name').trim(), c = custs.find(x => x.name.toLowerCase() === name.toLowerCase());
-      const pilne = f.querySelector('[name=pilne]').checked;
-      const b = { client_name: name, customer_id: c ? c.id : null, address: val(f, 'address'), unit: '', city: '', contact_phone: val(f, 'contact_phone'),
-        contact_name: val(f, 'contact_name') || name, contact_email: val(f, 'contact_email'), description: val(f, 'description'),
-        priority: pilne ? 'pilny' : d.priority === 'pilny' ? 'normalny' : d.priority, received_at: val(f, 'received_at') || today(), due_date: val(f, 'due_date') || null };
+    { submit: isNew ? 'Przyjmij zlecenie' : 'Zapisz', wide: true, onSubmit: async f => {
+      const b = read(f);
+      if (!b.customer_id) throw new Error('Wybierz klienta (zleceniodawcę) z listy albo dodaj nowego w CRM.');
       if (isNew) {
-        if (val(f, 'worker_id')) { b.worker_id = val(f, 'worker_id'); b.planned_date = val(f, 'planned_date') || null; }
         const r = await api('serwisy', b); toast(`Przyjęto zlecenie ${r.number}.${r.status === 'oczekuje' ? ' Serwisanta przydziel do ' + fd(r.assign_due) + '.' : ''}`);
       } else { await api('serwisy/' + o.id, { ...b, updated_at: o.updated_at }, 'PATCH'); toast('Zapisano zmiany.'); }
       after();
     } });
+    function read(f) {
+      const pilne = f.querySelector('[name=pilne]').checked, name = val(f, 'client_name').trim();
+      const b = { customer_id: val(f, 'customer_id') || null, client_name: name, contact_name: name, address: val(f, 'address'), unit: '', city: '',
+        contact_phone: val(f, 'contact_phone'), contact_email: val(f, 'contact_email'), description: val(f, 'description'),
+        priority: pilne ? 'pilny' : d0.priority === 'pilny' ? 'normalny' : d0.priority, received_at: val(f, 'received_at') || today(), due_date: val(f, 'due_date') || null };
+      if (isNew && val(f, 'worker_id')) { b.worker_id = val(f, 'worker_id'); b.planned_date = val(f, 'planned_date') || null; }
+      return b;
+    }
     const box = document.getElementById('modal-box');
-    // Klient z listy Klienci: podpowiedź telefonu i adresu z jego karty (gdy pola są puste).
-    box.querySelector('#o-cl').addEventListener('change', e => {
-      const c = custs.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (!c) return;
-      const ph = box.querySelector('#o-cp'), ad = box.querySelector('#o-a');
-      if (!ph.value && c.phone) ph.value = c.phone;
-      if (!ad.value && c.address) ad.value = c.address;
+    // Nowy klient w CRM: po dodaniu wraca do formularza zlecenia z wpisanymi danymi i wybranym klientem.
+    box.querySelector('#o-newc').addEventListener('click', () => {
+      const cur = read(box.querySelector('form'));
+      window.MXT_BIZ.customerForm(null, r => orderForm(o, techs, after, { ...cur, customer_id: r && r.id }), { kind: 'firma', departments: ['podzielniki-i-montaze'] });
     });
     const t = box.querySelector('#o-t');
     if (t) t.addEventListener('change', () => { box.querySelector('#o-pdw').hidden = !t.value; });

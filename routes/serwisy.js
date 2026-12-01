@@ -15,8 +15,8 @@ const manage = requirePerm('service.manage'), approve = requirePerm('service.app
 const PRIORITIES = Object.keys(S.PRIORITY);
 const LIST = `SELECT o.id, o.number, o.received_at, o.assign_due, o.due_date, o.planned_date, o.priority, o.status, o.client_name, o.address, o.city, o.unit,
     o.contact_name, o.contact_phone, o.description, o.assigned_to, o.assigned_at, o.completed_at, o.approved_at, o.created_at, o.updated_at,
-    o.building_id, o.customer_id, o.complaint_id, o.protocol_document_id, o.worker_id, u.login AS assigned_login, coalesce(wk.name, nullif(u.full_name, '')) AS assigned_name, ${S.FLAGS}
-  FROM service_orders o LEFT JOIN users u ON u.id = o.assigned_to LEFT JOIN installers wk ON wk.id = o.worker_id`;
+    o.building_id, o.customer_id, o.complaint_id, o.protocol_document_id, o.worker_id, u.login AS assigned_login, coalesce(wk.name, nullif(u.full_name, '')) AS assigned_name, cu.name AS customer_name, ${S.FLAGS}
+  FROM service_orders o LEFT JOIN users u ON u.id = o.assigned_to LEFT JOIN installers wk ON wk.id = o.worker_id LEFT JOIN customers cu ON cu.id = o.customer_id`;
 
 // Transakcja z blokadą zlecenia; `scope` (id serwisanta) ogranicza do zleceń przypisanych do tej osoby.
 async function withOrder(req, id, scope, fn) {
@@ -92,7 +92,8 @@ office.get('/', manage, wrap(async (req, res) => {
   if (!VIEWS[view]) throw bad(400, 'Nieznany widok listy.');
   w.push(VIEWS[view]);
   if (req.query.serwisant) { p.push(V.uuid(req.query.serwisant)); w.push(`(o.assigned_to = $${p.length} OR o.worker_id = $${p.length})`); }
-  if (req.query.q) { p.push('%' + String(req.query.q).slice(0, 80) + '%'); w.push(`(o.number ILIKE $${p.length} OR o.client_name ILIKE $${p.length} OR o.address ILIKE $${p.length} OR o.description ILIKE $${p.length} OR o.contact_phone ILIKE $${p.length})`); }
+  if (req.query.q) { p.push('%' + String(req.query.q).slice(0, 80) + '%'); w.push(`(o.number ILIKE $${p.length} OR o.client_name ILIKE $${p.length} OR o.address ILIKE $${p.length} OR o.description ILIKE $${p.length} OR o.contact_phone ILIKE $${p.length} OR o.contact_name ILIKE $${p.length}
+    OR o.customer_id IN (SELECT id FROM customers WHERE name ILIKE $${p.length}))`); }
   const page = Math.max(1, parseInt(req.query.strona, 10) || 1), per = 50;
   const W = 'WHERE ' + w.join(' AND ');
   const [q, n] = await Promise.all([
