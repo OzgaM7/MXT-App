@@ -15,8 +15,8 @@ const manage = requirePerm('service.manage'), approve = requirePerm('service.app
 const PRIORITIES = Object.keys(S.PRIORITY);
 const LIST = `SELECT o.id, o.number, o.received_at, o.assign_due, o.due_date, o.planned_date, o.priority, o.status, o.client_name, o.address, o.city, o.unit,
     o.contact_name, o.contact_phone, o.description, o.assigned_to, o.assigned_at, o.completed_at, o.approved_at, o.created_at, o.updated_at,
-    o.building_id, o.customer_id, o.complaint_id, o.protocol_document_id, u.login AS assigned_login, u.full_name AS assigned_name, ${S.FLAGS}
-  FROM service_orders o LEFT JOIN users u ON u.id = o.assigned_to`;
+    o.building_id, o.customer_id, o.complaint_id, o.protocol_document_id, o.worker_id, u.login AS assigned_login, coalesce(wk.name, nullif(u.full_name, '')) AS assigned_name, ${S.FLAGS}
+  FROM service_orders o LEFT JOIN users u ON u.id = o.assigned_to LEFT JOIN installers wk ON wk.id = o.worker_id`;
 
 // Transakcja z blokadą zlecenia; `scope` (id serwisanta) ogranicza do zleceń przypisanych do tej osoby.
 async function withOrder(req, id, scope, fn) {
@@ -84,11 +84,14 @@ office.get('/', manage, wrap(async (req, res) => {
     aktywne: `o.status NOT IN ('zatwierdzone','rozliczone','zamkniete','anulowane')`, nieprzypisane: `o.status IN ('nowe','oczekuje')`,
     po_terminie: `o.status NOT IN ('wykonane','zatwierdzone','rozliczone','zamkniete','anulowane') AND ((o.status IN ('nowe','oczekuje') AND o.assign_due < ${S.TODAY}) OR (o.due_date < ${S.TODAY}))`,
     w_realizacji: `o.status IN ('przypisane','zaplanowane','w_realizacji','ponowna_wizyta')`, do_zatwierdzenia: `o.status = 'wykonane'`,
-    zakonczone: `o.status IN ('zatwierdzone','rozliczone','zamkniete')`, anulowane: `o.status = 'anulowane'`, wszystkie: 'true'
+    zakonczone: `o.status IN ('zatwierdzone','rozliczone','zamkniete')`, anulowane: `o.status = 'anulowane'`, wszystkie: 'true',
+    // widok uproszczony – 5 statusów widocznych w biurze
+    do_przydzielenia: `o.status IN ('nowe','oczekuje')`, zaplanowane: `o.status IN ('przypisane','zaplanowane','w_realizacji','ponowna_wizyta')`,
+    wykonane: `o.status IN ('wykonane','zatwierdzone')`, rozliczone: `o.status IN ('rozliczone','zamkniete')`
   };
   if (!VIEWS[view]) throw bad(400, 'Nieznany widok listy.');
   w.push(VIEWS[view]);
-  if (req.query.serwisant) { p.push(V.uuid(req.query.serwisant)); w.push(`o.assigned_to = $${p.length}`); }
+  if (req.query.serwisant) { p.push(V.uuid(req.query.serwisant)); w.push(`(o.assigned_to = $${p.length} OR o.worker_id = $${p.length})`); }
   if (req.query.q) { p.push('%' + String(req.query.q).slice(0, 80) + '%'); w.push(`(o.number ILIKE $${p.length} OR o.client_name ILIKE $${p.length} OR o.address ILIKE $${p.length} OR o.description ILIKE $${p.length} OR o.contact_phone ILIKE $${p.length})`); }
   const page = Math.max(1, parseInt(req.query.strona, 10) || 1), per = 50;
   const W = 'WHERE ' + w.join(' AND ');
@@ -108,11 +111,22 @@ office.get('/podsumowanie', manage, wrap(async (req, res) => {
       count(*) FILTER (WHERE status IN ('przypisane','zaplanowane','w_realizacji','ponowna_wizyta'))::int AS w_realizacji,
       count(*) FILTER (WHERE status = 'ponowna_wizyta')::int AS ponowna_wizyta,
       count(*) FILTER (WHERE due_date < ${S.TODAY} AND status NOT IN ('wykonane','zatwierdzone','rozliczone','zamkniete','anulowane'))::int AS po_terminie_realizacji,
-      count(*) FILTER (WHERE status = 'wykonane')::int AS do_zatwierdzenia
+      count(*) FILTER (WHERE status = 'wykonane')::int AS do_zatwierdzenia,
+      count(*) FILTER (WHERE status NOT IN ('zatwierdzone','rozliczone','zamkniete','anulowane'))::int AS otwarte,
+      count(*) FILTER (WHERE status IN ('wykonane','zatwierdzone'))::int AS wykonane,
+      count(*) FILTER (WHERE status IN ('rozliczone','zamkniete'))::int AS rozliczone,
+      count(*) FILTER (WHERE status = 'anulowane')::int AS anulowane
     FROM service_orders`);
   res.json({ ...q.rows[0], termin_przydzialu_dni: (await S.settings()).assign_days });
 }));
 office.get('/serwisanci', manage, wrap(async (req, res) => res.json(await S.technicians())));
+// Serwisanci z listy Pracownicy (Ewidencja → Pracownicy); w nawiasie – otwarte zlecenia serwisowe.
+office.get('/pracownicy', manage, wrap(async (req, res) => {
+  res.json((await pool.query(`SELECT i.id, i.name, i.position, i.phone, i.user_id, u.login AS user_login,
+      (SELECT count(*)::int FROM service_orders o WHERE (o.worker_id = i.id OR (o.worker_id IS NULL AND i.user_id IS NOT NULL AND o.assigned_to = i.user_id))
+        AND o.status IN ('przypisane','zaplanowane','w_realizacji','ponowna_wizyta')) AS otwarte
+    FROM installers i LEFT JOIN users u ON u.id = i.user_id AND u.is_active WHERE i.is_active ORDER BY i.name`)).rows);
+}));
 office.get('/reklamacje', manage, wrap(async (req, res) => {
   const q = await pool.query(`SELECT k.id, k.number, k.title, k.building_id, k.customer_id, b.name AS building_name, c.name AS customer_name FROM complaints k
     LEFT JOIN buildings b ON b.id = k.building_id LEFT JOIN customers c ON c.id = k.customer_id
@@ -140,7 +154,7 @@ office.post('/', manage, wrap(async (req, res) => {
       [number, status, req.user.id, ...keys.map(k => f[k])])).rows[0];
     await S.event(client, o.id, 'utworzenie', { to: status, note: o.description, data: { termin_przydzialu: o.assign_due }, userId: req.user.id });
     let x = o;
-    if (b.assigned_to) x = await assign(client, o, b.assigned_to, b.planned_date, req.user);
+    if (b.worker_id || b.assigned_to) x = await assign(client, o, { worker_id: b.worker_id, assigned_to: b.assigned_to }, b.planned_date, req.user);
     await audit(req, 'serwis.przyjecie', { resource: 'service_orders', resourceId: o.id, details: { numer: number, priorytet: o.priority, termin_przydzialu: o.assign_due }, client });
     await client.query('COMMIT');
     res.status(201).json(x);
@@ -178,13 +192,24 @@ office.post('/:id/weryfikacja', idParam, manage, wrap(async (req, res) => {
   }));
 }));
 
-async function assign(client, o, userId, plannedDate, actor) {
-  const to = V.uuid(userId, 'Serwisant', true), planned = V.date(plannedDate, 'Termin wizyty');
-  if (!(await S.isTechnician(to, client))) throw bad(400, 'Wybierz aktywne konto z rolą Serwisant.');
+async function assign(client, o, who, plannedDate, actor) {
+  const planned = V.date(plannedDate, 'Termin wizyty');
+  let to, workerId;
+  if (who && who.worker_id) {
+    // Pracownik z listy Pracownicy; jeśli ma aktywne konto – zlecenie trafia też do jego „Moje serwisy” i powiadomień.
+    workerId = V.uuid(who.worker_id, 'Serwisant', true);
+    const w = (await client.query(`SELECT i.id, i.is_active, u.id AS user_id FROM installers i LEFT JOIN users u ON u.id = i.user_id AND u.is_active WHERE i.id = $1`, [workerId])).rows[0];
+    if (!w || !w.is_active) throw bad(400, 'Wybierz aktywnego pracownika z listy Pracownicy.');
+    to = w.user_id || null;
+  } else {
+    to = V.uuid(who && who.assigned_to, 'Serwisant', true);
+    if (!(await S.isTechnician(to, client))) throw bad(400, 'Wybierz aktywne konto z rolą Serwisant.');
+    workerId = ((await client.query('SELECT id FROM installers WHERE user_id = $1 AND is_active LIMIT 1', [to])).rows[0] || {}).id || null;
+  }
   if (!['nowe', 'oczekuje', 'przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status)) throw bad(409, `Nie można zmienić serwisanta w stanie „${S.ST[o.status]}”.`);
   const prev = o.assigned_to;
   const status = planned ? 'zaplanowane' : ['ponowna_wizyta'].includes(o.status) ? o.status : 'przypisane';
-  const x = await S.setStatus(client, o, status, { userId: actor.id, data: { serwisant: to, termin_wizyty: planned }, extra: { assigned_to: to, assigned_at: new Date(), ...(planned ? { planned_date: planned } : {}) } });
+  const x = await S.setStatus(client, o, status, { userId: actor.id, data: { serwisant: to, pracownik: workerId, termin_wizyty: planned }, extra: { assigned_to: to, worker_id: workerId, assigned_at: new Date(), ...(planned ? { planned_date: planned } : {}) } });
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
   await S.event(client, o.id, 'przydzial', { data: { serwisant: to, poprzedni: prev, w_terminie: String(o.assign_due) >= today }, userId: actor.id });
   if (prev && prev !== to) await S.toTech(client, { ...o, assigned_to: prev }, 'serwis.odwolanie', `Serwis ${o.number} przekazany innemu serwisantowi`, S.where(o));
@@ -196,7 +221,7 @@ async function assign(client, o, userId, plannedDate, actor) {
 office.post('/:id/przydziel', idParam, manage, wrap(async (req, res) => {
   const b = req.body || {};
   res.json(await withOrder(req, req.params.id, null, async (client, o) => {
-    const x = await assign(client, o, b.assigned_to, b.planned_date, req.user);
+    const x = await assign(client, o, { worker_id: b.worker_id, assigned_to: b.assigned_to }, b.planned_date, req.user);
     await audit(req, 'serwis.przydzial', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, serwisant: x.assigned_to, termin_wizyty: x.planned_date }, client });
     return x;
   }));
@@ -205,7 +230,7 @@ office.post('/:id/odbierz', idParam, manage, wrap(async (req, res) => {
   const reason = V.str((req.body || {}).powod, 500, true, 'Powód');
   res.json(await withOrder(req, req.params.id, null, async (client, o) => {
     if (!['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status)) throw bad(409, 'Przydział odbiera się zleceniu przypisanemu lub zaplanowanemu.');
-    const x = await S.setStatus(client, o, 'oczekuje', { userId: req.user.id, note: reason, extra: { assigned_to: null, assigned_at: null, planned_date: null } });
+    const x = await S.setStatus(client, o, 'oczekuje', { userId: req.user.id, note: reason, extra: { assigned_to: null, worker_id: null, assigned_at: null, planned_date: null } });
     await S.toTech(client, o, 'serwis.odwolanie', `Odebrano przydział: serwis ${o.number}`, `${S.where(o)} · ${reason}`);
     await audit(req, 'serwis.odebranie', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, powod: reason }, client });
     return x;

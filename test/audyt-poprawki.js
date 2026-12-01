@@ -336,6 +336,36 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await call('d1/instalatorzy/' + EW.id, null, UZ.c, 'DELETE')).s, 200, 'po usunięciu sprzętu pracownika można usunąć');
     }
 
+    // ---------- N11: zlecenie serwisowe uproszczone – serwisant z listy Pracownicy, 5 statusów (migracja 026) ----------
+    {
+      const MS = await mk('taud.monter2', 'monter');
+      const SW = (await call('d1/instalatorzy', { name: '[T-AUD] Serwisant bez konta' }, UZ.c)).j; T.workers.push(SW.id);
+      const SA = (await call('d1/instalatorzy', { name: '[T-AUD] Serwisant z kontem' }, UZ.c)).j; T.workers.push(SA.id);
+      await pool.query('UPDATE installers SET user_id = $2 WHERE id = $1', [SA.id, MS.id]);
+      T.orders = T.orders || [];
+      r = await call('serwisy/pracownicy', null, AD.c); ok(r.s === 200 && r.j.some(w => w.id === SW.id && w.otwarte === 0) && r.j.some(w => w.id === SA.id && w.user_login === 'taud.monter2'), 'lista serwisantów z Pracowników');
+      const base = { client_name: '[T-AUD] Klient serwisu', address: 'Leśna 4/12, Zielona Góra', contact_phone: '600 100 200', description: '[T-AUD] podzielnik nie pokazuje odczytu' };
+      r = await call('serwisy', { ...base, priority: 'pilny', worker_id: SW.id }, AD.c);
+      ok(r.s === 201 && r.j.status === 'przypisane' && r.j.worker_id === SW.id && r.j.assigned_to === null && r.j.priority === 'pilny', 'zlecenie przydzielone pracownikowi bez konta'); const Z1 = r.j; T.orders.push(Z1.id);
+      r = await call('serwisy/' + Z1.id, null, AD.c); eq(r.j.assigned_name, SW.name, 'karta: serwisant = pracownik');
+      ok((await call('serwisy?widok=zaplanowane', null, AD.c)).j.some(x => x.id === Z1.id), 'widok „Zaplanowane”');
+      ok((await call('serwisy?serwisant=' + SW.id, null, AD.c)).j.some(x => x.id === Z1.id), 'filtr serwisanta (pracownik)');
+      eq((await pool.query('SELECT assignee_name FROM work_orders WHERE id = $1', [Z1.id])).rows[0].assignee_name, SW.name, 'rejestr zleceń: wykonawca = pracownik');
+      r = await call('serwisy', { ...base, worker_id: SA.id, planned_date: inDays(3) }, AD.c);
+      ok(r.s === 201 && r.j.status === 'zaplanowane' && r.j.assigned_to === MS.id, 'pracownik z kontem: zlecenie na jego koncie'); const Z2 = r.j; T.orders.push(Z2.id);
+      ok((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'serwis.przydzial' AND related_id = $2`, [MS.id, Z2.id])).rows[0].n === 1, 'powiadomienie o przydziale');
+      r = await call('moje/serwisy', null, MS.c); ok(r.s === 200 && r.j.some(x => x.id === Z2.id), '„Moje serwisy” dla montera z przydziałem');
+      r = await call('serwisy/' + Z2.id + '/przydziel', { worker_id: SW.id }, AD.c); ok(r.s === 200 && r.j.worker_id === SW.id && r.j.assigned_to === null, 'zmiana serwisanta na pracownika bez konta');
+      ok((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'serwis.odwolanie' AND related_id = $2`, [MS.id, Z2.id])).rows[0].n === 1, 'poprzedni serwisant dostał odwołanie');
+      eq((await call('moje/serwisy/' + Z2.id, null, MS.c)).s, 404, 'po zmianie – zlecenie znika z „Moje serwisy”');
+      r = await call('serwisy/' + Z2.id + '/odbierz', { powod: 'zmiana planu' }, AD.c); ok(r.s === 200 && r.j.status === 'oczekuje' && r.j.worker_id === null, 'odebranie przydziału czyści pracownika');
+      ok((await call('serwisy?widok=do_przydzielenia', null, AD.c)).j.some(x => x.id === Z2.id), 'widok „Do przydzielenia”');
+      r = await call('serwisy/' + Z1.id + '/protokol', { czynnosci: 'wymiana baterii', potwierdzajacy: 'Jan Lokator' }, AD.c); ok(r.s === 201 || r.s === 200, 'biuro wpisuje protokół za pracownika bez konta');
+      ok((await call('serwisy?widok=wykonane', null, AD.c)).j.some(x => x.id === Z1.id), 'widok „Wykonane”');
+      r = await call('serwisy/podsumowanie', null, AD.c); ok(['otwarte', 'wykonane', 'rozliczone', 'anulowane', 'nieprzypisane'].every(k => typeof r.j[k] === 'number'), 'liczniki 5 statusów');
+      eq((await call('serwisy', { ...base, worker_id: '00000000-0000-0000-0000-000000000000' }, AD.c)).s, 400, 'nieistniejący pracownik – 400');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');
@@ -422,6 +452,8 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await q('UPDATE policies SET renewed_by = NULL, previous_id = NULL WHERE id = ANY($1::uuid[])', [T.policies]);
     await q('DELETE FROM policies WHERE id = ANY($1::uuid[])', [T.policies]);
     await q(`DELETE FROM documents WHERE related_type = 'policy' AND related_id = ANY($1::uuid[])`, [T.policies]);
+    await q(`UPDATE service_orders SET protocol_document_id = NULL WHERE id = ANY($1::uuid[])`, [T.orders || []]);
+    await q(`DELETE FROM documents WHERE related_type = 'service_order' AND related_id = ANY($1::uuid[])`, [T.orders || []]);
     await q('DELETE FROM service_orders WHERE id = ANY($1::uuid[]) OR building_id = ANY($2::uuid[])', [T.orders || [], T.buildings]);
     await q('DELETE FROM complaints WHERE id = ANY($1::uuid[]) OR building_id = ANY($2::uuid[])', [T.complaints || [], T.buildings]);
     await q('DELETE FROM reading_schedules WHERE building_id = ANY($1::uuid[])', [T.buildings]);

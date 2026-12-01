@@ -9,6 +9,13 @@
     ponowna_wizyta: 'Wymaga ponownej wizyty', wykonane: 'Wykonane', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
   const ST_CLS = { nowe: 'warn', oczekuje: 'warn', przypisane: 'w_toku', zaplanowane: 'w_toku', w_realizacji: 'w_toku', ponowna_wizyta: 'warn', wykonane: 'ok', zatwierdzone: 'ok', rozliczone: 'ok', zamkniete: 'off', anulowane: 'off' };
   const PRIO = { niski: 'Niski', normalny: 'Normalny', wysoki: 'Wysoki', pilny: 'Pilny' };
+  const GROUP = { nowe: 'do_przydzielenia', oczekuje: 'do_przydzielenia', przypisane: 'zaplanowane', zaplanowane: 'zaplanowane', w_realizacji: 'zaplanowane',
+    ponowna_wizyta: 'zaplanowane', wykonane: 'wykonane', zatwierdzone: 'wykonane', rozliczone: 'rozliczone', zamkniete: 'rozliczone', anulowane: 'anulowane' };
+  const G_LABEL = { do_przydzielenia: 'Do przydzielenia', zaplanowane: 'Zaplanowane', wykonane: 'Wykonane', rozliczone: 'Rozliczone', anulowane: 'Anulowane' };
+  const G_CLS = { do_przydzielenia: 'warn', zaplanowane: 'w_toku', wykonane: 'ok', rozliczone: 'ok', anulowane: 'off' };
+  // Krótka informacja o etapie w tle (bez osobnego statusu): zgłoszenie do sprawdzenia, w trakcie, ponowna wizyta, do zatwierdzenia.
+  const STEP = { nowe: 'zgłoszenie do sprawdzenia', w_realizacji: 'w trakcie', ponowna_wizyta: 'ponowna wizyta', wykonane: 'do zatwierdzenia' };
+  const gChip = o => chip(G_CLS[GROUP[o.status]], G_LABEL[GROUP[o.status]]) + (STEP[o.status] ? ` <span class="muted small">${esc(STEP[o.status])}</span>` : '');
   const EV = { utworzenie: 'Przyjęcie zlecenia', status: 'Zmiana statusu', przydzial: 'Przydział serwisanta', edycja: 'Edycja danych', notatka: 'Notatka', czynnosc: 'Wykonana czynność', zdjecie: 'Zdjęcie' };
   const tel = p => String(p || '').replace(/[^\d+]/g, '');
   const mapUrl = o => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([o.address, o.city].filter(Boolean).join(', '));
@@ -108,7 +115,7 @@
     const ev = o.events.map(e => `<li><span class="tl-dot${dot(e)}"></span>
       <div><b>${esc(e.kind === 'status' ? ST[e.to_status] || e.to_status : EV[e.kind] || e.kind)}</b> · ${esc(e.full_name || e.login || 'system')} · ${esc(fdt(e.created_at))}${e.note ? `<div class="tl-note">${esc(e.note)}</div>` : ''}</div></li>`).join('');
     return `
-      <p class="card-chips">${chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
+      <p class="card-chips">${office ? gChip(o) : chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' && !(office && o.priority === 'pilny') ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
       <div class="job-addr"><b>${esc(o.client_name || '–')}</b><span>${esc(addr(o))}</span>
         ${o.contact_name || o.contact_phone ? `<span>${esc(o.contact_name || '')}${o.contact_phone ? ` · <a href="tel:${esc(tel(o.contact_phone))}">${esc(o.contact_phone)}</a>` : ''}</span>` : ''}
         <a class="btn btn-secondary btn-sm" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Nawiguj (mapy)</a></div>
@@ -133,42 +140,36 @@
     { submit, danger, onSubmit: async f => { const v = val(f, 'v').trim(); if (required && !v) throw new Error('Uzupełnij pole.'); await api(url, body(v)); after(); } });
 
   // ==================== biuro: zakładka „Serwisy” w dziale ====================
-  const st = { widok: 'aktywne', q: '', serwisant: '', strona: 1 };
+  const st = { widok: 'aktywne', q: '', strona: 1 };
+  // Lista biura: filtry „Otwarte” + 5 statusów z licznikami, wyszukiwarka, „Nowe zlecenie”.
   async function officeTab(body, reload, alive) {
-    const qs = new URLSearchParams(Object.entries({ widok: st.widok, q: st.q, serwisant: st.serwisant, strona: st.strona }).filter(([, v]) => v));
-    const [sum, techs, resp] = await Promise.all([api('serwisy/podsumowanie'), api('serwisy/serwisanci'),
+    const qs = new URLSearchParams(Object.entries({ widok: st.widok, q: st.q, strona: st.strona }).filter(([, v]) => v));
+    const [sum, techs, resp] = await Promise.all([api('serwisy/podsumowanie'), api('serwisy/pracownicy'),
       fetch('/api/serwisy?' + qs, { credentials: 'same-origin', cache: 'no-store' })]);
     if (!resp.ok) throw Object.assign(new Error((await resp.json().catch(() => ({}))).error || 'Nie udało się wczytać zleceń.'), { status: resp.status });
     const list = await resp.json(), total = +resp.headers.get('X-Total-Count') || 0, pages = Math.max(1, Math.ceil(total / 50));
     if (!alive()) return;
-    const kpi = (label, v, tone, widok) => `<button type="button" class="kpi kpi-${v ? tone : 'neutral'}" data-w="${widok}"><span class="kpi-v">${esc(v)}</span><span class="kpi-l">${esc(label)}</span></button>`;
-    const VIEWS = [['aktywne', 'Aktywne'], ['nieprzypisane', 'Do przydzielenia'], ['po_terminie', 'Po terminie'], ['w_realizacji', 'U serwisantów'], ['do_zatwierdzenia', 'Do zatwierdzenia'],
-      ['zakonczone', 'Zatwierdzone'], ['anulowane', 'Anulowane'], ['wszystkie', 'Wszystkie']];
-    const xl = U().has('export.xlsx') ? `<a class="btn btn-secondary btn-sm btn-xl" href="/api/eksport/d1/serwisy" download>Eksport do Excela</a>` : '';
-    body.innerHTML = `<section class="kpis">
-        ${kpi('Do przydzielenia', sum.nieprzypisane, 'warn', 'nieprzypisane')}
-        ${kpi('Po terminie przydziału (' + sum.termin_przydzialu_dni + ' dni)', sum.po_terminie_przydzialu, 'danger', 'po_terminie')}
-        ${kpi('Przydział w ciągu 3 dni', sum.przydzial_wkrotce, 'warn', 'nieprzypisane')}
-        ${kpi('U serwisantów', sum.w_realizacji, 'blue', 'w_realizacji')}
-        ${kpi('Po terminie realizacji', sum.po_terminie_realizacji, 'danger', 'po_terminie')}
-        ${kpi('Do zatwierdzenia', sum.do_zatwierdzenia, 'violet', 'do_zatwierdzenia')}</section>
-      <div class="seg seg-wrap" role="tablist" aria-label="Widok listy">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.widok === k ? ' seg-on' : ''}" data-w="${k}" role="tab" aria-selected="${st.widok === k}">${v}</button>`).join('')}</div>
+    const F = [['aktywne', 'Otwarte', sum.otwarte], ['do_przydzielenia', 'Do przydzielenia', sum.nieprzypisane], ['zaplanowane', 'Zaplanowane', sum.w_realizacji],
+      ['wykonane', 'Wykonane', sum.wykonane], ['rozliczone', 'Rozliczone', sum.rozliczone], ['anulowane', 'Anulowane', sum.anulowane]];
+    const xl = U().has('export.xlsx') ? `<a class="pop-i" href="/api/eksport/d1/serwisy" download><b>Eksport do Excela</b><span>wszystkie zlecenia serwisowe</span></a>` : '';
+    body.innerHTML = `<p data-ws-sub>${sum.otwarte ? esc(sum.otwarte + ' otwartych zleceń') + (sum.nieprzypisane ? ' · ' + esc(sum.nieprzypisane) + ' do przydzielenia' : '') : 'Brak otwartych zleceń'}${sum.po_terminie_przydzialu ? ` · <b class="txt-danger">${esc(sum.po_terminie_przydzialu)} po terminie przydziału</b>` : ''}</p>
+      <div data-ws-actions hidden>${xl ? `<div class="dd"><button type="button" class="btn btn-secondary btn-icon" data-pop aria-haspopup="true" aria-expanded="false" aria-label="Więcej: eksport" title="Eksport">⋯</button><div class="pop dd-menu" hidden>${xl}</div></div>` : ''}
+        <button type="button" class="btn btn-primary ws-fab" id="s-new">${U().icon('plus')}Nowe zlecenie</button></div>
+      <nav class="hs-chips" aria-label="Status zleceń">${F.map(([k, l, n]) => `<button type="button" class="hs-chip${st.widok === k ? ' hs-on' : ''}${k === 'do_przydzielenia' && n ? ' hs-warn' : ''}" data-w="${k}" aria-pressed="${st.widok === k}">${l}<span class="hs-n">${esc(n || 0)}</span></button>`).join('')}</nav>
       <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
-        <label class="visually-hidden" for="ss">Serwisant</label><select id="ss" name="serwisant" class="select-sm"><option value="">Każdy serwisant</option>${techs.map(t => `<option value="${t.id}"${st.serwisant === t.id ? ' selected' : ''}>${esc(t.full_name || t.login)} (${t.otwarte})</option>`).join('')}</select>
-        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="s-new">Nowe zlecenie</button>${xl}</form>
-      ${techs.length ? '' : '<p class="notice">Nie ma jeszcze kont serwisantów. Załóż je w Menu → Konta i role (rola „Serwisant”), aby przydzielać zlecenia.</p>'}
-      <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Klient i adres</th><th>Status</th><th>Przydział / serwisant</th><th>Termin realizacji</th><th></th></tr></thead><tbody>
-        ${list.map(o => `<tr><td class="nowrap"><b>${esc(o.number)}</b><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
-          <td>${esc(o.client_name || '–')}<div class="muted small">${esc(addr(o))}</div></td>
-          <td>${chip(ST_CLS[o.status], ST[o.status])}${o.priority !== 'normalny' && o.priority !== 'niski' ? ' ' + chip(o.priority === 'pilny' ? 'deny' : 'warn', PRIO[o.priority]) : ''}<div class="flags">${flags(o)}</div></td>
-          <td class="small">${assignInfo(o)}</td><td class="small">${o.due_date ? `<span class="${o.po_terminie_realizacji ? 'txt-danger' : ''}">${esc(fd(o.due_date))}</span>` : '–'}</td>
+        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
+      ${techs.length ? '' : '<p class="notice">Dodaj pracowników w Ewidencja → Pracownicy – z tej listy wybierasz serwisanta.</p>'}
+      <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Klient i adres</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
+        ${list.map(o => `<tr><td class="nowrap"><button type="button" class="linkish" data-open="${o.id}"><b>${esc(o.number)}</b></button><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
+          <td>${esc(o.client_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div></td>
+          <td>${gChip(o)}<div class="flags">${flags(o)}</div></td>
+          <td class="small">${assignInfo(o)}</td>
           <td><button type="button" class="btn btn-ghost btn-sm" data-open="${o.id}">Otwórz</button></td></tr>`).join('')}</tbody></table></div>`
         : '<p class="empty-inline">Brak zleceń w tym widoku.</p>'}
-        <p class="muted small list-count">Razem: <b>${esc(total)}</b>${pages > 1 ? ` · strona ${st.strona} z ${pages}` : ''}</p>
-        ${pages > 1 ? `<nav class="pager" aria-label="Strony"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.strona <= 1 ? ' disabled' : ''}>← Poprzednia</button>
+        ${pages > 1 ? `<p class="muted small list-count">Razem: <b>${esc(total)}</b> · strona ${st.strona} z ${pages}</p><nav class="pager" aria-label="Strony"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.strona <= 1 ? ' disabled' : ''}>← Poprzednia</button>
           <button type="button" class="btn btn-secondary btn-sm" data-pg="1"${st.strona >= pages ? ' disabled' : ''}>Następna →</button></nav>` : ''}</section>`;
     body.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { st.widok = b.dataset.w; st.strona = 1; reload(); }));
-    body.querySelector('#sf').addEventListener('submit', e => { e.preventDefault(); st.q = val(e.target, 'q').trim(); st.serwisant = val(e.target, 'serwisant'); st.strona = 1; reload(); });
+    body.querySelector('#sf').addEventListener('submit', e => { e.preventDefault(); st.q = val(e.target, 'q').trim(); st.strona = 1; reload(); });
     body.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { st.strona += Number(b.dataset.pg); reload(); }));
     body.querySelector('#s-new').addEventListener('click', () => orderForm(null, techs, reload));
     body.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => officeCard(b.dataset.open, techs, reload)));
@@ -177,39 +178,50 @@
     if (z) { history.replaceState({}, '', location.pathname); officeCard(z, techs, reload); }
   }
 
+  // Formularz zlecenia: klient (z listy Klienci albo nowa nazwa), adres, telefon, opis, „Pilne”, serwisant z listy Pracownicy.
+  // Rzadziej potrzebne pola (data otrzymania, termin realizacji, osoba kontaktowa, e-mail) – w zwiniętej sekcji „Więcej”.
   async function orderForm(o, techs, after) {
     const isNew = !o, d = o || { priority: 'normalny', received_at: today() };
-    const [blds, cpls] = await Promise.all([api('d1/budynki').catch(() => []), isNew ? api('serwisy/reklamacje').catch(() => []) : []]);
+    const custs = await api('klienci').catch(() => []);
+    const fullAddr = d.address ? [d.address, d.unit ? 'lok. ' + d.unit : '', d.city].filter(Boolean).join(', ') : '';
+    const more = !!(o && (o.due_date || o.contact_email || (o.contact_name && o.contact_name !== o.client_name) || o.received_at !== today()));
     modal(isNew ? 'Nowe zlecenie serwisowe' : 'Edycja zlecenia ' + o.number, `
-      ${isNew ? '<p class="muted small">Termin przydzielenia serwisanta (14 dni kalendarzowych od daty otrzymania) wylicza się automatycznie. Termin realizacji ustawiasz osobno.</p>' : ''}
-      <div class="field-row">${field('o-rec', 'Data otrzymania', `<input id="o-rec" name="received_at" type="date" max="${today()}" value="${esc(d.received_at || '')}">`)}
-        ${field('o-pr', 'Priorytet', `<select id="o-pr" name="priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}"${d.priority === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}</div>
-      ${isNew && cpls.length ? field('o-cpl', 'Z reklamacji (opcjonalnie)', `<select id="o-cpl" name="complaint_id"><option value="">– brak –</option>${cpls.map(k => `<option value="${k.id}">${esc(k.number)} – ${esc(k.title)}${k.building_name ? ' (' + esc(k.building_name) + ')' : ''}</option>`).join('')}</select>`) : ''}
-      ${field('o-b', 'Budynek z ewidencji (opcjonalnie – uzupełni adres i klienta)', `<select id="o-b" name="building_id"><option value="">– inny adres –</option>${blds.map(b => `<option value="${b.id}"${d.building_id === b.id ? ' selected' : ''}>${esc(b.name)} – ${esc(b.address)}</option>`).join('')}</select>`)}
-      ${field('o-cl', 'Klient (osoba, wspólnota, firma)', `<input id="o-cl" name="client_name" maxlength="200" value="${esc(d.client_name || '')}">`)}
-      <div class="field-row">${field('o-a', 'Adres realizacji', `<input id="o-a" name="address" maxlength="300" value="${esc(d.address || '')}">`)}${field('o-u', 'Lokal', `<input id="o-u" name="unit" maxlength="40" value="${esc(d.unit || '')}">`)}</div>
-      ${field('o-c', 'Miasto', `<input id="o-c" name="city" maxlength="100" value="${esc(d.city || '')}">`)}
-      <div class="field-row">${field('o-cn', 'Osoba kontaktowa', `<input id="o-cn" name="contact_name" maxlength="120" value="${esc(d.contact_name || '')}">`)}
-        ${field('o-cp', 'Telefon', `<input id="o-cp" name="contact_phone" type="tel" maxlength="40" value="${esc(d.contact_phone || '')}">`)}</div>
-      ${field('o-ce', 'E-mail (opcjonalnie)', `<input id="o-ce" name="contact_email" type="email" maxlength="200" value="${esc(d.contact_email || '')}">`)}
-      ${field('o-d', 'Opis usterki / zakres prac', `<textarea id="o-d" name="description" rows="3" required maxlength="4000">${esc(d.description || '')}</textarea>`)}
-      ${field('o-due', 'Termin realizacji (opcjonalnie)', `<input id="o-due" name="due_date" type="date" value="${esc(d.due_date || '')}">`)}
-      ${isNew ? `<div class="field-row">${field('o-t', 'Przydziel od razu (opcjonalnie)', `<select id="o-t" name="assigned_to"><option value="">– później –</option>${techs.map(t => `<option value="${t.id}">${esc(t.full_name || t.login)} (otwarte: ${t.otwarte})</option>`).join('')}</select>`)}
-        ${field('o-pd', 'Termin wizyty', '<input id="o-pd" name="planned_date" type="date">')}</div>
-        <label class="toggle"><input type="checkbox" name="nowe"> Zgłoszenie do weryfikacji (status „Nowe”, np. niepełne dane)</label>` : ''}`,
-    { submit: isNew ? 'Przyjmij zlecenie' : 'Zapisz', wide: true, onSubmit: async f => {
-      const b = {};
-      for (const k of ['received_at', 'priority', 'building_id', 'client_name', 'address', 'unit', 'city', 'contact_name', 'contact_phone', 'contact_email', 'description', 'due_date']) b[k] = val(f, k);
-      if (!b.building_id) b.building_id = null;
-      if (!b.due_date) b.due_date = null;
+      ${field('o-cl', 'Klient', `<input id="o-cl" name="client_name" list="o-cl-list" maxlength="200" autocomplete="off" value="${esc(d.client_name || '')}" placeholder="wybierz z listy Klienci albo wpisz">
+        <datalist id="o-cl-list">${custs.map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist>`)}
+      ${field('o-a', 'Adres', `<input id="o-a" name="address" required maxlength="300" value="${esc(fullAddr)}" placeholder="np. Leśna 4/12, Zielona Góra">`)}
+      ${field('o-cp', 'Telefon', `<input id="o-cp" name="contact_phone" type="tel" maxlength="40" value="${esc(d.contact_phone || '')}">`)}
+      ${field('o-d', 'Co się stało?', `<textarea id="o-d" name="description" rows="3" required maxlength="4000" placeholder="np. podzielnik w kuchni nie pokazuje odczytu">${esc(d.description || '')}</textarea>`)}
+      <label class="toggle"><input type="checkbox" name="pilne"${d.priority === 'pilny' ? ' checked' : ''}> Pilne</label>
+      ${isNew ? `<div class="field-row">${field('o-t', 'Serwisant', `<select id="o-t" name="worker_id"><option value="">– przydzielę później –</option>${techs.map(t => `<option value="${t.id}">${esc(t.name)} (otwarte: ${t.otwarte})</option>`).join('')}</select>`)}
+        <div id="o-pdw" hidden>${field('o-pd', 'Termin wizyty', '<input id="o-pd" name="planned_date" type="date">')}</div></div>` : ''}
+      <details class="o-more"${more ? ' open' : ''}><summary>Więcej (data otrzymania, termin realizacji, osoba kontaktowa, e-mail)</summary>
+        <div class="field-row">${field('o-rec', 'Data otrzymania', `<input id="o-rec" name="received_at" type="date" max="${today()}" value="${esc(d.received_at || '')}">`)}
+          ${field('o-due', 'Termin realizacji', `<input id="o-due" name="due_date" type="date" value="${esc(d.due_date || '')}">`)}</div>
+        <div class="field-row">${field('o-cn', 'Osoba kontaktowa (gdy inna niż klient)', `<input id="o-cn" name="contact_name" maxlength="120" value="${esc(d.contact_name && d.contact_name !== d.client_name ? d.contact_name : '')}">`)}
+          ${field('o-ce', 'E-mail', `<input id="o-ce" name="contact_email" type="email" maxlength="200" value="${esc(d.contact_email || '')}">`)}</div>
+        <p class="muted small">Termin przydzielenia serwisanta liczy się sam: 14 dni od daty otrzymania.</p></details>`,
+    { submit: isNew ? 'Przyjmij zlecenie' : 'Zapisz', onSubmit: async f => {
+      const name = val(f, 'client_name').trim(), c = custs.find(x => x.name.toLowerCase() === name.toLowerCase());
+      const pilne = f.querySelector('[name=pilne]').checked;
+      const b = { client_name: name, customer_id: c ? c.id : null, address: val(f, 'address'), unit: '', city: '', contact_phone: val(f, 'contact_phone'),
+        contact_name: val(f, 'contact_name') || name, contact_email: val(f, 'contact_email'), description: val(f, 'description'),
+        priority: pilne ? 'pilny' : d.priority === 'pilny' ? 'normalny' : d.priority, received_at: val(f, 'received_at') || today(), due_date: val(f, 'due_date') || null };
       if (isNew) {
-        b.complaint_id = f.querySelector('[name=complaint_id]') ? val(f, 'complaint_id') || null : null;
-        if (val(f, 'assigned_to')) { b.assigned_to = val(f, 'assigned_to'); b.planned_date = val(f, 'planned_date') || null; }
-        b.zweryfikowane = !f.querySelector('[name=nowe]').checked;
-        const r = await api('serwisy', b); toast(`Przyjęto zlecenie ${r.number}. Termin przydziału: ${fd(r.assign_due)}.`);
+        if (val(f, 'worker_id')) { b.worker_id = val(f, 'worker_id'); b.planned_date = val(f, 'planned_date') || null; }
+        const r = await api('serwisy', b); toast(`Przyjęto zlecenie ${r.number}.${r.status === 'oczekuje' ? ' Serwisanta przydziel do ' + fd(r.assign_due) + '.' : ''}`);
       } else { await api('serwisy/' + o.id, { ...b, updated_at: o.updated_at }, 'PATCH'); toast('Zapisano zmiany.'); }
       after();
     } });
+    const box = document.getElementById('modal-box');
+    // Klient z listy Klienci: podpowiedź telefonu i adresu z jego karty (gdy pola są puste).
+    box.querySelector('#o-cl').addEventListener('change', e => {
+      const c = custs.find(x => x.name.toLowerCase() === e.target.value.trim().toLowerCase()); if (!c) return;
+      const ph = box.querySelector('#o-cp'), ad = box.querySelector('#o-a');
+      if (!ph.value && c.phone) ph.value = c.phone;
+      if (!ad.value && c.address) ad.value = c.address;
+    });
+    const t = box.querySelector('#o-t');
+    if (t) t.addEventListener('change', () => { box.querySelector('#o-pdw').hidden = !t.value; });
   }
 
   async function officeCard(id, techs, reload) {
@@ -218,12 +230,12 @@
     const base = 'serwisy/' + o.id, again = () => { reload(); officeCard(id, techs, reload); };
     modal('Zlecenie serwisowe ' + o.number, cardHtml(o, base, { office: true }), { wide: true });
     const open = !['zatwierdzone', 'rozliczone', 'zamkniete', 'anulowane'].includes(o.status), assigned = ['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status);
-    const assignForm = () => modal(o.assigned_to ? 'Zmień serwisanta' : 'Przydziel serwisanta', `
-      ${techs.length ? '' : '<p class="notice">Brak kont z rolą Serwisant.</p>'}
-      ${field('a-t', 'Serwisant (w nawiasie – otwarte zlecenia)', `<select id="a-t" name="assigned_to" required>${techs.map(t => `<option value="${t.id}"${o.assigned_to === t.id ? ' selected' : ''}>${esc(t.full_name || t.login)} (${t.otwarte})</option>`).join('')}</select>`)}
+    const assignForm = () => modal(o.assigned_to || o.worker_id ? 'Zmień serwisanta' : 'Przydziel serwisanta', `
+      ${techs.length ? '' : '<p class="notice">Brak pracowników – dodaj ich w Ewidencja → Pracownicy.</p>'}
+      ${field('a-t', 'Serwisant (w nawiasie – otwarte zlecenia)', `<select id="a-t" name="worker_id" required>${techs.map(t => `<option value="${t.id}"${o.worker_id === t.id || (!o.worker_id && o.assigned_to && o.assigned_to === t.user_id) ? ' selected' : ''}>${esc(t.name)} (${t.otwarte})${t.user_login ? '' : ' – bez konta'}</option>`).join('')}</select>`)}
       ${field('a-d', 'Termin wizyty (opcjonalnie)', `<input id="a-d" name="planned_date" type="date" value="${esc(o.planned_date || '')}">`)}
-      <p class="muted small">Termin przydziału: ${esc(fd(o.assign_due))}. Serwisant dostanie powiadomienie.</p>`,
-      { submit: 'Przydziel', onSubmit: async f => { await api(base + '/przydziel', { assigned_to: val(f, 'assigned_to'), planned_date: val(f, 'planned_date') || null }); toast('Przydzielono serwisanta.'); again(); } });
+      <p class="muted small">Termin przydziału: ${esc(fd(o.assign_due))}. Pracownik z kontem w aplikacji dostanie powiadomienie i zobaczy zlecenie w „Moje serwisy”.</p>`,
+      { submit: 'Przydziel', onSubmit: async f => { await api(base + '/przydziel', { worker_id: val(f, 'worker_id'), planned_date: val(f, 'planned_date') || null }); toast('Przydzielono serwisanta.'); again(); } });
     bindActions({
       weryf: o.status === 'nowe' && { html: btn('weryf', 'Zweryfikuj zgłoszenie'), run: async () => { await api(base + '/weryfikacja', {}); toast('Zgłoszenie czeka na przydział.'); again(); } },
       przydziel: ['nowe', 'oczekuje'].includes(o.status) && { html: btn('przydziel', 'Przydziel serwisanta', 'btn-primary'), run: assignForm },
@@ -292,7 +304,7 @@
   }
 
   // Nowe zlecenie serwisowe spoza zakładki Serwisy (np. „Dodaj zlecenie” we Wszystkich zleceniach).
-  const newOrder = async after => orderForm(null, await api('serwisy/serwisanci'), after);
+  const newOrder = async after => orderForm(null, await api('serwisy/pracownicy'), after);
   window.MXT_SERWIS = { officeTab, newOrder };
   window.MXT_MODULES.register('/moje-serwisy', { title: 'Moje serwisy', perm: 'service.own', render: myPage }, { tab: true });
 })();

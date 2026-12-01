@@ -1276,3 +1276,8 @@ button.crew-chip[disabled] { cursor: default; }
   .hs-chip { flex: 0 0 auto; }
 }
 a.pop-i { text-decoration: none; color: inherit; }
+
+/* Zlecenie serwisowe – sekcja „Więcej” w formularzu */
+.o-more { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.o-more > summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.o-more[open] > summary { margin-bottom: 8px; color: var(--ink); }

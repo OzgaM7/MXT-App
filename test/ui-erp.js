@@ -259,6 +259,20 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.click(`[data-cust].linkish:has-text("[T-UI] Klient działu ${tag}")`); await p.waitForSelector('#cc-note'); await p.keyboard.press('Escape');
     ok(true, 'karta klienta otwiera się z zakładki działu');
 
+    // ---------- Serwisy: 5 statusów, krótki formularz, serwisant z listy Pracownicy ----------
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=serwisy'); await p.waitForSelector('.hs-chips [data-w="do_przydzielenia"]');
+    ok((await p.$$eval('.hs-chips [data-w]', x => x.map(y => y.dataset.w).join(','))) === 'aktywne,do_przydzielenia,zaplanowane,wykonane,rozliczone,anulowane', 'serwisy: Otwarte + 5 statusów');
+    ok(!(await p.$('.kpis')), 'serwisy: bez kafelków');
+    await p.evaluate(() => document.querySelector('#s-new').click()); await p.waitForSelector('#o-cl');
+    ok((await p.$$eval('#modal-box [name]', x => x.filter(y => !y.closest('details')).map(y => y.name).join(','))) === 'client_name,address,contact_phone,description,pilne,worker_id,planned_date', 'formularz: klient, adres, telefon, opis, pilne, serwisant (+ termin wizyty po wyborze)');
+    await p.fill('#o-cl', '[T-UI] Serwis prosty ' + tag); await p.fill('#o-a', 'Krótka 1/2, Test ' + tag); await p.fill('#o-cp', '600 700 800'); await p.fill('#o-d', '[T-UI] nie działa podzielnik');
+    await p.check('#modal-box [name=pilne]'); await p.selectOption('#o-t', WK.id); await p.waitForSelector('#o-pdw:not([hidden])');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    const SO = (await pool.query('SELECT * FROM service_orders WHERE client_name = $1', ['[T-UI] Serwis prosty ' + tag])).rows[0];
+    ok(SO && SO.worker_id === WK.id && SO.priority === 'pilny' && SO.address === 'Krótka 1/2, Test ' + tag && SO.status === 'przypisane', 'zlecenie przyjęte i przydzielone pracownikowi (pilne)');
+    await p.click('[data-w="zaplanowane"]'); await p.waitForSelector(`td:has-text("[T-UI] Serwis prosty ${tag}")`);
+    ok(true, 'zlecenie widoczne w „Zaplanowane”');
+
     // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
     await p.goto(BASE + '/magazyn'); await p.waitForSelector('#it-new'); await p.click('#it-new'); await p.waitForSelector('#if-n');
     ok((await p.$$eval('#modal-box input, #modal-box select, #modal-box textarea', x => x.map(y => y.name).join(','))) === 'name,dept,qty,purchase_price,description', 'nowa pozycja: nazwa, dział, ilość, cena zakupu netto, opis');
