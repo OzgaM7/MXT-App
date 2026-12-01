@@ -118,30 +118,8 @@ r.post('/zlecenia/projekt', view, wrap(async (req, res) => {
 
 // ---------- projekty ----------
 const BUDGET_CATS = ['montaz', 'serwis', 'odczyty', 'materialy', 'robocizna', 'transport', 'podwykonawcy', 'inne'];
-// Koszty i przychody projektu: przychody z finansów, koszty z księgi kosztów (finanse + materiały RW/ZW + robocizna).
-async function projectMoney(c, ids) {
-  const [rev, cost, bud] = await Promise.all([
-    c.query(`SELECT project_id, category, sum(amount_pln)::float s FROM finance WHERE kind = 'przychod' AND project_id = ANY($1::uuid[]) GROUP BY 1, 2`, [ids]),
-    c.query(`SELECT project_id, source, category, sum(amount)::float s FROM cost_ledger WHERE project_id = ANY($1::uuid[]) GROUP BY 1, 2, 3`, [ids]),
-    c.query(`SELECT project_id, kind, category, amount::float a FROM project_budget WHERE project_id = ANY($1::uuid[])`, [ids])
-  ]);
-  const out = Object.fromEntries(ids.map(id => [id, { przychod: 0, koszt: 0, budzet_przychod: 0, budzet_koszt: 0, rev: {}, cost: {}, plan: {} }]));
-  // Kategorie wpisów finansowych są tekstem dowolnym (np. „materiały”, „faktura”) – sprowadzone do kategorii budżetu, reszta = „inne”.
-  const cat = c => { const s = String(c || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); return BUDGET_CATS.includes(s) ? s : 'inne'; };
-  for (const x of rev.rows) { const o = out[x.project_id], k = cat(x.category); o.przychod += x.s; o.rev[k] = r2((o.rev[k] || 0) + x.s); }
-  for (const x of cost.rows) {
-    const o = out[x.project_id], k = x.source === 'magazyn' ? 'materialy' : x.source === 'czas' ? 'robocizna' : cat(x.category);
-    o.koszt += x.s; o.cost[k] = r2((o.cost[k] || 0) + x.s);
-  }
-  for (const x of bud.rows) { const o = out[x.project_id]; if (x.kind === 'przychod') o.budzet_przychod += x.a; else o.budzet_koszt += x.a; o.plan[x.kind + ':' + x.category] = x.a; }
-  for (const o of Object.values(out)) {
-    o.przychod = r2(o.przychod); o.koszt = r2(o.koszt); o.marza = r2(o.przychod - o.koszt);
-    o.marza_pct = o.przychod > 0 ? r2(o.marza / o.przychod * 100) : null;
-    o.budzet_przychod = r2(o.budzet_przychod); o.budzet_koszt = r2(o.budzet_koszt);
-    o.wykorzystanie_budzetu_pct = o.budzet_koszt > 0 ? r2(o.koszt / o.budzet_koszt * 100) : null;
-  }
-  return out;
-}
+// Liczby projektu – wspólna funkcja (lib/erp/projekt.js): te same wartości w karcie projektu, Rozliczeniu projektów, kontraktach i rentowności.
+const { projectMoney } = require('../../lib/erp/projekt');
 r.get('/projekty', view, wrap(async (req, res) => {
   const p = [], w = [`p.department_id = '${DEP}'`];
   if (['oferta', 'w_realizacji', 'zakonczony', 'rozliczony', 'anulowany'].includes(req.query.status)) { p.push(req.query.status); w.push(`p.status = $${p.length}`); }

@@ -79,15 +79,14 @@ const LISTS = {
       { header: 'Uwagi', key: 'notes', width: 30 }] }];
   },
   async kontrakty() {
-    const q = await pool.query(`SELECT x.number, x.title, c.name AS customer, x.status, x.start_date, x.end_date, x.value_net::float AS value_net,
-        coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'przychod' AND f.invoice_no <> ''), 0)::float AS zafakturowano,
-        coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'przychod' AND f.paid_at IS NOT NULL), 0)::float AS zaplacono,
-        coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'koszt'), 0)::float AS koszt,
+    const q = await pool.query(`SELECT x.id, x.number, x.title, c.name AS customer, x.status, x.start_date, x.end_date, x.value_net::float AS value_net,
         (SELECT count(*)::int FROM installations i WHERE i.project_id = x.id) AS installations,
         (SELECT count(*)::int FROM installations i WHERE i.project_id = x.id AND i.status = 'odebrany') AS installations_done
       FROM projects x LEFT JOIN customers c ON c.id = x.customer_id WHERE x.department_id = $1 ORDER BY x.created_at DESC LIMIT ${MAX}`, [DEP]);
-    const rows = q.rows.map(x => ({ ...x, status: PRJ_ST[x.status], do_zafakturowania: Math.max(0, Math.round((x.value_net - x.zafakturowano) * 100) / 100),
-      marza: Math.round((x.zafakturowano - x.koszt) * 100) / 100 }));
+    const m = await require('../lib/erp/projekt').projectMoney(pool, q.rows.map(x => x.id));
+    const rows = q.rows.map(x => { const o = m[x.id];
+      return { ...x, status: PRJ_ST[x.status], zafakturowano: o.zafakturowano, zaplacono: o.zaplacono, koszt: o.koszt, marza: o.marza,
+        do_zafakturowania: Math.max(0, Math.round((x.value_net - o.zafakturowano) * 100) / 100) }; });
     return [{ name: 'Kontrakty', rows, columns: [
       { header: 'Numer', key: 'number', width: 12 }, { header: 'Nazwa', key: 'title', width: 30 }, { header: 'Klient', key: 'customer', width: 26 },
       { header: 'Status', key: 'status', width: 13 }, { header: 'Start', key: 'start_date', type: 'date', width: 12 }, { header: 'Koniec', key: 'end_date', type: 'date', width: 12 },

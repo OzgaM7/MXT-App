@@ -120,7 +120,7 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     eq((await call('d1/zlecenia/projekt', { typ: 'serwis', id: SO.id, projekt: P.id }, BIU.c)).s, 200, 'serwis dodany do projektu');
     let card = (await call('d1/projekty/' + P.id, null, BIU.c)).j;
     ok(card.members.some(m => m.user_id === SV.id) && card.orders.some(o => o.id === SO.id) && card.orders.some(o => o.id === X.id), 'karta projektu: zespół i zlecenia (montaż + serwis)');
-    near(card.money.cost.materialy, 220, 'karta: koszt materiałów z RW montażu (serwis podłączony później – jego RW bez projektu)');
+    near(card.money.cost.materialy, 1210, 'karta: koszt materiałów – RW montażu i RW serwisu dołączonego do projektu (koszty zleceń projektu wliczają się do projektu)');
     near(card.money.cost.robocizna, 150, 'karta: koszt robocizny z czasu pracy');
     ok(card.events.length >= 4, 'historia projektu');
 

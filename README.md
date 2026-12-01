@@ -26,6 +26,13 @@ PDF / JPG / PNG naraz → odczyt przez Claude (rodzaj sprzedaż/koszt, numer, ko
 zapis jako wpisy finansowe z dołączonym plikiem. Ostrzeżenia o duplikatach (ten sam numer i NIP albo ten sam plik), jeden zapis na import.
 Bez klucza AI (`ANTHROPIC_API_KEY` + `DOC_AI=live`) import działa w trybie ręcznym. Migracja 030 (nowe kolumny). Import także w module Finanse.
 
+**Rozliczenie projektów (01.12.2026):** zakładka nad „Faktury”. Lista projektów (przychód netto, koszty, zysk, marża, wyszukiwanie, status,
+sortowanie – podsumowanie przelicza się od razu) i panel projektu: KPI (przychód netto bez VAT, koszty, zysk, marża), koszty wg kategorii
+z planem z budżetu, fakturowanie i płatności (zafakturowano / zapłacono / nieopłacone / do zafakturowania), wynik w czasie, zestawienie
+finansowe (faktury sprzedaży i kosztowe z PDF, materiały z magazynu, czas pracy miesięcznie) z filtrem i sumami, dokumenty, eksport XLSX,
+„Dodaj przychód / koszt” i „Importuj faktury” z przypisaniem do projektu. Jedno źródło liczb: `lib/erp/projekt.js` – wpis należy do projektu
+wprost albo przez zlecenie projektu (montaż, serwis, odczyt); te same wartości w karcie projektu, Kontraktach, Rentowności i eksportach.
+
 | Obszar / moduł | Adres | Najważniejsze funkcje |
 |---|---|---|
 | Ciepłomierze i podzielniki | `/dzial/podzielniki-i-montaze` | harmonogram montaży, wspólny rejestr zleceń (montaże, serwisy, odczyty), serwisy z kontrolą przydziału w 14 dni, odczyty per urządzenie, projekty z budżetem i protokołem miesięcznym, budynki i lokale, kartoteka urządzeń, pulpit działu |

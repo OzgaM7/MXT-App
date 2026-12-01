@@ -10,7 +10,7 @@
   // Czwarty element: krótka nazwa w menu dolnym na telefonie (4 pierwsze pozycje + „Więcej”).
   const TABS = [['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
-    ['faktury', 'Faktury', 'Rozliczenia', 'Faktury'], ['kontrakty', 'Kontrakty', 'Rozliczenia'], ['oferty', 'Oferty', 'Rozliczenia'],
+    ['rozliczenie', 'Rozliczenie projektów', 'Rozliczenia', 'Projekty'], ['faktury', 'Faktury', 'Rozliczenia', 'Faktury'], ['kontrakty', 'Kontrakty', 'Rozliczenia'], ['oferty', 'Oferty', 'Rozliczenia'],
     ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
@@ -29,7 +29,7 @@
     // Dawne zakładki „Projekty i rozliczenia” i „Rentowność” → Kontrakty (rentowność jest na dole zakładki Kontrakty).
     const want = { rozliczenia: 'kontrakty', rentownosc: 'kontrakty' }[sp.get('tab')] || sp.get('tab');
     // Faktury (finanse działu) – tylko role z dostępem do finansów.
-    const tabs = TABS.filter(t => t[0] !== 'faktury' || U().has('finance.view'));
+    const tabs = TABS.filter(t => !['faktury', 'rozliczenie'].includes(t[0]) || U().has('finance.view'));
     if (want && tabs.some(([k]) => k === want)) tab = want;
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const body = U().deptFrame(root, 'Ciepłomierze i podzielniki', tabs, tab, t => { tab = t; reload(); });
@@ -45,7 +45,8 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    const rozliczenie = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al);
+    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenie, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);

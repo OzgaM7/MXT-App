@@ -8,10 +8,11 @@
   const toB64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
   const DEPS = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych' };
 
-  async function importDialog(dep, after) {
+  async function importDialog(dep, after, opts = {}) {
     const av = await api('faktury/dostepnosc').catch(() => ({ ai: false }));
     const box = modal('Importuj faktury', `
       <p>Wybierz faktury (PDF, skan lub zdjęcie – można kilka naraz). ${av.ai ? 'Dane odczyta AI, a Ty sprawdzisz je przed zapisem.' : 'Automatyczny odczyt jest wyłączony – po wczytaniu uzupełnisz dane ręcznie, plik zostanie dołączony do wpisu.'}</p>
+      ${opts.project_label ? `<p class="fv-proj">Faktury zostaną przypisane do projektu <b>${esc(opts.project_label)}</b>.</p>` : ''}
       ${dep ? '' : field('fv-dep', 'Dział', `<select id="fv-dep" name="dep">${Object.entries(DEPS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>`)}
       <label class="fv-drop" for="fv-files"><input id="fv-files" name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required>
         <span class="fv-drop-t"><b>Wybierz pliki</b> albo przeciągnij je tutaj</span><span class="muted small">PDF, JPG, PNG · do 10 MB każdy</span><span class="fv-names muted small"></span></label>
@@ -27,7 +28,7 @@
         try { out.push(await api('faktury/odczyt', { plik: await toB64(file), nazwa: file.name })); }
         catch (e) { out.push({ blad: e.message, plik: file.name }); }
       }
-      setTimeout(() => review(out, department, after), 0);
+      setTimeout(() => review(out, department, after, opts), 0);
     } });
     const inp = box.querySelector('#fv-files'), names = box.querySelector('.fv-names'), drop = box.querySelector('.fv-drop');
     inp.addEventListener('change', () => { names.textContent = [...inp.files].map(f => f.name).join(', '); });
@@ -37,7 +38,7 @@
   }
 
   // Karta jednej faktury do sprawdzenia (pola edytowalne, ostrzeżenia, podgląd PDF).
-  function card(x, i) {
+  function card(x, i, projects = [], preset = '') {
     if (x.blad) return `<section class="fv-card fv-err"><b>${esc(x.plik)}</b><p class="txt-danger small">Nie wczytano: ${esc(x.blad)}</p></section>`;
     const p = x.propozycja || { kind: 'koszt', currency: 'PLN' }, n = 'fv' + i;
     const inp = (k, label, attrs = '', v = p[k]) => field(`${n}-${k}`, label, `<input id="${n}-${k}" name="${k}" ${attrs} value="${esc(v == null ? '' : v)}">`);
@@ -63,14 +64,17 @@
         ${inp('due_date', 'Termin płatności', 'type="date"')}
         ${inp('paid_at', 'Zapłacono (data)', 'type="date"')}</div>
       ${inp('description', 'Czego dotyczy', 'maxlength="500"')}
+      ${projects.length ? field(`${n}-proj`, 'Projekt (rozliczenie projektu)', `<select id="${n}-proj" name="project_id"><option value="">– bez projektu –</option>${projects.map(pr => `<option value="${esc(pr.id)}"${pr.id === preset ? ' selected' : ''}>${esc(pr.number + ' – ' + pr.title)}</option>`).join('')}</select>`) : ''}
     </section>`;
   }
 
-  function review(list, dep, after) {
+  async function review(list, dep, after, opts = {}) {
     const ok = list.filter(x => !x.blad).length;
+    // Projekty działu (Ciepłomierze i podzielniki) – faktura przypisana do projektu trafia do jego rozliczenia.
+    const projects = dep === 'podzielniki-i-montaze' ? (await api('d1/kontrakty').catch(() => [])).filter(p => p.status !== 'anulowany' || p.id === opts.project_id) : [];
     const box = modal(`Sprawdź faktury (${ok})`, `
       <p class="muted">Popraw dane, jeśli trzeba. Zapisane zostaną zaznaczone faktury – w dziale <b>${esc(DEPS[dep] || dep)}</b>, z dołączonym plikiem.</p>
-      <div class="fv-list">${list.map(card).join('')}</div>`,
+      <div class="fv-list">${list.map((x, i) => card(x, i, projects, opts.project_id || '')).join('')}</div>`,
     { submit: 'Zapisz zaznaczone', wide: true, onSubmit: async f => {
       const cards = [...f.querySelectorAll('.fv-card[data-i]')].filter(c => c.querySelector('[name=pick]').checked);
       if (!cards.length) throw new Error('Zaznacz co najmniej jedną fakturę.');
@@ -79,7 +83,7 @@
         const x = list[Number(c.dataset.i)], p = x.propozycja || {}, v = k => (c.querySelector(`[name=${k}]`) || {}).value || '';
         const body = { department_id: dep, import_id: x.id, kind: v('kind'), invoice_no: v('invoice_no'), entry_date: v('entry_date'), counterparty: v('counterparty'),
           counterparty_tax_id: v('counterparty_tax_id'), amount: v('amount'), amount_gross: v('amount_gross'), currency: v('currency') || 'PLN', due_date: v('due_date'),
-          paid_at: v('paid_at'), description: v('description'), category: v('kind') === 'przychod' ? 'faktura' : 'faktura kosztowa',
+          paid_at: v('paid_at'), description: v('description'), project_id: v('project_id') || opts.project_id || null, category: v('kind') === 'przychod' ? 'faktura' : 'faktura kosztowa',
           customer_id: v('kind') === 'przychod' && p.customer_id && v('counterparty_tax_id') === p.counterparty_tax_id ? p.customer_id : null,
           potwierdz_duplikat: !!p.duplikat };
         try { await api('finanse', body); saved++; c.querySelector('[name=pick]').checked = false; c.classList.add('fv-saved'); }

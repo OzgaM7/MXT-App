@@ -739,8 +739,12 @@
   // CSP (style-src 'self') blokuje atrybuty style w HTML – kolory i szerokości ustawiamy przez CSSOM.
   const paint = n => {
     if (n.nodeType !== 1) return;
-    const all = n.matches && n.matches('[data-bg],[data-w]') ? [n, ...n.querySelectorAll('[data-bg],[data-w]')] : n.querySelectorAll('[data-bg],[data-w]');
-    for (const e of all) { if (e.dataset.bg) e.style.background = e.dataset.bg; if (e.dataset.w) e.style.width = Math.max(0, Math.min(100, Number(e.dataset.w))) + '%'; }
+    const SEL = '[data-bg],[data-w],[data-h],[data-l]', pc = v => Math.max(0, Math.min(100, Number(v) || 0)) + '%';
+    const all = n.matches && n.matches(SEL) ? [n, ...n.querySelectorAll(SEL)] : n.querySelectorAll(SEL);
+    for (const e of all) {
+      if (e.dataset.bg) e.style.background = e.dataset.bg; if (e.dataset.w) e.style.width = pc(e.dataset.w);
+      if (e.dataset.h) e.style.height = pc(e.dataset.h); if (e.dataset.l) e.style.left = pc(e.dataset.l);
+    }
   };
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(paint))).observe(document.documentElement, { childList: true, subtree: true });
 
@@ -799,7 +803,7 @@
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', ok: '<path d="M5 12l5 5L20 7"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', views: '<path d="M4 6h16M4 12h10M4 18h6"/>', all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
   };
-  const IC_PATH = { faktury: 'faktura', kontrakty: 'rozliczenia', '/command-center': 'pulpit', '/zadania': 'ok', '/wnioski': 'dokumenty', '/akceptacje': 'zatwierdz', '/crm': 'klienci', '/finanse': 'wyniki',
+  const IC_PATH = { rozliczenie: 'wyniki', faktury: 'faktura', kontrakty: 'rozliczenia', '/command-center': 'pulpit', '/zadania': 'ok', '/wnioski': 'dokumenty', '/akceptacje': 'zatwierdz', '/crm': 'klienci', '/finanse': 'wyniki',
     '/wiedza': 'wiedza', '/komunikacja': 'czat', '/bi': 'analityka', '/ai-board': 'ai', '/ai-workforce': 'ai', '/karta-wynikow': 'rentownosc',
     '/ustawienia-ai': 'admin', '/automatyzacje': 'przeplywy', '/bezpieczenstwo': 'polisy', '/konta': 'kartoteka', '/odczyty': 'odczyty',
     '/moje-serwisy': 'serwisy', '/moje-montaze': 'harmonogram', '/pulpit-wlasciciela': 'wyniki', '/moj-czas': 'czas', '/finanse-firmy': 'naleznosci',

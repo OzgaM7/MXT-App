@@ -499,14 +499,15 @@ r.post('/montaze/:id/protokol', idParam, use, wrap(async (req, res) => {
 // ---------- kontrakty i rozliczenia ----------
 r.get('/kontrakty', use, wrap(async (req, res) => {
   const q = await pool.query(`SELECT x.*, x.value_net::float AS value_net, c.name AS customer_name,
-      coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'przychod' AND f.invoice_no <> ''), 0)::float AS zafakturowano,
-      coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'przychod' AND f.paid_at IS NOT NULL), 0)::float AS zaplacono,
-      coalesce((SELECT sum(amount_pln) FROM finance f WHERE f.project_id = x.id AND f.kind = 'koszt'), 0)::float AS koszt,
       (SELECT count(*)::int FROM installations i WHERE i.project_id = x.id) AS installations,
       (SELECT count(*)::int FROM installations i WHERE i.project_id = x.id AND i.status = 'odebrany') AS installations_done,
       (SELECT d.id FROM documents d WHERE d.related_type = 'project' AND d.related_id = x.id AND d.kind = 'inny' ORDER BY d.created_at LIMIT 1) AS document_id
     FROM projects x LEFT JOIN customers c ON c.id = x.customer_id WHERE x.department_id = $1 ORDER BY x.created_at DESC LIMIT 300`, [DEP]);
-  res.json(q.rows.map(x => ({ ...x, do_zafakturowania: Math.max(0, Math.round((x.value_net - x.zafakturowano) * 100) / 100), marza: Math.round((x.zafakturowano - x.koszt) * 100) / 100 })));
+  // Liczby z tej samej funkcji co Rozliczenie projektów (przychód netto, koszty z księgi kosztów, faktury i płatności).
+  const m = await require('../lib/erp/projekt').projectMoney(pool, q.rows.map(x => x.id));
+  res.json(q.rows.map(x => { const o = m[x.id];
+    return { ...x, zafakturowano: o.zafakturowano, zaplacono: o.zaplacono, koszt: o.koszt, przychod: o.przychod, marza: o.marza, marza_pct: o.marza_pct,
+      do_zafakturowania: Math.max(0, Math.round((x.value_net - o.zafakturowano) * 100) / 100) }; }));
 }));
 r.post('/kontrakty', use, wrap(async (req, res) => {
   const b = req.body || {};

@@ -44,7 +44,8 @@ const pdf = text => new Promise(res => { const d = new PDFDocument(); const c = 
   const call = mk('http://localhost:' + P1), live = mk('http://localhost:' + P2);
   const restoreFlags = await require('./_setup').relaxPasswordFlags(pool);
   const users = [], PASS = 'Fv-Test-2026x';
-  let cust = null;
+  let cust = null, cust2 = null, m2 = null;
+  const projects = [], insts = [];
   try {
     for (const p of [P1, P2]) for (let i = 0; i < 80; i++) { try { await fetch(`http://localhost:${p}/api/health`); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4);
@@ -109,11 +110,50 @@ const pdf = text => new Promise(res => { const d = new PDFDocument(); const c = 
     ok(r.s === 200 && typeof r.j.sprzedaz_mies === 'number' && Number.isInteger(r.j.nieoplacone_n), 'kafelki zakładki Faktury');
     eq((await call('faktury/podsumowanie?dzial=' + DEP, null, K.c1)).s, 403, 'kafelki finansowe: kierownik 403');
 
+    // ---------- Rozliczenie projektów: przychód netto, koszty wg kategorii, zysk, zestawienie – spójnie z kartą projektu, kontraktami i rentownością ----------
+    {
+      cust2 = (await pool.query(`INSERT INTO customers (kind, name, departments) VALUES ('firma', $1, '{podzielniki-i-montaze}') RETURNING id`, [T + ' Zleceniodawca ' + TAG])).rows[0].id;
+      r = await call('d1/kontrakty', { customer_id: cust2, title: T + ' Projekt rozliczenia ' + TAG, value_net: 20000 }, A.c1); eq(r.s, 201, 'nowy projekt'); const PR = r.j; projects.push(PR.id);
+      const inst = (await pool.query(`INSERT INTO installations (number, planned_date, project_id) VALUES ($1, current_date, $2) RETURNING id`, ['TFV-M-' + TAG, PR.id])).rows[0].id; insts.push(inst);
+      const add = b => call('finanse', { department_id: DEP, entry_date: '2026-11-10', ...b }, A.c1);
+      eq((await add({ kind: 'przychod', invoice_no: `FV/${TAG}/P1`, amount: 12000, project_id: PR.id, due_date: '2026-11-24', paid_at: '2026-11-20' })).s, 201, 'przychód 1 (faktura, zapłacona)');
+      eq((await add({ kind: 'przychod', invoice_no: `FV/${TAG}/P2`, amount: 3000, installation_id: inst, due_date: '2026-11-15' })).s, 201, 'przychód 2 przez montaż projektu (nieopłacony, po terminie)');
+      eq((await add({ kind: 'koszt', category: 'transport', amount: 800, project_id: PR.id, invoice_no: `FV/${TAG}/K1`, counterparty_tax_id: '1231231231' })).s, 201, 'koszt: transport');
+      eq((await add({ kind: 'koszt', category: 'Podwykonawcy', amount: 4000, installation_id: inst, invoice_no: `FV/${TAG}/K2`, counterparty_tax_id: '3213213213' })).s, 201, 'koszt: podwykonawcy (przez montaż)');
+      await pool.query(`INSERT INTO time_entries (user_id, work_date, hours, rate, cost, project_id) VALUES ($1, '2026-11-12', 10, 70, 700, $2)`, [users[0], PR.id]);
+      eq((await add({ kind: 'koszt', category: 'inne', amount: 999, invoice_no: `FV/${TAG}/X` })).s, 201, 'koszt spoza projektu');
+      r = await call('d1/rozliczenie-projektow/' + PR.id, null, A.c1);
+      const m = r.j.money;
+      ok(r.s === 200 && m.przychod === 15000 && m.koszt === 5500 && m.marza === 9500 && m.marza_pct === 63.33, 'panel: przychód netto 15 000, koszty 5 500, zysk 9 500, marża 63,33%');
+      ok(m.cost.transport === 800 && m.cost.podwykonawcy === 4000 && m.cost.robocizna === 700, 'koszty wg kategorii (transport, podwykonawcy, robocizna z czasu pracy)');
+      ok(m.zafakturowano === 15000 && m.zaplacono === 12000 && m.nieoplacone === 3000 && m.po_terminie === 3000 && m.do_zafakturowania === 5000 && m.realizacja_pct === 75, 'fakturowanie i płatności, do zafakturowania 5 000 (75% umowy)');
+      ok(r.j.ledger.length === 5 && r.j.ledger.some(x => x.zrodlo === 'czas' && x.kategoria === 'robocizna') && r.j.ledger.filter(x => x.typ === 'przychod').length === 2
+        && !r.j.ledger.some(x => x.invoice_no === `FV/${TAG}/X`), 'zestawienie: 2 przychody, 3 koszty (w tym czas pracy), bez wpisów spoza projektu');
+      const L = (await call('d1/rozliczenie-projektow', null, A.c1)).j.find(x => x.id === PR.id);
+      const KT = (await call('d1/kontrakty', null, A.c1)).j.find(x => x.id === PR.id);
+      const C = (await call('d1/projekty/' + PR.id, null, A.c1)).j.money;
+      const R = (await call('d1/rentownosc', null, A.c1)).j.projects.find(x => x.id === PR.id);
+      ok(L.money.marza === 9500 && KT.marza === 9500 && KT.koszt === 5500 && C.marza === 9500 && R.marza === 9500 && R.koszt === 5500,
+        'te same liczby: Rozliczenie projektów, Kontrakty, karta projektu, Rentowność');
+      r = await call('d1/rozliczenie-projektow/' + PR.id + '/xlsx', null, A.c1);
+      ok(r.s === 200 && /spreadsheetml/.test(r.h.get('content-type')), 'eksport rozliczenia do Excela');
+      eq((await call('d1/rozliczenie-projektow', null, K.c1)).s, 403, 'kierownik (bez finansów): brak dostępu do rozliczenia');
+      // nowy koszt → wartości przeliczają się od razu
+      eq((await add({ kind: 'koszt', category: 'materiały', amount: 500, project_id: PR.id })).s, 201, 'dodatkowy koszt materiałów');
+      m2 = (await call('d1/rozliczenie-projektow/' + PR.id, null, A.c1)).j.money;
+      ok(m2.koszt === 6000 && m2.marza === 9000 && m2.cost.materialy === 500, 'po dodaniu kosztu: koszty 6 000, zysk 9 000 (przeliczone automatycznie)');
+    }
+
     console.log(`OK: testy importu faktur przeszły (${passed} sprawdzeń)`);
   } catch (e) { console.error('BŁĄD:', e.message); process.exitCode = 1; }
   finally {
     const qq = (sql, p) => pool.query(sql, p).catch(e => console.error('sprzątanie:', e.message));
     await qq('DELETE FROM finance WHERE created_by = ANY($1::uuid[])', [users]);
+    await qq('DELETE FROM time_entries WHERE project_id = ANY($1::uuid[])', [projects]);
+    await qq('DELETE FROM installations WHERE id = ANY($1::uuid[])', [insts]);
+    await qq('DELETE FROM project_events WHERE project_id = ANY($1::uuid[])', [projects]);
+    await qq('DELETE FROM projects WHERE id = ANY($1::uuid[])', [projects]);
+    if (cust2) await qq('DELETE FROM customers WHERE id = $1', [cust2]);
     await qq('DELETE FROM doc_imports WHERE created_by = ANY($1::uuid[])', [users]);
     if (cust) await qq('DELETE FROM customers WHERE id = $1', [cust]);
     await qq('DELETE FROM sessions WHERE user_id = ANY($1::uuid[])', [users]);

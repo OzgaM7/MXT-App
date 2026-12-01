@@ -350,6 +350,25 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
       ok(await p.isVisible('.ws-side [data-dtab="kontrakty"].on'), 'dawny adres „Projekty i rozliczenia” → Kontrakty');
     }
 
+    // ---------- dział: Rozliczenie projektów – lista, filtr, panel projektu z KPI, kategoriami i zestawieniem ----------
+    {
+      const PRJ = await call('d1/kontrakty', { customer_id: CUST.id, title: '[T-UI] Projekt rozliczenia ' + tag, value_net: 10000 }, AC); T.projects = [PRJ.id];
+      await call('finanse', { department_id: 'podzielniki-i-montaze', kind: 'przychod', amount: 6000, invoice_no: 'FV/TUI/RP/' + tag, project_id: PRJ.id }, AC);
+      await call('finanse', { department_id: 'podzielniki-i-montaze', kind: 'koszt', category: 'transport', amount: 1500, project_id: PRJ.id }, AC);
+      await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=rozliczenie'); await p.waitForSelector('#rp-kpis .rp-kpi');
+      const order = await p.$$eval('.ws-side [data-dtab]', b => b.map(x => x.dataset.dtab));
+      ok(order.indexOf('rozliczenie') >= 0 && order.indexOf('rozliczenie') === order.indexOf('faktury') - 1, 'zakładka „Rozliczenie projektów” nad „Faktury”');
+      await p.fill('#rp-q', 'Projekt rozliczenia ' + tag); await p.waitForSelector(`.rp-row[data-p="${PRJ.id}"]`);
+      ok((await p.$$('.rp-row')).length === 1 && (await p.textContent('#rp-kpis')).replace(/[\s\u00a0\u202f]/g, '').includes('6000,00zł'), 'wyszukiwanie: jeden projekt, podsumowanie przeliczone');
+      await p.click(`.rp-row[data-p="${PRJ.id}"]`); await p.waitForSelector('#rp-back');
+      const kp = (await p.textContent('.rp-kpis-4')).replace(/[\s\u00a0\u202f]/g, '');
+      ok(kp.includes('6000,00zł') && kp.includes('1500,00zł') && kp.includes('4500,00zł') && kp.includes('75%'), 'panel: przychód 6000, koszty 1500, zysk 4500, marża 75%: ' + kp.slice(0, 160));
+      ok(/Transport/.test(await p.textContent('.rp-cats')) && (await p.$$('#rp-ledger tbody tr')).length === 2, 'koszty wg kategorii i zestawienie (2 pozycje)');
+      await p.click('[data-lf="koszt"]'); await p.waitForFunction(() => document.querySelectorAll('#rp-ledger tbody tr').length === 1);
+      ok(true, 'filtr zestawienia: koszty');
+      await p.click('#rp-back'); await p.waitForSelector('#rp-q');
+    }
+
     // ---------- Approval Center (wniosek pracownika → odpowiedź → usunięcie), komunikator, Finanse, Agenci AI ----------
     await mk('tui.wn' + tag, 'pracownik'); const WN_ID = users[users.length - 1], AD_ID = users[0];
     const w = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(w, 'pracownik');
@@ -417,6 +436,9 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`UPDATE part_orders SET finance_id = NULL, sale_id = NULL, wz_doc_id = NULL WHERE id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM finance WHERE part_order_id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM finance WHERE created_by = ANY($1::uuid[]) AND invoice_no LIKE 'FV/TUI/IMP/%'`, [users]);
+    await q(`DELETE FROM finance WHERE project_id = ANY($1::uuid[])`, [T.projects || []]);
+    await q(`DELETE FROM project_events WHERE project_id = ANY($1::uuid[])`, [T.projects || []]);
+    await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [T.projects || []]);
     await q(`DELETE FROM doc_imports WHERE created_by = ANY($1::uuid[]) AND purpose = 'faktura'`, [users]);
     await q(`DELETE FROM sales_history WHERE number IN (SELECT number FROM part_orders WHERE id = ANY($1::uuid[]))`, [orders]);
     await q(`UPDATE part_order_lines SET reservation_id = NULL WHERE order_id = ANY($1::uuid[])`, [orders]);
