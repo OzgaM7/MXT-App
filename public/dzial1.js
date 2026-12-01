@@ -188,7 +188,7 @@
     const legacy = x && x.building_id && !x.site_name;   // montaż sprzed zmiany – przypisany do budynku z ewidencji
     const read = f => ({ customer_id: val(f, 'customer_id') || null, site_name: val(f, 'site_name'), addresses: val(f, 'addresses'), buildings_count: val(f, 'buildings_count'),
       planned_date: val(f, 'planned_date'), planned_end: val(f, 'planned_end') || null, scope: val(f, 'scope'), devices_planned: val(f, 'devices_planned'), materials: val(f, 'materials'),
-      notes: val(f, 'notes'), worker_ids: pickedWorkers(f) });
+      notes: val(f, 'notes'), worker_ids: pickedWorkers(f), ...(f.elements.status ? { status: val(f, 'status') } : {}) });
     const submit = async (d, allow) => {
       if (!x && !d.customer_id) throw new Error('Wybierz firmę zlecającą albo dodaj nową w CRM.');
       const b = { ...d, materials: matParse(d.materials), allow_clash: allow };
@@ -202,7 +202,8 @@
       <div class="field-row">${field('i-site', 'Osiedle / lokalizacja', `<input id="i-site" name="site_name" maxlength="200"${legacy ? '' : ' required'} value="${esc(d0.site_name || '')}" placeholder="np. Osiedle Słoneczne, Kraków">`)}
         ${field('i-bc', 'Liczba budynków', `<input id="i-bc" name="buildings_count" type="number" min="0" inputmode="numeric" value="${esc(d0.buildings_count ?? '')}">`)}</div>
       ${field('i-addr', 'Adresy (jeden na linię)', `<textarea id="i-addr" name="addresses" rows="3" placeholder="Słoneczna 1–15&#10;Leśna 2, 4, 6">${esc(d0.addresses || '')}</textarea>`)}
-      <div class="field-row">${field('i-d', 'Termin rozpoczęcia', `<input id="i-d" name="planned_date" type="date" required value="${esc(d0.planned_date || '')}">`)}${field('i-e', 'Termin zakończenia', `<input id="i-e" name="planned_end" type="date" value="${esc(d0.planned_end || '')}">`)}</div>
+      <div class="field-row">${field('i-d', 'Termin rozpoczęcia', `<input id="i-d" name="planned_date" type="date" required value="${esc(d0.planned_date || '')}">`)}${field('i-e', 'Termin zakończenia', `<input id="i-e" name="planned_end" type="date" value="${esc(d0.planned_end || '')}">`)}
+        ${x && x.status !== 'odebrany' ? field('i-st', 'Status', `<select id="i-st" name="status">${Object.entries(INST_ST).filter(([k]) => k !== 'odebrany').map(([k, v]) => `<option value="${k}"${k === (d0.status || x.status) ? ' selected' : ''}>${v}</option>`).join('')}</select>`) : ''}</div>
       ${field('i-s', 'Zakres prac', `<textarea id="i-s" name="scope" rows="2">${esc(d0.scope || '')}</textarea>`)}
       <div class="field-row">${field('i-n', 'Liczba urządzeń do montażu', `<input id="i-n" name="devices_planned" type="number" min="0" value="${esc(d0.devices_planned ?? '')}">`)}</div>
       ${field('i-m', 'Lista materiałowa (jedna pozycja na linię: nazwa; ilość; jm)', `<textarea id="i-m" name="materials" rows="3" placeholder="Podzielnik elektroniczny; 48; szt.&#10;Plomba; 48; szt.">${esc(d0.materials || '')}</textarea>`)}
@@ -260,10 +261,10 @@
       toast('Protokół ' + r.number + ' (wersja ' + r.version + ') gotowy – link „Protokół PDF” przy montażu.'); reload();
     } });
   }
-  // Harmonogram: lista po dniach, tydzień albo miesiąc; filtry pracownika i statusu. Zmiana widoku przerysowuje się lokalnie,
-  // a gdy potrzebne są wcześniejsze dane niż pobrane – strona pobiera je od nowa.
-  const hst = { widok: 'lista', zakres: 'biezace', ekipa: '', status: '', kursor: '' };
-  let H = null;   // { list, crews, od } – ostatnio pobrane montaże i ekipy
+  // Harmonogram (widok uproszczony): lista montaży po dniach albo kalendarz miesiąca; nad listą cztery filtry
+  // (Nadchodzące, Bez pracowników, Do protokołu, Wszystkie). Szczegóły, status i usuwanie – w oknie montażu.
+  const hst = { widok: 'lista', filtr: 'nadchodzace', kursor: '' };
+  let H = null;   // { list, workers } – ostatnio pobrane montaże i pracownicy
   const ACTIVE = ['zaplanowany', 'w_toku'];
   const pad = n => String(n).padStart(2, '0');
   const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -317,183 +318,109 @@
   const whoText = x => wks(x).length ? wks(x).map(w => w.name).join(', ') : x.crew_name || '';
   const ic = (k, c) => U().icon(k, c);
   const cursor = () => hst.kursor || todayL();
-  // Zakres dat widoku; '' = bez dolnej granicy (lista „Wszystkie terminy”).
-  const viewRange = () => hst.widok === 'tydzien' ? [weekStart(cursor()), addDays(weekStart(cursor()), 6)]
-    : hst.widok === 'miesiac' ? [weekStart(monthStart(cursor())), addDays(weekStart(monthEnd(cursor())), 6)] : [hst.zakres === 'biezace' ? from14() : '', ''];
-  // Pobieramy 31 dni wcześniej, żeby złapać montaże wielodniowe rozpoczęte przed zakresem.
-  const fetchFrom = () => { const a = viewRange()[0]; return a === '' ? '' : addDays(a < from14() ? a : from14(), -31); };
-  const pass = x => (!hst.ekipa || (hst.ekipa === '__brak' ? !assigned(x) : wks(x).some(w => w.id === hst.ekipa)))
-    && (!hst.status || (hst.status === 'aktywne' ? [...ACTIVE, 'wykonany'].includes(x.status) : x.status === hst.status));
+  const ST_CHIP = { zaplanowany: ['neutral', 'Zaplanowany'], w_toku: ['w_toku', 'W toku'], wykonany: ['warn', 'Do protokołu'], odebrany: ['ok', 'Odebrany'], anulowany: ['off', 'Anulowany'] };
+  const FILTERS = [['nadchodzace', 'Nadchodzące'], ['bez', 'Bez pracowników'], ['protokol', 'Do protokołu'], ['wszystkie', 'Wszystkie']];
+  const pick = {
+    nadchodzace: x => ACTIVE.includes(x.status),
+    bez: x => ACTIVE.includes(x.status) && !assigned(x),
+    protokol: x => x.status === 'wykonany',
+    wszystkie: () => true
+  };
 
+  // Wiersz: osiedle i firma, adresy z liczbą budynków i czasem trwania, pracownicy, status. Klik w wiersz otwiera montaż.
   function row(x) {
-    const ws = wks(x), canAssign = ACTIVE.includes(x.status);
-    const crew = ws.length ? `<${canAssign ? `button type="button" data-iw="${x.id}" title="Zmień przydział pracowników"` : 'span'} class="crew-chip wk-chips">${ws.slice(0, 3).map(w => crewAv(w.id, w.name)).join('')}<span>${esc(ws.length > 2 ? ws[0].name + ' +' + (ws.length - 1) : ws.map(w => w.name).join(', '))}</span></${canAssign ? 'button' : 'span'}>`
-      : x.crew_id ? `<span class="crew-chip"><span class="crew-av" aria-hidden="true">${esc(initials(x.crew_name))}</span><span>${esc(x.crew_name)}</span></span>${canAssign ? ` <button type="button" class="hm-assign" data-iw="${x.id}">Przydziel pracowników</button>` : ''}`
-      : canAssign ? `<button type="button" class="hm-assign" data-iw="${x.id}">Przydziel pracowników</button>` : '<span class="muted">–</span>';
-    const st = x.status === 'odebrany' ? `<span class="hm-done">${chip('odebrany', 'Odebrany')}${x.protocol_document_id ? B().pdfLink('/api/dokumenty/' + x.protocol_document_id + '/plik', 'Protokół PDF') : ''}</span>`
-      : `<label class="visually-hidden" for="is-${x.id}">Status montażu ${esc(x.number)}</label><select class="status-select hm-ss st-${esc(x.status)}" id="is-${x.id}" data-is="${x.id}">${Object.entries(INST_ST).filter(([k]) => k !== 'odebrany').map(([k, v]) => `<option value="${k}"${k === x.status ? ' selected' : ''}>${v}</option>`).join('')}</select>${x.status === 'wykonany' ? `<button type="button" class="btn btn-primary btn-sm" data-ip="${x.id}">Protokół odbioru</button>` : ''}`;
-    const meta = [durText(x), x.buildings_count ? esc(x.buildings_count + ' bud.') : '', x.customer_name && esc(x.customer_name), x.project_number && esc(x.project_number)].filter(Boolean).join(' · ');
-    return `<article class="hm-row hm-${esc(x.status)}">
-      <div class="hm-obj"><button type="button" class="hm-name" data-ie="${x.id}">${esc(x.building_name)}</button> <span class="hm-no">${esc(x.number)}</span>
-        <span class="hm-addr">${esc(x.address)}${x.city ? ', ' + esc(x.city) : ''}</span>${meta ? `<span class="hm-meta">${meta}</span>` : ''}</div>
-      <div class="hm-crew">${crew}</div>
-      <div class="hm-dev" title="Urządzenia zamontowane / planowane"><b>${esc(x.devices_installed)}/${esc(x.devices_planned || 0)}</b> urz.</div>
-      <div class="hm-st">${st}</div>
-      <div class="hm-act"><button type="button" class="hm-edit" data-ie="${x.id}" aria-label="Edytuj montaż ${esc(x.number)}" title="Edytuj">${ic('edit')}</button>${['wykonany', 'odebrany'].includes(x.status) ? '' : `<button type="button" class="hm-edit hm-del" data-idel="${x.id}" aria-label="Usuń montaż ${esc(x.number)}" title="Usuń">${ic('kosz')}</button>`}</div>
+    const ws = wks(x), canAssign = ACTIVE.includes(x.status), t = todayL(), late = ACTIVE.includes(x.status) && span(x)[1] < t;
+    const who = ws.length ? `<button type="button" class="crew-chip wk-chips" data-iw="${x.id}" title="Zmień przydział pracowników"${canAssign ? '' : ' disabled'}>${ws.slice(0, 3).map(w => crewAv(w.id, w.name)).join('')}<span>${esc(ws.length > 2 ? ws[0].name + ' +' + (ws.length - 1) : ws.map(w => w.name).join(', '))}</span></button>`
+      : x.crew_id ? `<span class="crew-chip"><span class="crew-av" aria-hidden="true">${esc(initials(x.crew_name))}</span><span>${esc(x.crew_name)}</span></span>`
+      : canAssign ? `<button type="button" class="hm-assign" data-iw="${x.id}">${ic('plus', 'ic ic-sm')}Przydziel</button>` : '<span class="muted">–</span>';
+    const [tone, label] = ST_CHIP[x.status] || ['neutral', x.status];
+    const st = x.status === 'wykonany' ? `<button type="button" class="hs-proto" data-ip="${x.id}">Protokół odbioru</button>`
+      : x.status === 'odebrany' && x.protocol_document_id ? `${chip('ok', 'Odebrany')} ${B().pdfLink('/api/dokumenty/' + x.protocol_document_id + '/plik', 'PDF')}`
+      : late ? chip('deny', 'Po terminie') : chip(tone, label);
+    const line2 = [x.address, x.buildings_count ? x.buildings_count + ' ' + plural(x.buildings_count, 'budynek', 'budynki', 'budynków') : '', durText(x)].filter(Boolean).join(' · ');
+    return `<article class="hs-row hs-${esc(x.status)}${late ? ' hs-late' : ''}">
+      <button type="button" class="hs-main" data-ie="${x.id}" aria-label="Otwórz montaż ${esc(x.number)}">
+        <span class="hs-name">${esc(x.building_name)}${x.customer_name ? `<span class="hs-firm">${esc(x.customer_name)}</span>` : ''}</span>
+        <span class="hs-sub">${esc(line2)}</span></button>
+      <div class="hs-who">${who}</div>
+      <div class="hs-st">${st}</div>
     </article>`;
   }
-  const dayGroup = (d, xs) => `<section class="hm-day${d === todayL() ? ' hm-today' : ''}"><h3 class="hm-dh"><span>${esc(dayLabel(d))}</span><span class="hm-dn">${nMont(xs.length)}</span></h3>${xs.map(row).join('')}</section>`;
+  const dayGroup = (label, xs, cls = '') => `<section class="hs-day ${cls}"><h3 class="hs-dh">${esc(label)}<span>${esc(nMont(xs.length))}</span></h3>${xs.map(row).join('')}</section>`;
+  // Lista po dniach. Montaż trwający dziś – pod „Dziś”; nadchodzące rosnąco; „Wszystkie” – od najnowszych.
   function listHtml(xs) {
-    // Montaż trwający dziś (rozpoczęty wcześniej) pokazujemy pod „Dziś”; przeszłe – w zwijanej sekcji na końcu.
-    const t = todayL(), up = {}, past = {};
+    if (!xs.length) return `<p class="hs-empty">${{ nadchodzace: 'Brak zaplanowanych montaży. Dodaj pierwszy przyciskiem „Dodaj montaż”.', bez: 'Wszystkie montaże mają przydzielonych pracowników.',
+      protokol: 'Nic nie czeka na protokół odbioru.', wszystkie: 'Brak montaży.' }[hst.filtr]}</p>`;
+    const t = todayL(), groups = new Map(), late = [];
     for (const x of xs) {
-      const [a, b] = span(x), key = a < t && b >= t ? t : a;
-      ((key >= t ? up : past)[key] = (key >= t ? up : past)[key] || []).push(x);
+      const [a, b] = span(x);
+      if (hst.filtr !== 'wszystkie' && ACTIVE.includes(x.status) && b < t) { late.push(x); continue; }
+      const key = hst.filtr !== 'wszystkie' && a < t && b >= t ? t : a;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(x);
     }
-    const u = Object.keys(up).sort(), p = Object.keys(past).sort().reverse(), nPast = p.reduce((s, d) => s + past[d].length, 0);
-    if (!u.length && !p.length) return `<p class="hm-empty">${hst.ekipa || hst.status ? 'Brak montaży dla wybranych filtrów.' : 'Brak montaży w tym zakresie. Dodaj montaż, zaimportuj listę z Excela albo wczytaj umowę lub harmonogram.'}</p>`;
-    return (u.length ? u.map(d => dayGroup(d, up[d])).join('') : '<p class="hm-empty">Brak zaplanowanych montaży od dziś.</p>')
-      + (p.length ? `<details class="hm-past"${!u.length || hst.status === 'wykonany' ? ' open' : ''}><summary>Wcześniejsze montaże (${nPast})</summary>${p.map(d => dayGroup(d, past[d])).join('')}</details>` : '');
+    const keys = [...groups.keys()].sort();
+    if (hst.filtr === 'wszystkie') keys.reverse();
+    return (late.length ? dayGroup('Po terminie', late, 'hs-day-late') : '') + keys.map(d => dayGroup(dayLabel(d), groups.get(d), d === t ? 'hs-today' : '')).join('');
   }
-  const card = x => `<button type="button" class="hm-card hm-${esc(x.status)}" data-ie="${x.id}"><span class="hm-card-n">${esc(x.building_name)}</span><span class="hm-card-s">${assigned(x) ? esc(whoText(x)) : '<b>bez pracowników</b>'} · ${esc(x.devices_planned || 0)} urz.</span></button>`;
-  function weekHtml(xs) {
-    const ws = weekStart(cursor()), t = todayL();
-    return `<div class="hm-week">${[0, 1, 2, 3, 4, 5, 6].map(i => {
-      const d = addDays(ws, i), its = xs.filter(x => covers(x, d));
-      return `<section class="hm-wd${d === t ? ' hm-today' : ''}${i > 4 ? ' hm-we' : ''}" aria-label="${esc(dayLabel(d))}"><div class="hm-wdh"><span>${WD3[i]}</span><b>${D(d).getDate()}</b>${its.length ? `<span class="hm-wdc">${its.length}</span>` : ''}</div>
-        <div class="hm-wdb">${its.map(card).join('') || '<span class="hm-free">brak montaży</span>'}</div></section>`;
-    }).join('')}</div>`;
-  }
+  // Kalendarz miesiąca: paski montaży; klik w numer dnia – nowy montaż z tą datą.
   function monthHtml(xs) {
-    const k = cursor(), [gs, ge] = viewRange(), t = todayL();
+    const k = cursor(), gs = weekStart(monthStart(k)), ge = addDays(weekStart(monthEnd(k)), 6), t = todayL();
     let cells = '';
     for (let d = gs; d <= ge; d = addDays(d, 1)) {
       const its = xs.filter(x => covers(x, d)), out = d.slice(0, 7) !== k.slice(0, 7);
-      cells += `<div class="hm-md${out ? ' hm-out' : ''}${d === t ? ' hm-today' : ''}${its.length ? ' hm-has' : ''}"><button type="button" class="hm-mdn" data-day="${d}" aria-label="${esc(dayLabel(d))}: ${esc(nMont(its.length))}. Pokaż tydzień">${D(d).getDate()}</button>
-        ${its.slice(0, 3).map(x => `<button type="button" class="hm-me hm-${esc(x.status)}" data-ie="${x.id}" title="${esc(x.number + ' · ' + x.building_name + (assigned(x) ? ' · ' + whoText(x) : ' · bez pracowników'))}">${esc(x.building_name)}</button>`).join('')}
-        ${its.length > 3 ? `<button type="button" class="hm-more" data-day="${d}">+${its.length - 3} więcej</button>` : ''}</div>`;
+      cells += `<div class="hm-md${out ? ' hm-out' : ''}${d === t ? ' hm-today' : ''}${its.length ? ' hm-has' : ''}"><button type="button" class="hm-mdn" data-day="${d}" aria-label="${esc(dayLabel(d))} – dodaj montaż">${D(d).getDate()}</button>
+        ${its.slice(0, 3).map(x => `<button type="button" class="hm-me hm-${esc(x.status)}" data-ie="${x.id}" title="${esc(x.building_name + (assigned(x) ? ' · ' + whoText(x) : ' · bez pracowników'))}">${esc(x.building_name)}</button>`).join('')}
+        ${its.length > 3 ? `<span class="hm-more" title="${esc(its.slice(3).map(x => x.building_name).join(', '))}">+${its.length - 3}</span>` : ''}</div>`;
     }
-    return `<div class="hm-month"><div class="hm-mh" aria-hidden="true">${WD3.map(w => `<span>${w}</span>`).join('')}</div><div class="hm-mg">${cells}</div></div>`;
+    return `<div class="hs-cal-nav"><button type="button" class="btn btn-secondary btn-icon" data-nav="-1" aria-label="Poprzedni miesiąc">${ic('left')}</button>
+        <b>${esc(monthLabel(k))}</b><button type="button" class="btn btn-secondary btn-icon" data-nav="1" aria-label="Następny miesiąc">${ic('right')}</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-nav="0">Dziś</button></div>
+      <div class="hm-month"><div class="hm-mh" aria-hidden="true">${WD3.map(w => `<span>${w}</span>`).join('')}</div><div class="hm-mg">${cells}</div></div>`;
   }
 
   async function harmonogram(body, reload, alive) {
-    const od = fetchFrom();
-    const [list, workers, [sum, srv, odc]] = await Promise.all([api('d1/montaze' + (od ? '?od=' + od : '')), api('d1/pracownicy-dzialu'), S]);
+    const cal = hst.widok === 'kalendarz', k = cursor();
+    const q = cal ? '?od=' + addDays(weekStart(monthStart(k)), -62) + '&do=' + addDays(weekStart(monthEnd(k)), 6)
+      : hst.filtr === 'wszystkie' ? '?najnowsze=1' : '?aktualne=1';
+    const [list, workers] = await Promise.all([api('d1/montaze' + q), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
-    H = { list, workers: workers.filter(w => w.is_active), od };
-    const t = todayL(), act = list.filter(x => ACTIVE.includes(x.status));
-    const today = act.filter(x => covers(x, t)), d14 = act.filter(x => x.planned_date >= t && x.planned_date <= addDays(t, 14));
-    const crewToday = [...new Set(today.flatMap(x => wks(x).length ? wks(x).map(w => w.name) : x.crew_name ? [x.crew_name] : []))];
-    const tag = (txt, tone) => `<span class="hk-tag hk-${tone}">${esc(txt)}</span>`;
-    const kpi = (label, v, foot, act2) => `<${act2 ? `button type="button" class="hk hk-btn" ${act2}` : 'div class="hk"'}><span class="hk-l">${esc(label)}</span><span class="hk-v${v ? '' : ' hk-zero'}">${esc(v)}</span>${foot || ''}</${act2 ? 'button' : 'div'}>`;
-    const kpis = [
-      kpi('Montaże dziś', sum.trwajace, `<span class="hk-f">${crewToday.length ? esc(crewToday.join(' · ')) : 'brak montaży'}</span>`),
-      kpi('Najbliższe 14 dni', sum.montaze_14d, `<span class="hk-f">${esc(d14.reduce((s, x) => s + (x.devices_planned || 0), 0).toLocaleString('pl-PL'))} urządzeń</span>`),
-      kpi('Bez pracowników', sum.bez_ekipy, sum.bez_ekipy ? tag('do przydzielenia', 'warn') : tag('wszystkie przydzielone', 'ok'), sum.bez_ekipy ? 'data-filter="bez"' : ''),
-      kpi('Czekają na protokół', sum.do_odbioru, sum.do_odbioru ? tag('do odbioru', 'warn') : '', sum.do_odbioru ? 'data-filter="protokol"' : ''),
-      srv ? kpi('Serwisy do przydziału', srv.nieprzypisane, srv.po_terminie_przydzialu ? tag(srv.po_terminie_przydzialu + ' po terminie', 'danger') : srv.nieprzypisane ? tag('czekają', 'warn') : '', 'data-gotab="serwisy"') : '',
-      odc ? kpi('Odczyty po terminie', odc.po_terminie, odc.po_terminie ? tag('zaległe', 'danger') : tag('wszystko w terminie', 'ok'), 'data-gotab="odczyty"') : ''
-    ].join('');
-    // Wymaga uwagi: tylko sprawy, które czekają na reakcję.
-    const unassigned = act.filter(x => !assigned(x) && span(x)[1] >= t).sort((a, b) => a.planned_date < b.planned_date ? -1 : 1)[0];
-    const oldest = list.filter(x => x.status === 'wykonany').sort((a, b) => a.planned_date < b.planned_date ? -1 : 1)[0];
-    const attn = [];
-    const ai = (n, tone, title, sub, a) => attn.push(`<li><button type="button" class="attn-i" ${a}><span class="attn-n attn-${tone}">${esc(n)}</span><span class="attn-t">${esc(title)}<small>${esc(sub)}</small></span>${ic('right', 'ic ic-sm')}</button></li>`);
-    if (sum.bez_ekipy) ai(sum.bez_ekipy, 'warn', 'Montaże bez pracowników', unassigned ? 'najbliższy: ' + rel(unassigned.planned_date) : 'przydziel pracowników', 'data-filter="bez"');
-    if (srv && srv.po_terminie_przydzialu) ai(srv.po_terminie_przydzialu, 'danger', 'Serwisy po terminie przydziału', 'przydziel serwisanta', 'data-gotab="serwisy"');
-    else if (srv && srv.nieprzypisane) ai(srv.nieprzypisane, 'warn', 'Serwisy do przydzielenia', 'czekają na serwisanta', 'data-gotab="serwisy"');
-    if (sum.do_odbioru) ai(sum.do_odbioru, 'warn', 'Montaże do protokołu odbioru', oldest ? 'najstarszy: ' + rel(oldest.planned_date) : 'wykonane, bez protokołu', 'data-filter="protokol"');
-    if (odc && odc.po_terminie) ai(odc.po_terminie, 'danger', 'Odczyty po terminie', 'zaplanuj odczyt', 'data-gotab="odczyty"');
-    const okLine = `<p class="attn-fine"><span class="attn-n attn-ok">${ic('ok', 'ic ic-sm')}</span>${attn.length ? 'Pozostałe sprawy w terminie' : 'Wszystko w terminie – nic nie czeka na reakcję'}</p>`;
-    // Pracownicy dziś: na montażu (montaż obejmuje dzisiejszy dzień) albo wolny z najbliższym montażem.
-    const mine = (x, w) => wks(x).some(v => v.id === w.id);
-    const crewRows = H.workers.map(c => {
-      const job = today.find(x => mine(x, c)), next = act.filter(x => mine(x, c) && x.planned_date > t).sort((a, b) => a.planned_date < b.planned_date ? -1 : 1)[0];
-      return `<li class="crew-r">${crewAv(c.id, c.name)}<span class="crew-t">${esc(c.name)}<small>${job ? esc(job.building_name + (job.city ? ', ' + job.city : '')) : next ? 'następny montaż: ' + esc(rel(next.planned_date)) : 'brak zaplanowanych montaży'}</small></span>${job ? chip('teal', 'na montażu') : chip('ok', 'wolny')}</li>`;
-    }).join('');
+    H = { list, workers: workers.filter(w => w.is_active) };
+    const cnt = Object.fromEntries(FILTERS.map(([f]) => [f, list.filter(pick[f]).length]));
+    const xs = cal ? list.filter(x => x.status !== 'anulowany') : list.filter(pick[hst.filtr]);
     const xlOn = U().has('export.xlsx');
     body.innerHTML = `<p data-ws-sub></p>
       <div data-ws-actions hidden>
-        <div class="seg hm-views" role="group" aria-label="Widok harmonogramu">${[['lista', 'Lista'], ['tydzien', 'Tydzień'], ['miesiac', 'Miesiąc']].map(([k, v]) => `<button type="button" class="seg-b" data-v="${k}">${v}</button>`).join('')}</div>
-        <div class="dd"><button type="button" class="btn btn-secondary" data-pop aria-haspopup="true" aria-expanded="false">${ic('up')}Importuj${ic('chev', 'ic ic-sm')}</button>
-          <div class="pop dd-menu" hidden><button type="button" class="pop-i" id="i-xls"><b>Z Excela</b><span>lista montaży z szablonu .xlsx</span></button>
-            <button type="button" class="pop-i" id="i-doc"><b>Z umowy lub harmonogramu</b><span>PDF albo skan – odczyt przez AI</span></button></div></div>
-        ${xlOn ? `<a class="btn btn-secondary btn-icon" id="hm-xl" href="#" download aria-label="Eksport widocznych montaży do Excela" title="Eksport do Excela">${ic('down')}</a>` : ''}
+        <div class="seg hs-views" role="group" aria-label="Widok">${[['lista', 'Lista'], ['kalendarz', 'Kalendarz']].map(([v, l]) => `<button type="button" class="seg-b${hst.widok === v ? ' seg-on' : ''}" data-v="${v}" aria-pressed="${hst.widok === v}">${l}</button>`).join('')}</div>
+        <div class="dd"><button type="button" class="btn btn-secondary btn-icon" data-pop aria-haspopup="true" aria-expanded="false" aria-label="Więcej: import i eksport" title="Import i eksport">⋯</button>
+          <div class="pop dd-menu" hidden><button type="button" class="pop-i" id="i-xls"><b>Import z Excela</b><span>lista montaży z szablonu .xlsx</span></button>
+            <button type="button" class="pop-i" id="i-doc"><b>Wczytaj z umowy</b><span>PDF albo skan – odczyt przez AI</span></button>
+            ${xlOn ? `<a class="pop-i" id="hm-xl" href="/api/eksport/d1/montaze" download><b>Eksport do Excela</b><span>wszystkie montaże</span></a>` : ''}</div></div>
         <button type="button" class="btn btn-primary ws-fab" id="i-new">${ic('plus')}Dodaj montaż</button>
       </div>
-      <section class="hm-kpis" aria-label="Podsumowanie działu">${kpis}</section>
-      <div class="hm-grid">
-        <section class="panel hm-attn" aria-labelledby="hm-attn-t"><h2 class="panel-title" id="hm-attn-t">Wymaga uwagi</h2>${attn.length ? `<ul class="attn">${attn.join('')}</ul>` : ''}${okLine}</section>
-        <section class="panel hm-main" aria-label="Montaże"><div id="hm-view"></div>
-          <p class="hm-note">Kolizje terminów pracowników są wykrywane automatycznie. Pracownicy z kontem w aplikacji dostają powiadomienie o przydziale i zmianie terminu, a montaż widzą w „Moje montaże”.</p></section>
-        <section class="panel hm-crews" aria-labelledby="hm-crews-t"><h2 class="panel-title" id="hm-crews-t">Pracownicy dziś</h2>
-          ${crewRows ? `<ul class="crew-list">${crewRows}</ul>` : '<p class="empty-inline">Brak pracowników. <button type="button" class="linkish" data-gotab="ekipy">Dodaj pracownika</button></p>'}</section>
-      </div>`;
-    const views = [...body.querySelectorAll('[data-v]')], xlA = body.querySelector('#hm-xl'), view = body.querySelector('#hm-view'), grid = body.querySelector('.hm-grid');
-    const setSub = txt => { const el = body.querySelector('[data-ws-sub]') || (body.closest('.ws') || document).querySelector('.ws-sub'); if (el) { el.textContent = txt; el.hidden = false; } };
-    // Zmiana widoku lub filtrów: lokalnie, jeśli pobrane dane obejmują nowy zakres; inaczej pobranie od nowa.
-    const apply = ch => {
-      Object.assign(hst, ch);
-      const need = fetchFrom();
-      if (H.od === '' || (need !== '' && need >= H.od)) paint(); else reload();
-    };
-    function paint() {
-      const [a, b] = viewRange(), xs = list.filter(x => pass(x) && (!a || span(x)[1] >= a) && (!b || x.planned_date <= b));
-      const nav = what => `<div class="hm-nav"><button type="button" class="btn btn-secondary btn-icon" data-nav="-1" aria-label="${what === 'w' ? 'Poprzedni tydzień' : 'Poprzedni miesiąc'}">${ic('left')}</button>
-        <button type="button" class="btn btn-secondary" data-nav="0">Dziś</button><button type="button" class="btn btn-secondary btn-icon" data-nav="1" aria-label="${what === 'w' ? 'Następny tydzień' : 'Następny miesiąc'}">${ic('right')}</button>
-        <b class="hm-navl">${esc(what === 'w' ? weekLabel(weekStart(cursor())) : monthLabel(cursor()))}</b></div>`;
-      const sel = (id, f, label, o) => `<label class="visually-hidden" for="${id}">${label}</label><select id="${id}" class="select-sm" data-f="${f}">${o.map(([k, v]) => `<option value="${esc(k)}"${hst[f] === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
-      const filters = sel('hf-c', 'ekipa', 'Pracownik', [['', 'Wszyscy pracownicy'], ...H.workers.map(c => [c.id, c.name]), ['__brak', 'Bez pracowników']])
-        + sel('hf-s', 'status', 'Status', [['', 'Wszystkie statusy'], ['aktywne', 'Aktywne (bez odebranych)'], ...Object.entries(INST_ST)])
-        + (hst.widok === 'lista' ? sel('hf-z', 'zakres', 'Zakres', [['biezace', 'Od ' + fd(from14())], ['wszystkie', 'Wszystkie terminy']]) : '');
-      const n = xs.length;
-      view.innerHTML = `${hst.widok !== 'lista' ? nav(hst.widok === 'tydzien' ? 'w' : 'm') : ''}<div class="hm-bar">${filters}<div class="hm-sv"></div><span class="hm-count">${esc(nMont(n))}</span></div>
-        ${hst.widok === 'lista' ? listHtml(xs) : hst.widok === 'tydzien' ? weekHtml(xs) : monthHtml(xs)}
-        ${hst.widok !== 'lista' && !n ? `<p class="hm-empty">${hst.ekipa || hst.status ? 'Brak montaży dla wybranych filtrów.' : 'W tym okresie nie ma montaży.'}</p>` : ''}`;
-      grid.classList.toggle('hm-wide', hst.widok !== 'lista');   // tydzień i miesiąc na całą szerokość
-      // Zapisane widoki: widok kalendarza i filtry (ekipa, status, zakres) – własne dla każdego użytkownika.
-      U().savedViews(view.querySelector('.hm-sv'), 'harmonogram', () => ({ widok: hst.widok, zakres: hst.zakres, ekipa: hst.ekipa, status: hst.status }),
-        p => apply({ widok: ['lista', 'tydzien', 'miesiac'].includes(p.widok) ? p.widok : 'lista', zakres: p.zakres === 'wszystkie' ? 'wszystkie' : 'biezace',
-          ekipa: typeof p.ekipa === 'string' && (p.ekipa === '__brak' || H.workers.some(w => w.id === p.ekipa)) ? p.ekipa : '', status: typeof p.status === 'string' ? p.status : '' }));
-      views.forEach(v => { const o = v.dataset.v === hst.widok; v.classList.toggle('seg-on', o); v.setAttribute('aria-pressed', String(o)); });
-      setSub(hst.widok === 'tydzien' ? weekLabel(weekStart(cursor())) : hst.widok === 'miesiac' ? monthLabel(cursor())
-        : hst.zakres === 'biezace' ? 'Od dziś i ostatnie 14 dni · ' + nMont(n) : 'Wszystkie terminy · ' + nMont(n));
-      if (xlA) {
-        const p = {};
-        if (a && hst.widok !== 'lista') { p.od = a; p.do = b; } else if (a) p.od = a;
-        if (hst.ekipa && hst.ekipa !== '__brak') p.pracownik = hst.ekipa;
-        if (INST_ST[hst.status]) p.status = hst.status;
-        xlA.href = '/api/eksport/d1/montaze?' + new URLSearchParams(p);
-      }
-    }
-    views.forEach(v => v.addEventListener('click', () => apply({ widok: v.dataset.v })));
+      ${cal ? '' : `<nav class="hs-chips" aria-label="Filtr montaży">${FILTERS.map(([f, l]) => `<button type="button" class="hs-chip${hst.filtr === f ? ' hs-on' : ''}${(f === 'bez' || f === 'protokol') && cnt[f] ? ' hs-warn' : ''}" data-fl="${f}" aria-pressed="${hst.filtr === f}">${l}${f === 'wszystkie' ? '' : `<span class="hs-n">${cnt[f]}</span>`}</button>`).join('')}</nav>`}
+      <section class="panel hs-panel">${cal ? monthHtml(xs) : listHtml(xs)}</section>`;
+    const sub = body.querySelector('[data-ws-sub]');
+    sub.textContent = cal ? monthLabel(k) : cnt.nadchodzace ? `${nMont(cnt.nadchodzace)} w planie` + (cnt.bez ? ` · ${cnt.bez} bez pracowników` : '') : 'Brak montaży w planie';
     body.querySelector('#i-new').addEventListener('click', () => installationForm(null, reload));
+    // Przełącznik Lista / Kalendarz jest przenoszony do nagłówka strony – własne obsługi kliknięć.
+    body.querySelectorAll('[data-v]').forEach(v => v.addEventListener('click', () => { hst.widok = v.dataset.v; reload(); }));
     body.querySelector('#i-xls').addEventListener('click', () => window.MXT_IMPORT.excel(reload));
     body.querySelector('#i-doc').addEventListener('click', () => window.MXT_IMPORT.document(reload));
     body.addEventListener('click', async e => {
-      const el = e.target.closest('[data-ie],[data-iw],[data-idel],[data-ip],[data-nav],[data-day],[data-filter],[data-gotab]'); if (!el) return;
+      const el = e.target.closest('[data-ie],[data-iw],[data-ip],[data-nav],[data-day],[data-fl]'); if (!el || el.disabled) return;
       const ds = el.dataset;
       if (ds.iw) return assignWorkers(list.find(x => x.id === ds.iw) || await api('d1/montaze/' + ds.iw), reload).catch(err => toast(err.message));
-      if (ds.idel) return deleteInstallation(list.find(x => x.id === ds.idel) || await api('d1/montaze/' + ds.idel), reload).catch(err => toast(err.message));
       if (ds.ie) return installationForm(await api('d1/montaze/' + ds.ie), reload);
       if (ds.ip) return protocolForm(list.find(x => x.id === ds.ip), reload);
-      if (ds.gotab) { tab = ds.gotab; return reload(); }
-      if (ds.day) return apply({ widok: 'tydzien', kursor: ds.day });
-      if (ds.filter === 'bez') return apply({ widok: 'lista', zakres: 'biezace', ekipa: '__brak', status: 'aktywne' });
-      if (ds.filter === 'protokol') return apply({ widok: 'lista', zakres: 'wszystkie', ekipa: '', status: 'wykonany' });
+      if (ds.fl) { hst.filtr = ds.fl; return reload(); }
+      if (ds.day) return installationForm(null, reload, { planned_date: ds.day });
       if (ds.nav != null) {
         const n = Number(ds.nav);
-        if (!n) return apply({ kursor: '' });
-        if (hst.widok === 'tydzien') return apply({ kursor: addDays(cursor(), 7 * n) });
-        const d = D(monthStart(cursor())); d.setMonth(d.getMonth() + n); return apply({ kursor: iso(d) });
+        if (!n) hst.kursor = ''; else { const d = D(monthStart(cursor())); d.setMonth(d.getMonth() + n); hst.kursor = iso(d); }
+        return reload();
       }
     });
-    body.addEventListener('change', async e => {
-      const s = e.target;
-      if (s.dataset.f) return apply({ [s.dataset.f]: s.value });
-      if (s.dataset.is) { try { await api('d1/montaze/' + s.dataset.is, { status: s.value }, 'PATCH'); toast('Status montażu zmieniony.'); reload(); } catch (x) { toast(x.message); reload(); } }
-    });
-    paint();
   }
 
   // ---------- pracownicy (zakładka „ekipy” – adres bez zmian dla zapisanych linków) ----------

@@ -253,7 +253,10 @@ r.get('/montaze', use, wrap(async (req, res) => {
   if (req.query.crew_id) { p.push(V.uuid(req.query.crew_id)); w.push(`x.crew_id = $${p.length}`); }
   if (req.query.pracownik) { p.push(V.uuid(req.query.pracownik)); w.push(`EXISTS (SELECT 1 FROM installation_workers iw WHERE iw.installation_id = x.id AND iw.installer_id = $${p.length})`); }
   if (INST_ST.includes(req.query.status)) { p.push(req.query.status); w.push(`x.status = $${p.length}`); }
-  const q = await pool.query(INST_SELECT + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY x.planned_date, x.number LIMIT 500', p);
+  // Harmonogram (widok uproszczony): aktualne = w planie, w toku i czekające na protokół (bez względu na datę) oraz zakończone w ostatnich 30 dniach.
+  if (req.query.aktualne) w.push(`(x.status IN ('zaplanowany','w_toku','wykonany') OR coalesce(x.planned_end, x.planned_date) >= current_date - 30)`);
+  const order = req.query.najnowsze ? 'x.planned_date DESC, x.number DESC' : 'x.planned_date, x.number';
+  const q = await pool.query(INST_SELECT + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ` ORDER BY ${order} LIMIT 500`, p);
   res.json(can(req.user, 'finance.view') ? q.rows : q.rows.map(noMoney));
 }));
 function materials(v) {

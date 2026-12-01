@@ -162,13 +162,23 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     // ---------- Harmonogram: usuwanie montażu wpisanego przez pomyłkę (zgłoszenie: „nie mogę usunąć montażu”) ----------
     const BLD = await call('d1/budynki', { name: '[T-UI] Blok ' + tag, address: 'ul. Interfejsowa ' + tag, city: 'Test', potwierdz_duplikat: true }, AC); T.buildings.push(BLD.id);
     const MON = await call('d1/montaze', { building_id: BLD.id, planned_date: require('./_setup').warsawDay(2) }, AC);
-    await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector(`[data-idel="${MON.id}"]`);
-    await p.click(`[data-idel="${MON.id}"]`); await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
-    await p.waitForSelector(`[data-idel="${MON.id}"]`, { state: 'detached' });
-    ok(!(await pool.query('SELECT 1 FROM installations WHERE id = $1', [MON.id])).rows.length, 'harmonogram: kosz w wierszu usuwa montaż bez historii');
+    // Widok uproszczony: wiersz otwiera montaż, usuwanie i status – w oknie montażu.
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector(`.hs-main[data-ie="${MON.id}"]`);
+    ok(!(await p.$('.hm-kpis')) && !(await p.$('.hm-attn')) && !(await p.$('.hm-crews')) && (await p.$$('.hs-chip')).length === 4, 'harmonogram uproszczony: bez kafelków i paneli, 4 filtry');
+    await p.click(`.hs-main[data-ie="${MON.id}"]`); await p.waitForSelector('#i-st'); await p.selectOption('#i-st', 'w_toku');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    await p.waitForSelector(`.hs-row.hs-w_toku .hs-main[data-ie="${MON.id}"]`);
+    ok((await pool.query('SELECT status FROM installations WHERE id = $1', [MON.id])).rows[0].status === 'w_toku', 'status zmieniany w oknie montażu');
+    await p.click(`.hs-main[data-ie="${MON.id}"]`); await p.waitForSelector('#i-del'); await p.click('#i-del');
+    await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
+    await p.waitForSelector(`[data-ie="${MON.id}"]`, { state: 'detached' });
+    ok(!(await pool.query('SELECT 1 FROM installations WHERE id = $1', [MON.id])).rows.length, 'harmonogram: montaż bez historii usunięty z okna montażu');
+    await p.click('[data-fl="bez"]'); await p.waitForSelector('[data-fl="bez"].hs-on');
+    await p.click('.hs-views [data-v="kalendarz"]'); await p.waitForSelector('.hm-month'); ok(true, 'filtr „Bez pracowników” i widok kalendarza');
+    await p.click('.hs-views [data-v="lista"]'); await p.waitForSelector('.hs-chips'); await p.click('[data-fl="nadchodzace"]');
     const MON2 = await call('d1/montaze', { building_id: BLD.id, planned_date: require('./_setup').warsawDay(3) }, AC);
-    await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector(`[data-ie="${MON2.id}"].hm-edit`);
-    await p.click(`[data-ie="${MON2.id}"].hm-edit`); await p.waitForSelector('#i-del'); await p.click('#i-del');
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector(`.hs-main[data-ie="${MON2.id}"]`);
+    await p.click(`.hs-main[data-ie="${MON2.id}"]`); await p.waitForSelector('#i-del'); await p.click('#i-del');
     await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
     ok(!(await pool.query('SELECT 1 FROM installations WHERE id = $1', [MON2.id])).rows.length, 'okno edycji montażu: „Usuń montaż”');
 
@@ -202,7 +212,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.waitForSelector(`text=[T-UI] Osiedle ${tag}`);
     const MOS = (await pool.query('SELECT x.*, (SELECT array_agg(installer_id) FROM installation_workers w WHERE w.installation_id = x.id) AS ws FROM installations x WHERE site_name = $1', ['[T-UI] Osiedle ' + tag])).rows[0];
     ok(MOS && MOS.customer_id === FZ.id && MOS.buildings_count === 14 && MOS.addresses.split('\n').length === 3 && MOS.building_id === null && MOS.ws && MOS.ws[0] === WK.id, 'montaż zapisany: firma, osiedle, 3 adresy, 14 budynków, pracownik');
-    ok(await p.$(`.hm-row:has-text("[T-UI] Osiedle ${tag}") .wk-chips`) !== null, 'harmonogram: pracownik przy montażu');
+    ok(await p.$(`.hs-row:has-text("[T-UI] Osiedle ${tag}") .wk-chips`) !== null, 'harmonogram: pracownik przy montażu');
     // „Przydziel pracowników” w wierszu montażu bez przydziału
     const MNP = await call('d1/montaze', { customer_id: FZ.id, site_name: '[T-UI] Osiedle bez ludzi ' + tag, planned_date: require('./_setup').warsawDay(6) }, AC);
     await p.goto(BASE + '/dzial/podzielniki-i-montaze'); await p.waitForSelector(`button.hm-assign[data-iw="${MNP.id}"]`);
