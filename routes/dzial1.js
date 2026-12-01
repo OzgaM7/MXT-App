@@ -22,6 +22,7 @@ const INST_ST = ['zaplanowany', 'w_toku', 'wykonany', 'odebrany', 'anulowany'];
 const { PROFIT } = require('../lib/erp/profit');   // przychody z finansów, koszty z księgi kosztów (materiały, robocizna)
 const { plToday } = require('../lib/dzis');
 const usun = require('../lib/usun');
+const PR = require('../lib/pracownik');   // pracownik ↔ konto: funkcje Monter / Serwisant = role konta
 
 // ---------- budynki ----------
 const noMoney = ({ przychod, koszt, ...rest }) => rest;   // bez finance.view: bez przychodów i kosztów
@@ -203,17 +204,19 @@ r.patch('/ekipy/:id', idParam, use, fresh('crews'), wrap(async (req, res) => {
 const WORKER_DEPTS = ['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport', 'ubezpieczenia', 'biuro'];
 const workerEmail = v => { const e = V.str(v, 200); if (e && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw bad(400, 'Nieprawidłowy adres e-mail.'); return e; };
 r.get('/pracownicy-dzialu', use, wrap(async (req, res) => {
-  res.json((await pool.query(`SELECT i.*, u.login AS user_login,
+  res.json((await pool.query(`SELECT i.*, u.login AS user_login, u.role AS user_role,
       (SELECT count(*)::int FROM installation_workers w JOIN installations x ON x.id = w.installation_id WHERE w.installer_id = i.id AND x.status IN ('zaplanowany','w_toku') AND coalesce(x.planned_end, x.planned_date) >= current_date) AS upcoming,
       (SELECT coalesce(sum(quantity), 0)::int FROM equipment e WHERE e.installer_id = i.id) AS equipment
     FROM installers i LEFT JOIN users u ON u.id = i.user_id ORDER BY i.is_active DESC, i.name`)).rows);
 }));
 r.post('/instalatorzy', use, wrap(async (req, res) => {
   const b = req.body || {};
-  const q = await pool.query('INSERT INTO installers (crew_id, name, phone, qualifications, department_id, position, email) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+  // Funkcje: Monter (montaże) i Serwisant (serwisy). Bez podania – Monter (zgodność ze starszymi wywołaniami API).
+  const q = await pool.query('INSERT INTO installers (crew_id, name, phone, qualifications, department_id, position, email, is_monter, is_serwisant) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *',
     [V.uuid(b.crew_id), V.str(b.name, 120, true, 'Imię i nazwisko'), V.str(b.phone, 50), V.str(b.qualifications, 500),
-      V.oneOf(b.department_id || 'podzielniki-i-montaze', WORKER_DEPTS, 'Dział'), V.str(b.position, 120), workerEmail(b.email)]);
-  await audit(req, 'instalator.dodanie', { resource: 'installers', resourceId: q.rows[0].id });
+      V.oneOf(b.department_id || 'podzielniki-i-montaze', WORKER_DEPTS, 'Dział'), V.str(b.position, 120), workerEmail(b.email),
+      b.is_monter === undefined ? true : !!b.is_monter, !!b.is_serwisant]);
+  await audit(req, 'instalator.dodanie', { resource: 'installers', resourceId: q.rows[0].id, details: { monter: q.rows[0].is_monter, serwisant: q.rows[0].is_serwisant } });
   res.status(201).json(q.rows[0]);
 }));
 r.patch('/instalatorzy/:id', idParam, use, fresh('installers'), wrap(async (req, res) => {
@@ -223,18 +226,34 @@ r.patch('/instalatorzy/:id', idParam, use, fresh('installers'), wrap(async (req,
   if (b.department_id !== undefined) f.department_id = V.oneOf(b.department_id, WORKER_DEPTS, 'Dział');
   if (b.email !== undefined) f.email = workerEmail(b.email);
   if (b.is_active !== undefined) f.is_active = !!b.is_active;
+  if (b.is_monter !== undefined) f.is_monter = !!b.is_monter;
+  if (b.is_serwisant !== undefined) f.is_serwisant = !!b.is_serwisant;
   const before = (await pool.query('SELECT crew_id FROM installers WHERE id = $1', [req.params.id])).rows[0];
   const { sql, params } = patchSql('installers', req.params.id, f);
-  const q = await pool.query(sql, params);
-  if (!q.rows[0]) throw bad(404, 'Nie znaleziono instalatora.');
-  await audit(req, 'instalator.zmiana', { resource: 'installers', resourceId: req.params.id });
-  const i = q.rows[0];
+  const client = await pool.connect();
+  let i;
+  try {
+    await client.query('BEGIN');
+    i = (await client.query(sql, params)).rows[0];
+    if (!i) throw bad(404, 'Nie znaleziono pracownika.');
+    if (i.user_id) {
+      // Pracownik z kontem: imię i nazwisko, telefon, e-mail i funkcje (role monter / serwisant) – także na koncie.
+      const uf = {};
+      if (f.name !== undefined) uf.full_name = f.name;
+      if (f.phone !== undefined) uf.phone = f.phone;
+      if (f.email !== undefined) uf.email = f.email;
+      if (Object.keys(uf).length) await client.query(`UPDATE users SET ${Object.keys(uf).map((k, n) => `${k} = $${n + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [i.user_id, ...Object.values(uf)]);
+      if (f.is_monter !== undefined || f.is_serwisant !== undefined) i = await PR.toUser(client, i);
+    }
+    await audit(req, 'instalator.zmiana', { resource: 'installers', resourceId: req.params.id, details: { pola: Object.keys(f) }, client });
+    await client.query('COMMIT');
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
   if (i.user_id && f.crew_id !== undefined && before && before.crew_id !== i.crew_id) {
     const crew = i.crew_id ? (await pool.query('SELECT name FROM crews WHERE id = $1', [i.crew_id])).rows[0] : null;
     await notify([i.user_id], { kind: 'ekipa.przydzial', title: crew ? `Przydział do ekipy ${crew.name}` : 'Odłączono Cię od ekipy',
       body: crew ? 'W „Moje montaże” widzisz teraz montaże tej ekipy.' : 'Nie widzisz już montaży poprzedniej ekipy.', link: '/moje-montaze' });
   }
-  res.json(q.rows[0]);
+  res.json(i);
 }));
 
 // ---------- harmonogram montaży ----------

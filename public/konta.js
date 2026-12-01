@@ -57,8 +57,8 @@
     modal('Hasło tymczasowe: ' + r.login, `<p>${esc(r.info)}</p><p class="label-sm">Login</p><p class="mono sel token-box">${esc(r.login)}</p>
       <p class="label-sm">Hasło tymczasowe (pokazywane tylko teraz)</p><p class="mono sel token-box">${esc(r.temporary_password)}</p>`, {});
   }
-  function accountForm(a, M, inst, after) {
-    const isNew = !a, self = a && a.id === U().me().id, d = a || { role: 'monter', extra_roles: [], is_active: true };
+  function accountForm(a, M, inst, after, pre) {
+    const isNew = !a, self = a && a.id === U().me().id, d = a || { role: 'monter', extra_roles: [], is_active: true, ...(pre || {}) };
     const extras = ['wlasciciel', 'uzytkownik', 'kierownik', 'rozliczajacy', 'ksiegowosc', 'magazynier', 'monter', 'serwisant', 'odczyty'];
     const free = inst.filter(i => i.is_active && (!i.user_id || (a && i.user_id === a.id)));
     modal(isNew ? 'Nowe konto pracownika' : 'Konto ' + a.login, `
@@ -69,7 +69,7 @@
       ${field('a-role', 'Rola główna', `<select id="a-role" name="role"${self ? ' disabled' : ''}>${Object.entries(M.roles).map(([k, v]) => `<option value="${k}"${d.role === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`)}
       <fieldset class="checks"><legend>Role dodatkowe</legend>${extras.map(r => `<label class="toggle"><input type="checkbox" name="extra" value="${r}"${(d.extra_roles || []).includes(r) ? ' checked' : ''}> ${esc(M.roles[r])}</label>`).join('')}</fieldset>
       ${field('a-inst', 'Powiązany pracownik (widzi montaże, do których jest przydzielony)', `<select id="a-inst" name="installer_id"><option value="">– brak –</option>${free.map(i =>
-        `<option value="${i.id}"${a && i.user_id === a.id ? ' selected' : ''}>${esc(i.name)}${i.crew_name ? ' – ' + esc(i.crew_name) : ' – bez ekipy'}</option>`).join('')}</select>`)}
+        `<option value="${i.id}"${(a && i.user_id === a.id) || (!a && d.installer_id === i.id) ? ' selected' : ''}>${esc(i.name)}${i.crew_name ? ' – ' + esc(i.crew_name) : ' – bez ekipy'}</option>`).join('')}</select>`)}
       ${free.length ? '' : '<p class="muted small">Brak wolnych pracowników. Dodaj pracownika w dziale Podzielniki i Montaże → Ewidencja → Pracownicy.</p>'}
       ${!isNew && !self ? `<label class="toggle"><input type="checkbox" name="is_active"${d.is_active ? ' checked' : ''}> Konto aktywne (wyłączone konto nie może się zalogować, dane zostają)</label>
         <p class="muted small">Konto założone przez pomyłkę (bez żadnej historii) można usunąć: <button type="button" class="btn btn-ghost btn-sm" id="a-del">Usuń konto</button></p>` : ''}`,

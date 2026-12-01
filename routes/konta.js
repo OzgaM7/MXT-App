@@ -8,6 +8,7 @@ const { requirePerm, ROLES, EXTRA_ROLES } = require('../lib/rbac');
 const { wrap, bad, idParam, V, fresh } = require('./_util');
 
 const r = express.Router();
+const PR = require('../lib/pracownik');   // konto ↔ pracownik działu (jedna lista pracowników)
 const manage = requirePerm('users.manage');
 const LOGIN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const EMAIL = /^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/;
@@ -72,6 +73,7 @@ r.post('/', manage, wrap(async (req, res) => {
       VALUES ($1, $2, true, $3, $4, $5, $6, $7, $8) RETURNING id, login`,
       [login, await bcrypt.hash(temp, 12), role, extra, V.str(b.full_name, 120, true, 'Imię i nazwisko'), email(b.email), V.str(b.phone, 40), req.user.id])).rows[0];
     const inst = await linkInstaller(client, u.id, V.uuid(b.installer_id, 'Instalator'));
+    await PR.fromUser(client, u.id);   // każde konto jest też pracownikiem (nowy wpis albo powiązany pracownik); funkcje z ról
     await audit(req, 'konto.utworzenie', { resource: 'users', resourceId: u.id, details: { konto: login, rola: role, role_dodatkowe: extra, instalator: inst }, client });
     await client.query('COMMIT');
     res.status(201).json({ id: u.id, login, temporary_password: temp,
@@ -109,6 +111,8 @@ r.patch('/:id', idParam, manage, fresh('users'), wrap(async (req, res) => {
     let inst;
     if (b.installer_id !== undefined) inst = await linkInstaller(client, t.id, V.uuid(b.installer_id, 'Instalator'));
     if (!keys.length && b.installer_id === undefined) throw bad(400, 'Brak zmian.');
+    await PR.fromUser(client, t.id, { create: b.installer_id === undefined || !!b.installer_id,
+      changed: { full_name: f.full_name !== undefined && f.full_name !== t.full_name, phone: f.phone !== undefined && f.phone !== t.phone, email: f.email !== undefined && f.email !== t.email } });
     await assertAdminLeft(client);
     // Wyłączone konto: natychmiastowe wylogowanie ze wszystkich urządzeń i koniec powiadomień push.
     if (f.is_active === false) {

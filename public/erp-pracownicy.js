@@ -30,8 +30,9 @@
   }
 
   async function kartoteka(body, reload, alive) {
-    const d = await api('pracownicy?od=' + st.od);
+    const [d, ws] = await Promise.all([api('pracownicy?od=' + st.od), api('d1/pracownicy-dzialu').catch(() => [])]);
     if (!alive()) return;
+    const noAcc = ws.filter(w => !w.user_id && w.is_active), fnOf = id => ws.find(w => w.user_id === id);
     const act = d.rows.filter(x => x.is_active), off = d.rows.length - act.length, adm = has('users.manage');
     const rows = st.wyl ? d.rows : act;
     body.innerHTML = `<p data-ws-sub>${act.length} aktywnych kont · godziny od ${esc(fd(d.from))} · ${act.filter(x => x.nieobecnosc).length} nieobecnych dziś</p>
@@ -39,12 +40,23 @@
       ${off ? `<label class="toggle"><input type="checkbox" id="e-off"${st.wyl ? ' checked' : ''}> Pokaż wyłączone konta (${off})</label>` : ''}
       <section class="panel">${ctable(['Pracownik', 'Rola', 'Stanowisko', { t: 'Stawka', num: 1 }, { t: 'Serwisy', num: 1 }, { t: 'Montaże 14 dni', num: 1 }, { t: 'Odczyty 30 dni', num: 1 }, { t: 'Godziny', num: 1 }, 'Dziś', ''], rows.map(x => `<tr class="${x.is_active ? '' : 'row-off'}">
         ${td('Pracownik', `<button type="button" class="linkish" data-e="${esc(x.id)}">${esc(x.full_name || x.login)}</button><div class="muted small">${esc([x.login, x.phone].filter(Boolean).join(' · '))}</div>`)}
-        ${td('Rola', esc([x.role, ...(x.extra_roles || [])].map(r => d.roles[r] || r).join(' + ')))}${td('Stanowisko', esc(x.position || '–') + (x.employment ? `<div class="muted small">${esc(EMP[x.employment])}</div>` : ''))}
+        ${td('Rola', esc([x.role, ...(x.extra_roles || [])].map(r => d.roles[r] || r).join(' + ')) + (fnOf(x.id) ? '' : '<div class="muted small">brak w Pracownikach działu</div>'))}${td('Stanowisko', esc(x.position || '–') + (x.employment ? `<div class="muted small">${esc(EMP[x.employment])}</div>` : ''))}
         ${td('Stawka', x.hourly_rate != null ? esc(pln(x.hourly_rate)) + '/h' : '<span class="muted">–</span>', 'num')}${td('Serwisy otwarte', esc(x.serwisy_otwarte), 'num')}${td('Montaże 14 dni', esc(x.montaze_14d), 'num')}
         ${td('Odczyty 30 dni', esc(x.odczyty_30d), 'num')}${td('Godziny', esc(h(x.godziny)), 'num')}${td('Dziś', x.nieobecnosc ? chip('warn', `${ABS[x.nieobecnosc.kind]} do ${fd(x.nieobecnosc.date_to)}`) : x.is_active ? chip('ok', 'dostępny') : chip('off', 'konto wyłączone'))}
         ${td('', `<button type="button" class="btn btn-ghost btn-sm" data-e="${esc(x.id)}">Edytuj</button>`, 'td-actions')}</tr>`), 'Brak kont.')}</section>
       <p class="muted small">${adm ? 'Edytuj: dane kadrowe (stanowisko, stawka, forma zatrudnienia) oraz konto – imię i nazwisko, kontakt, role, wyłączenie konta. Konto bez historii (np. założone przez pomyłkę) można usunąć; konto z historią się wyłącza, a wpisy pracownika zostają.'
-        : 'Edytuj: dane kadrowe do planowania i kosztu robocizny (stawka × godziny w projektach). Konta, role i wyłączanie kont – administrator.'}</p>`;
+        : 'Edytuj: dane kadrowe do planowania i kosztu robocizny (stawka × godziny w projektach). Konta, role i wyłączanie kont – administrator.'}</p>
+      ${noAcc.length ? `<section class="panel"><h2 class="panel-title">Pracownicy bez konta w aplikacji (${noAcc.length})</h2>
+        <p class="muted small">Ta sama lista co w dziale → Ewidencja → Pracownicy. Pracownika bez konta można przydzielać do montaży i serwisów; konto daje mu powiadomienia i „Moje montaże” / „Moje serwisy”.</p>
+        ${ctable(['Pracownik', 'Funkcje', 'Telefon', ''], noAcc.map(w => `<tr>${td('Pracownik', `<b>${esc(w.name)}</b>${w.position ? `<div class="muted small">${esc(w.position)}</div>` : ''}`)}
+          ${td('Funkcje', [w.is_monter && 'Monter', w.is_serwisant && 'Serwisant'].filter(Boolean).join(', ') || '–')}${td('Telefon', esc(w.phone || '–'))}
+          ${td('', adm ? `<button type="button" class="btn btn-secondary btn-sm" data-acc="${esc(w.id)}">Załóż konto</button>` : '', 'td-actions')}</tr>`), '')}</section>` : ''}`;
+    body.querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', async () => {
+      const w = ws.find(x => x.id === b.dataset.acc);
+      const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
+      window.MXT_KONTA.accountForm(null, M, inst, reload, { full_name: w.name, phone: w.phone, email: w.email, installer_id: w.id,
+        role: w.is_serwisant && !w.is_monter ? 'serwisant' : 'monter', extra_roles: w.is_serwisant && w.is_monter ? ['serwisant'] : [] });
+    }));
     const accForm = async x => {
       const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
       window.MXT_KONTA.accountForm(x, M, inst, reload);

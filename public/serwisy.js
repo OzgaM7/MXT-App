@@ -145,11 +145,12 @@
   // Lista biura: filtry „Otwarte” + 5 statusów z licznikami, wyszukiwarka, „Nowe zlecenie”.
   async function officeTab(body, reload, alive) {
     const qs = new URLSearchParams(Object.entries({ widok: st.widok, q: st.q, strona: st.strona }).filter(([, v]) => v));
-    const [sum, techs, resp] = await Promise.all([api('serwisy/podsumowanie'), api('serwisy/pracownicy'),
+    const [sum, techsAll, resp] = await Promise.all([api('serwisy/podsumowanie'), api('serwisy/pracownicy'),
       fetch('/api/serwisy?' + qs, { credentials: 'same-origin', cache: 'no-store' })]);
     if (!resp.ok) throw Object.assign(new Error((await resp.json().catch(() => ({}))).error || 'Nie udało się wczytać zleceń.'), { status: resp.status });
     const list = await resp.json(), total = +resp.headers.get('X-Total-Count') || 0, pages = Math.max(1, Math.ceil(total / 50));
     if (!alive()) return;
+    const techs = techsAll.filter(t => t.is_serwisant);
     const F = [['aktywne', 'Otwarte', sum.otwarte], ['do_przydzielenia', 'Do przydzielenia', sum.nieprzypisane], ['zaplanowane', 'Zaplanowane', sum.w_realizacji],
       ['wykonane', 'Wykonane', sum.wykonane], ['rozliczone', 'Rozliczone', sum.rozliczone], ['anulowane', 'Anulowane', sum.anulowane]];
     const xl = U().has('export.xlsx') ? `<a class="pop-i" href="/api/eksport/d1/serwisy" download><b>Eksport do Excela</b><span>wszystkie zlecenia serwisowe</span></a>` : '';
@@ -159,7 +160,7 @@
       <nav class="hs-chips" aria-label="Status zleceń">${F.map(([k, l, n]) => `<button type="button" class="hs-chip${st.widok === k ? ' hs-on' : ''}${k === 'do_przydzielenia' && n ? ' hs-warn' : ''}" data-w="${k}" aria-pressed="${st.widok === k}">${l}<span class="hs-n">${esc(n || 0)}</span></button>`).join('')}</nav>
       <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
-      ${techs.length ? '' : '<p class="notice">Dodaj pracowników w Ewidencja → Pracownicy – z tej listy wybierasz serwisanta.</p>'}
+      ${techs.length ? '' : '<p class="notice">Brak serwisantów. Zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
       <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Miejsce serwisu</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr><td class="nowrap"><button type="button" class="linkish" data-open="${o.id}"><b>${esc(o.number)}</b></button><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
           <td>${esc(o.client_name || o.contact_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div>${o.customer_name ? `<div class="muted small">zleceniodawca: <b>${esc(o.customer_name)}</b></div>` : ''}</td>
@@ -238,7 +239,7 @@
     modal('Zlecenie serwisowe ' + o.number, cardHtml(o, base, { office: true }), { wide: true });
     const open = !['zatwierdzone', 'rozliczone', 'zamkniete', 'anulowane'].includes(o.status), assigned = ['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status);
     const assignForm = () => modal(o.assigned_to || o.worker_id ? 'Zmień serwisanta' : 'Przydziel serwisanta', `
-      ${techs.length ? '' : '<p class="notice">Brak pracowników – dodaj ich w Ewidencja → Pracownicy.</p>'}
+      ${techs.length ? '' : '<p class="notice">Brak serwisantów – zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
       ${field('a-t', 'Serwisant (w nawiasie – otwarte zlecenia)', `<select id="a-t" name="worker_id" required>${techs.map(t => `<option value="${t.id}"${o.worker_id === t.id || (!o.worker_id && o.assigned_to && o.assigned_to === t.user_id) ? ' selected' : ''}>${esc(t.name)} (${t.otwarte})${t.user_login ? '' : ' – bez konta'}</option>`).join('')}</select>`)}
       ${field('a-d', 'Termin wizyty (opcjonalnie)', `<input id="a-d" name="planned_date" type="date" value="${esc(o.planned_date || '')}">`)}
       <p class="muted small">Termin przydziału: ${esc(fd(o.assign_due))}. Pracownik z kontem w aplikacji dostanie powiadomienie i zobaczy zlecenie w „Moje serwisy”.</p>`,
@@ -311,7 +312,7 @@
   }
 
   // Nowe zlecenie serwisowe spoza zakładki Serwisy (np. „Dodaj zlecenie” we Wszystkich zleceniach).
-  const newOrder = async after => orderForm(null, await api('serwisy/pracownicy'), after);
+  const newOrder = async after => orderForm(null, (await api('serwisy/pracownicy')).filter(t => t.is_serwisant), after);
   window.MXT_SERWIS = { officeTab, newOrder };
   window.MXT_MODULES.register('/moje-serwisy', { title: 'Moje serwisy', perm: 'service.own', render: myPage }, { tab: true });
 })();

@@ -366,6 +366,33 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await call('serwisy', { ...base, worker_id: '00000000-0000-0000-0000-000000000000' }, AD.c)).s, 400, 'nieistniejący pracownik – 400');
     }
 
+    // ---------- N12: jedna lista pracowników – konto ↔ pracownik, funkcje Monter / Serwisant = role konta (migracja 027) ----------
+    {
+      const sfx3 = Date.now().toString().slice(-6);
+      const inst = async uid => (await pool.query('SELECT * FROM installers WHERE user_id = $1', [uid])).rows[0];
+      const user = async uid => (await pool.query('SELECT role, extra_roles, full_name, phone FROM users WHERE id = $1', [uid])).rows[0];
+      r = await call('konta', { login: 'taud.prac' + sfx3, full_name: '[T-AUD] Nowy Monter ' + sfx3, phone: '600 300 400', role: 'monter' }, AD.c);
+      eq(r.s, 201, 'nowe konto (rola Monter)'); const U1 = r.j.id; users.push(U1);
+      let w = await inst(U1); ok(w && w.name === '[T-AUD] Nowy Monter ' + sfx3 && w.is_monter && !w.is_serwisant && w.phone === '600 300 400', 'konto automatycznie na liście Pracownicy z funkcją Monter'); T.workers.push(w.id);
+      r = await call('d1/instalatorzy/' + w.id, { is_serwisant: true, updated_at: w.updated_at }, UZ.c, 'PATCH'); eq(r.s, 200, 'pracownik: zaznaczenie funkcji Serwisant');
+      ok((await user(U1)).extra_roles.includes('serwisant'), 'funkcja Serwisant → rola Serwisant na koncie');
+      ok((await call('serwisy/pracownicy', null, AD.c)).j.some(x => x.id === w.id && x.is_serwisant), 'pracownik na liście serwisantów');
+      w = await inst(U1);
+      r = await call('d1/instalatorzy/' + w.id, { is_monter: false, name: '[T-AUD] Monter Zmieniony ' + sfx3, updated_at: w.updated_at }, UZ.c, 'PATCH');
+      ok(r.s === 200 && r.j.is_monter === true, 'funkcji z roli głównej konta (Monter) nie da się zdjąć przy pracowniku');
+      eq((await user(U1)).full_name, '[T-AUD] Monter Zmieniony ' + sfx3, 'zmiana imienia i nazwiska pracownika → na koncie');
+      const acc = (await call('konta', null, AD.c)).j.find(x => x.id === U1);
+      r = await call('konta/' + U1, { extra_roles: [], updated_at: acc.updated_at }, AD.c, 'PATCH'); eq(r.s, 200, 'konto: zdjęcie roli Serwisant');
+      ok((await inst(U1)).is_serwisant === false, 'rola konta → funkcja pracownika (Serwisant zdjęty)');
+      // istniejący pracownik bez konta + nowe konto z tym samym imieniem i nazwiskiem → powiązanie, bez duplikatu
+      const P0 = (await call('d1/instalatorzy', { name: '[T-AUD] Anna Serwis ' + sfx3, is_monter: false, is_serwisant: true }, UZ.c)).j; T.workers.push(P0.id);
+      ok(P0.is_serwisant && !P0.is_monter, 'nowy pracownik z funkcją Serwisant (bez konta)');
+      r = await call('konta', { login: 'taud.anna' + sfx3, full_name: '[T-AUD] Anna Serwis ' + sfx3, role: 'serwisant' }, AD.c); const U2 = r.j.id; users.push(U2);
+      const w2 = await inst(U2);
+      ok(w2 && w2.id === P0.id && w2.is_serwisant, 'konto powiązane z istniejącym pracownikiem (bez duplikatu)');
+      eq((await pool.query('SELECT count(*)::int n FROM installers WHERE name = $1', ['[T-AUD] Anna Serwis ' + sfx3])).rows[0].n, 1, 'jedna osoba na liście');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');
@@ -461,6 +488,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await q('DELETE FROM installations WHERE id = ANY($1::uuid[]) OR building_id = ANY($2::uuid[])', [T.installations, T.buildings]);
     await q('DELETE FROM projects WHERE id = ANY($1::uuid[])', [T.projects || []]);
     await q('DELETE FROM equipment WHERE id = ANY($1::uuid[]) OR created_by = ANY($2::uuid[])', [T.equipment || [], users]);
+    await q('UPDATE installers SET user_id = NULL WHERE user_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM installers WHERE crew_id = ANY($1::uuid[]) OR id = ANY($2::uuid[])', [T.crews, T.workers || []]);
     await q('DELETE FROM crews WHERE id = ANY($1::uuid[])', [T.crews]);
     await q('DELETE FROM units WHERE building_id = ANY($1::uuid[])', [T.buildings]);

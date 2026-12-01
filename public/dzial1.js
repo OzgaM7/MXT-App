@@ -187,14 +187,14 @@
   // i liczba budynków. Wykonawców wybiera się z listy pracowników (Ewidencja → Pracownicy); dostają powiadomienie i widzą montaż w „Moje montaże”.
   const workersBox = (ws, chosen) => ws.length
     ? `<div class="wk-pick">${ws.map(w => `<label class="toggle wk-item"><input type="checkbox" name="worker" value="${w.id}"${chosen.includes(w.id) ? ' checked' : ''}> <span>${esc(w.name)}${w.position ? ' <small class="muted">· ' + esc(w.position) + '</small>' : ''}${w.user_login ? '' : ' <small class="muted">(bez konta)</small>'}</span></label>`).join('')}</div>`
-    : '<p class="muted small">Brak pracowników. Dodaj ich w zakładce Ewidencja → Pracownicy.</p>';
+    : '<p class="muted small">Brak monterów. Zaznacz funkcję „Monter” przy pracowniku w Ewidencja → Pracownicy.</p>';
   const pickedWorkers = f => [...f.querySelectorAll('[name=worker]:checked')].map(i => i.value);
   async function installationForm(x, reload, draft) {
     const [cust, ws] = await Promise.all([api('klienci'), api('d1/pracownicy-dzialu')]);
     const d0 = draft || (x ? { customer_id: x.customer_ref, site_name: x.site_name || (x.building_id ? '' : x.building_name), addresses: x.addresses, buildings_count: x.buildings_count,
       planned_date: x.planned_date, planned_end: x.planned_end, scope: x.scope, devices_planned: x.devices_planned, materials: matText(x.materials), notes: x.notes, worker_ids: (x.workers || []).map(w => w.id) } : {});
     const chosen = d0.worker_ids || [];
-    const active = ws.filter(w => w.is_active || chosen.includes(w.id));
+    const active = ws.filter(w => (w.is_active && w.is_monter) || chosen.includes(w.id));
     const legacy = x && x.building_id && !x.site_name;   // montaż sprzed zmiany – przypisany do budynku z ewidencji
     const read = f => ({ customer_id: val(f, 'customer_id') || null, site_name: val(f, 'site_name'), addresses: val(f, 'addresses'), buildings_count: val(f, 'buildings_count'),
       planned_date: val(f, 'planned_date'), planned_end: val(f, 'planned_end') || null, scope: val(f, 'scope'), devices_planned: val(f, 'devices_planned'), materials: val(f, 'materials'),
@@ -245,7 +245,7 @@
       toast(ids.length ? 'Przydzielono pracowników – dostaną powiadomienie.' : 'Usunięto przydział pracowników.'); reload();
     };
     modal('Przydziel pracowników – ' + x.number, `<p class="muted small">${esc(x.building_name || '')}${x.planned_date ? ' · ' + esc(fd(x.planned_date)) : ''}${x.planned_end && x.planned_end !== x.planned_date ? ' – ' + esc(fd(x.planned_end)) : ''}</p>
-      ${workersBox(ws.filter(w => w.is_active || chosen.includes(w.id)), chosen)}`,
+      ${workersBox(ws.filter(w => (w.is_active && w.is_monter) || chosen.includes(w.id)), chosen)}`,
     { submit: 'Zapisz przydział', onSubmit: async f => {
       const ids = pickedWorkers(f);
       try { await save(ids, false); }
@@ -395,7 +395,7 @@
       : hst.filtr === 'wszystkie' ? '?najnowsze=1' : '?aktualne=1';
     const [list, workers] = await Promise.all([api('d1/montaze' + q), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
-    H = { list, workers: workers.filter(w => w.is_active) };
+    H = { list, workers: workers.filter(w => w.is_active && w.is_monter) };
     const cnt = Object.fromEntries(FILTERS.map(([f]) => [f, list.filter(pick[f]).length]));
     const xs = cal ? list.filter(x => x.status !== 'anulowany') : list.filter(pick[hst.filtr]);
     const xlOn = U().has('export.xlsx');
@@ -436,6 +436,13 @@
   // ---------- pracownicy (zakładka „ekipy” – adres bez zmian dla zapisanych linków) ----------
   // Pracownik: imię i nazwisko, dział, stanowisko, telefon, e-mail. Przydzielany do montaży w harmonogramie.
   const WDEPT = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych', ubezpieczenia: 'Ubezpieczenia', biuro: 'Biuro' };
+  const ROLE_FN = { is_monter: ['monter', 'Monter', 'przydział do montaży, „Moje montaże”'], is_serwisant: ['serwisant', 'Serwisant', 'przydział do serwisów, „Moje serwisy”'] };
+  // Konto w aplikacji dla pracownika (administrator): formularz konta z danymi pracownika, po zapisie konto jest powiązane.
+  async function createAccount(w, reload) {
+    const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
+    window.MXT_KONTA.accountForm(null, M, inst, reload, { full_name: w.name, phone: w.phone, email: w.email, installer_id: w.id,
+      role: w.is_serwisant && !w.is_monter ? 'serwisant' : 'monter', extra_roles: w.is_serwisant && w.is_monter ? ['serwisant'] : [] });
+  }
   function workerForm(w, reload) {
     const v = w || { department_id: DEP };
     modal(w ? 'Pracownik ' + w.name : 'Dodaj pracownika', `${field('w-n', 'Imię i nazwisko', `<input id="w-n" name="name" required maxlength="120" value="${esc(v.name || '')}">`)}
@@ -443,27 +450,35 @@
         ${field('w-s', 'Stanowisko', `<input id="w-s" name="position" maxlength="120" value="${esc(v.position || '')}" placeholder="np. Monter instalacji">`)}</div>
       <div class="field-row">${field('w-p', 'Numer telefonu', `<input id="w-p" name="phone" type="tel" maxlength="50" value="${esc(v.phone || '')}">`)}
         ${field('w-e', 'Adres e-mail', `<input id="w-e" name="email" type="email" maxlength="200" value="${esc(v.email || '')}">`)}</div>
+      <fieldset class="checks"><legend class="flabel">Funkcje</legend>${Object.entries(ROLE_FN).map(([k, [role, label, hint]]) => {
+        const main = w && w.user_role === role;
+        return `<label class="toggle"><input type="checkbox" name="${k}"${v[k] || main ? ' checked' : ''}${main ? ' disabled' : ''}> <span><b>${label}</b> <small class="muted">– ${hint}${main ? ' (rola główna konta)' : ''}</small></span></label>`;
+      }).join('')}</fieldset>
       ${w ? `<label class="toggle"><input type="checkbox" name="active"${w.is_active ? ' checked' : ''}> Pracownik aktywny</label>
-        <p class="muted small">${w.user_login ? 'Konto w aplikacji: ' + esc(w.user_login) + ' – powiadomienia o montażach i „Moje montaże”.' : 'Bez konta w aplikacji – konto i powiązanie z pracownikiem zakłada administrator w module „Konta i role”.'}</p>
+        <p class="muted small">${w.user_login ? 'Konto w aplikacji: <b>' + esc(w.user_login) + '</b> – funkcje są rolami tego konta (powiadomienia, „Moje montaże”, „Moje serwisy”).' : 'Bez konta w aplikacji – pracownika można przydzielać, ale nie dostaje powiadomień.'}
+          ${!w.user_login && U().has('users.manage') ? ' <button type="button" class="btn btn-secondary btn-sm" id="w-acc">Załóż konto w aplikacji</button>' : ''}</p>
         <div class="ap-actions">${U().delBtn('d1/instalatorzy/' + w.id, 'Pracownik ' + w.name, 'Odznacz „Pracownik aktywny” – przydziały zostaną w historii.', 'Usuń pracownika')}</div>` : ''}`,
     { submit: w ? 'Zapisz' : 'Dodaj pracownika', onSubmit: async f => {
-      const d = { name: val(f, 'name'), department_id: val(f, 'department_id'), position: val(f, 'position'), phone: val(f, 'phone'), email: val(f, 'email') };
+      const d = { name: val(f, 'name'), department_id: val(f, 'department_id'), position: val(f, 'position'), phone: val(f, 'phone'), email: val(f, 'email'),
+        is_monter: f.elements.is_monter.checked, is_serwisant: f.elements.is_serwisant.checked };
       if (w) await api('d1/instalatorzy/' + w.id, { ...d, is_active: f.elements.active.checked, updated_at: w.updated_at }, 'PATCH'); else await api('d1/instalatorzy', d);
       toast(w ? 'Pracownik zapisany.' : 'Pracownik dodany.'); reload();
     } });
+    const acc = document.querySelector('#modal-box #w-acc');
+    if (acc) acc.addEventListener('click', () => createAccount(w, reload).catch(e => toast(e.message)));
   }
   async function ekipy(body, reload, alive) {
     const ws = await api('d1/pracownicy-dzialu');
     if (!alive()) return;
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="w-new">${U().icon('plus')}Dodaj pracownika</button></div>
-      <section class="panel">${ws.length ? table(['Imię i nazwisko', 'Dział', 'Stanowisko', 'Telefon', 'E-mail', 'Montaże', 'Sprzęt', ''], ws.map(w => `<tr${w.is_active ? '' : ' class="row-off"'}>
+      <section class="panel">${ws.length ? table(['Imię i nazwisko', 'Funkcje', 'Stanowisko', 'Telefon', 'E-mail', 'Montaże', 'Sprzęt', ''], ws.map(w => `<tr${w.is_active ? '' : ' class="row-off"'}>
         <td><button type="button" class="linkish" data-wk="${w.id}"><b>${esc(w.name)}</b></button>${w.is_active ? '' : ' ' + chip('off', 'nieaktywny')}${w.user_login ? `<div class="muted small">konto: ${esc(w.user_login)}</div>` : ''}</td>
-        <td>${esc(WDEPT[w.department_id] || w.department_id)}</td><td>${esc(w.position || '–')}</td>
+        <td>${[w.is_monter && chip('teal', 'Monter'), w.is_serwisant && chip('w_toku', 'Serwisant')].filter(Boolean).join(' ') || '<span class="muted small">brak – oznacz w „Edytuj”</span>'}<div class="muted small">${esc(WDEPT[w.department_id] || w.department_id)}</div></td><td>${esc(w.position || '–')}</td>
         <td>${w.phone ? `<a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : '–'}</td><td>${w.email ? `<a href="mailto:${esc(w.email)}">${esc(w.email)}</a>` : '–'}</td>
         <td class="num">${esc(w.upcoming)}</td><td class="num">${w.equipment ? `<button type="button" class="linkish" data-weq="${w.id}">${esc(w.equipment)} szt.</button>` : '0'}</td>
         <td><button type="button" class="btn btn-ghost btn-sm" data-wk="${w.id}">Edytuj</button></td></tr>`))
         : '<p class="empty-inline">Brak pracowników. Dodaj pierwszego pracownika – potem przydzielisz go do montażu w harmonogramie.</p>'}</section>
-      <p class="muted small">„Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
+      <p class="muted small">Jedna lista pracowników: konta z panelu głównego są tu automatycznie, a funkcje Monter / Serwisant są rolami konta. „Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
     body.querySelector('#w-new').addEventListener('click', () => workerForm(null, reload));
     body.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => workerForm(ws.find(x => x.id === b.dataset.wk), reload)));
     body.querySelectorAll('[data-weq]').forEach(b => b.addEventListener('click', () => { st.eqQ = ''; st.eqW = b.dataset.weq; tab = 'sprzet'; reload(); }));
