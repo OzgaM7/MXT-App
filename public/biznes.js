@@ -137,36 +137,6 @@
   }
 
   // ---------- Finance Intelligence ----------
-  function financeChart(series, months, dep) {
-    const s = series.find(x => x.department_id === dep), W = 600, H = 230, P = { l: 58, r: 8, t: 12, b: 30 };
-    const max = Math.max(1, ...s.months.flatMap(m => [m.przychod, m.koszt]));
-    const step = (() => { const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw)); return [1, 2, 2.5, 5, 10].map(k => k * mag).find(v => v >= raw); })();
-    const top = step * 4, y = v => P.t + (H - P.t - P.b) * (1 - v / top), gw = (W - P.l - P.r) / months.length, bw = Math.max(4, Math.min(18, gw / 2 - 4));
-    const ticks = [0, 1, 2, 3, 4].map(i => i * step);
-    const short = m => ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'][Number(m.slice(5)) - 1];
-    const bar = (x, v, cls) => { const h = Math.max(0, y(0) - y(v)); if (!h) return ''; const r = Math.min(4, h / 2, bw / 2); const yt = y(v);
-      return `<path class="${cls}" d="M${x},${y(0)} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + bw - r} Q${x + bw},${yt} ${x + bw},${yt + r} V${y(0)} Z"/>`; };
-    const k = v => v >= 1000 ? Math.round(v / 1000) + ' tys.' : String(Math.round(v));
-    return `<div class="chart" data-dep="${esc(dep)}"><div class="legend"><span><i class="lg-rev"></i>Przychody</span><span><i class="lg-cost"></i>Koszty</span></div>
-      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Przychody i koszty miesięcznie, ${esc(DEP[dep])}">
-        ${ticks.map(t => `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}"/><text class="axis" x="${P.l - 8}" y="${y(t) + 4}" text-anchor="end">${esc(k(t))}</text>`).join('')}
-        ${s.months.map((m, i) => { const x0 = P.l + i * gw + gw / 2; return `<g class="grp" data-i="${i}">${bar(x0 - bw - 1, m.przychod, 'b-rev')}${bar(x0 + 1, m.koszt, 'b-cost')}
-          <rect class="hit" x="${P.l + i * gw}" y="${P.t}" width="${gw}" height="${H - P.t - P.b}"/><text class="axis" x="${x0}" y="${H - 8}" text-anchor="middle">${short(m.miesiac)}</text></g>`; }).join('')}
-      </svg><div class="tip" hidden></div></div>`;
-  }
-  function bindChart(box, series) {
-    box.querySelectorAll('.chart').forEach(ch => {
-      const s = series.find(x => x.department_id === ch.dataset.dep), tip = ch.querySelector('.tip');
-      ch.querySelectorAll('.grp').forEach(g => {
-        const m = s.months[Number(g.dataset.i)];
-        const show = () => { tip.innerHTML = `<b>${esc(m.miesiac)}</b><div><i class="lg-rev"></i>Przychody: ${esc(pln(m.przychod))}</div><div><i class="lg-cost"></i>Koszty: ${esc(pln(m.koszt))}</div><div>Marża: ${esc(pln(m.przychod - m.koszt))}</div>`;
-          tip.hidden = false; const r = g.getBoundingClientRect(), c = ch.getBoundingClientRect(); tip.style.left = Math.min(c.width - 190, Math.max(0, r.left - c.left + r.width / 2 - 95)) + 'px'; g.classList.add('on'); };
-        const hide = () => { tip.hidden = true; g.classList.remove('on'); };
-        g.addEventListener('mouseenter', show); g.addEventListener('mouseleave', hide); g.addEventListener('click', show);
-      });
-    });
-  }
-  const finFilter = { dzial: '', rodzaj: '', status: '', limit: '' };
   async function financeForm(defaults, after) {
     const [rates, M] = await Promise.all([api('kursy'), U().meta()]);
     const [projects, buildings] = await Promise.all([api('d1/kontrakty').catch(() => []), api('d1/budynki').catch(() => [])]);
@@ -217,40 +187,6 @@
     });
     return html;
   }
-  async function financePage(root, path, alive) {
-    const body = U().frame(root, path, 'Finance Intelligence', 'Przychody, koszty, faktury, marże i prognozy działów 1 i 2.', '<button type="button" class="btn btn-primary" id="fi-new">Nowy wpis</button>');
-    const reload = () => U().render(path, root);
-    root.querySelector('#fi-new').addEventListener('click', () => financeForm({}, reload));
-    const q = new URLSearchParams(Object.entries(finFilter).filter(([, v]) => v));
-    const [s, list] = await Promise.all([api('finanse/podsumowanie'), api('finanse?' + q)]);
-    if (!alive()) return;
-    const ytd = d => s.ytd.find(x => x.department_id === d), fc = d => s.forecast.find(x => x.department_id === d);
-    body.innerHTML = `<section class="kpis">
-        <div class="kpi kpi-blue"><span class="kpi-v">${esc(pln(s.ytd.reduce((a, x) => a + x.przychod, 0)))}</span><span class="kpi-l">Przychody od początku roku</span></div>
-        <div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(s.ytd.reduce((a, x) => a + x.koszt, 0)))}</span><span class="kpi-l">Koszty od początku roku</span></div>
-        <div class="kpi kpi-ok"><span class="kpi-v">${esc(pln(s.ytd.reduce((a, x) => a + x.marza, 0)))}</span><span class="kpi-l">Marża od początku roku</span></div>
-        <div class="kpi ${s.invoices.nieoplacone ? 'kpi-violet' : 'kpi-neutral'}"><span class="kpi-v">${esc(pln(s.invoices.kwota_nieoplacona))}</span><span class="kpi-l">Nieopłacone faktury (${esc(s.invoices.nieoplacone)})</span></div>
-        <div class="kpi ${s.invoices.po_terminie ? 'kpi-warn' : 'kpi-neutral'}"><span class="kpi-v">${esc(pln(s.invoices.kwota_po_terminie))}</span><span class="kpi-l">Po terminie (${esc(s.invoices.po_terminie)})</span></div>
-      </section>
-      <div class="cols cols-even">${['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport'].map(d => `<section class="panel"><div class="panel-head"><h2 class="panel-title">${esc(DEP[d])}</h2>
-        <span class="small">Marża od pocz. roku: <b>${esc(pln(ytd(d).marza))}</b> (${esc(ytd(d).marza_pct)}%)</span></div>
-        ${financeChart(s.series, s.months, d)}
-        <p class="small muted">Prognoza na kolejny miesiąc (${esc(fc(d).metoda)}): przychody ${esc(pln(fc(d).przychod_mies))}, koszty ${esc(pln(fc(d).koszt_mies))}.</p>
-        <details><summary class="small">Pokaż dane jako tabelę</summary>${table(['Miesiąc', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }], s.series.find(x => x.department_id === d).months.map(m => `<tr><td>${esc(m.miesiac)}</td><td class="num">${esc(pln(m.przychod))}</td><td class="num">${esc(pln(m.koszt))}</td><td class="num">${esc(pln(m.przychod - m.koszt))}</td></tr>`), '')}</details>
-      </section>`).join('')}</div>
-      <section class="panel"><div class="panel-head"><h2 class="panel-title">Wpisy: faktury, przychody, koszty</h2></div>
-        <form class="toolbar" id="fi-f">
-          <label class="visually-hidden" for="fi-d">Dział</label><select id="fi-d" name="dzial" class="select-sm"><option value="">Oba działy</option>${['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport'].map(d => `<option value="${d}"${finFilter.dzial === d ? ' selected' : ''}>${DEP[d]}</option>`).join('')}</select>
-          <label class="visually-hidden" for="fi-r">Rodzaj</label><select id="fi-r" name="rodzaj" class="select-sm"><option value="">Przychody i koszty</option><option value="przychod"${finFilter.rodzaj === 'przychod' ? ' selected' : ''}>Przychody</option><option value="koszt"${finFilter.rodzaj === 'koszt' ? ' selected' : ''}>Koszty</option></select>
-          <label class="visually-hidden" for="fi-s">Płatności</label><select id="fi-s" name="status" class="select-sm"><option value="">Wszystkie</option><option value="nieoplacone"${finFilter.status === 'nieoplacone' ? ' selected' : ''}>Nieopłacone faktury</option><option value="po_terminie"${finFilter.status === 'po_terminie' ? ' selected' : ''}>Po terminie</option></select>
-          <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
-        <div id="fi-rows"></div></section>`;
-    const rows = body.querySelector('#fi-rows'); rows.innerHTML = financeRows(list, reload, rows);
-    bindChart(body, s.series);
-    body.querySelector('#fi-f').addEventListener('submit', e => { e.preventDefault(); finFilter.dzial = val(e.target, 'dzial'); finFilter.rodzaj = val(e.target, 'rodzaj'); finFilter.status = val(e.target, 'status'); finFilter.limit = ''; reload(); });
-    U().moreBar(body, list, n => { finFilter.limit = n; reload(); });
-  }
-
   // ---------- Knowledge Base ----------
   const kbFilter = { q: '' };
   async function kbForm(doc, after) {
@@ -435,6 +371,6 @@
   window.MXT_BIZ = { offersPanel, complaintsPanel, agentsStrip, customerForm, customerCard, crmList, financeForm, financeRows, table, opts, pdfLink, fileToB64, DEP, OFFER_ST, CPL_ST, pln };
   const reg = window.MXT_MODULES.register;
   reg('/crm', { title: 'CRM', perm: 'tasks.use', render: crmPage }, { tab: true, after: '/ai-workforce' });
-  reg('/finanse', { title: 'Finance Intelligence', perm: 'finance.view', render: financePage }, { tab: true, after: '/crm' });
-  reg('/wiedza', { title: 'Knowledge Base', perm: 'tasks.use', render: kbPage }, { tab: true, after: '/finanse' });
+  // Finanse (dawne Finance Intelligence + Finanse firmy) – public/erp-finanse.js.
+  reg('/wiedza', { title: 'Knowledge Base', perm: 'tasks.use', render: kbPage }, { tab: true, after: '/crm' });
 })();

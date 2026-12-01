@@ -105,13 +105,13 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.keyboard.press('Escape');
 
     // ---------- finanse firmy ----------
-    await p.goto(BASE + '/finanse-firmy?tab=zobowiazania'); await p.waitForSelector(`tbody tr:has-text("FV/TUI/Z/${tag}") [data-pay]`);
+    await p.goto(BASE + '/finanse?tab=zobowiazania'); await p.waitForSelector(`tbody tr:has-text("FV/TUI/Z/${tag}") [data-pay]`);
     await p.click(`tbody tr:has-text("FV/TUI/Z/${tag}") [data-pay]`); await p.waitForSelector('#pay-d'); await p.click('#modal-box [type=submit]');
     await p.waitForSelector(`tbody tr:has-text("FV/TUI/Z/${tag}")`, { state: 'detached' });
     ok(true, 'zapłata zobowiązania znika z listy');
-    await p.goto(BASE + '/finanse-firmy'); await p.waitForSelector('.fin-note');
+    await p.goto(BASE + '/finanse'); await p.waitForSelector('.fin-note');
     ok((await p.textContent('.fin-note')).includes('nie jest przychodem MXT'), 'wyniki: kwota polis oznaczona jako nie-przychód');
-    await p.goto(BASE + '/finanse-firmy?tab=eksport'); await p.waitForSelector('a[href^="/api/finanse-erp/eksport"]');
+    await p.goto(BASE + '/finanse?tab=eksport'); await p.waitForSelector('a[href^="/api/finanse-erp/eksport"]');
     const [dl] = await Promise.all([p.waitForEvent('download'), p.click('a[href^="/api/finanse-erp/eksport"]')]);
     ok(/\.xlsx$/.test(dl.suggestedFilename()), 'eksport dla księgowości: plik XLSX');
 
@@ -298,7 +298,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(true, 'Dodaj zlecenie → serwis zapisany i widoczny w rejestrze');
 
     // ---------- wszystkie zakładki modułów ERP: bez błędów JS i 5xx ----------
-    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/sprzedaz-czesci-i-eksport', '/dzial/ubezpieczenia', '/magazyn', '/finanse-firmy', '/pracownicy', '/moj-czas', '/szkolenia', '/pulpit-wlasciciela', '/crm', '/konta'];
+    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/sprzedaz-czesci-i-eksport', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/pulpit-wlasciciela', '/crm', '/konta'];
     let tabs = 0;
     for (const url of pages) {
       await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle');
@@ -317,7 +317,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     // ---------- telefon ----------
     const m = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage(); watch(m, 'telefon');
     await login(m, 'tui.admin' + tag);
-    for (const url of ['/pulpit-wlasciciela', '/dzial/sprzedaz-czesci-i-eksport', '/finanse-firmy', '/finanse-firmy?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
+    for (const url of ['/pulpit-wlasciciela', '/dzial/sprzedaz-czesci-i-eksport', '/finanse', '/finanse?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
       await m.goto(BASE + url); await m.waitForSelector('.ws-title'); await m.waitForLoadState('networkidle');
       ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `telefon ${url}: bez przewijania w bok`);
     }
@@ -327,9 +327,62 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await login(g, 'tui.magazyn' + tag);
     await g.click('#menu-toggle'); await g.waitForSelector('#menu:not([hidden])');
     const menu = await g.textContent('#menu');
-    ok(menu.includes('Magazyn') && !menu.includes('Finanse firmy') && !menu.includes('Pulpit właściciela') && !menu.includes('Pracownicy'), 'menu magazyniera: magazyn tak, finanse/pulpit/pracownicy nie');
+    ok(menu.includes('Magazyn') && !menu.includes('Finanse') && !menu.includes('Pulpit właściciela') && !menu.includes('Pracownicy'), 'menu magazyniera: magazyn tak, finanse/pulpit/pracownicy nie');
     const st = await g.evaluate(async () => Promise.all(['wlasciciel', 'finanse-erp/wyniki', 'polisy', 'pracownicy'].map(u => fetch('/api/' + u).then(r => r.status))));
     ok(st.every(s => s === 403), 'magazynier: API pulpitu, finansów, polis i pracowników → 403 (' + st + ')');
+
+    // ---------- Approval Center (wniosek pracownika → odpowiedź → usunięcie), komunikator, Finanse, Agenci AI ----------
+    await mk('tui.wn' + tag, 'pracownik'); const WN_ID = users[users.length - 1], AD_ID = users[0];
+    const w = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(w, 'pracownik');
+    await login(w, 'tui.wn' + tag);
+    await w.click('#menu-toggle'); await w.waitForSelector('#menu:not([hidden])');
+    const wm = await w.textContent('#menu');
+    ok(wm.includes('Approval Center') && wm.includes('Communication Hub') && !wm.includes('Mój czas pracy') && !wm.includes('Moje wnioski'), 'menu pracownika: Approval Center i Communication Hub, bez „Mój czas pracy”');
+    await w.goto(BASE + '/akceptacje'); await w.waitForSelector('#ac-new');
+    await w.click('#ac-new'); await w.waitForSelector('#f-title');
+    await w.fill('#f-title', '[T-UI] Urlop ' + tag); await w.fill('#f-desc', 'Proszę o urlop 10–14.12'); await w.click('.ap-prio label:has-text("Pilny")');
+    await w.click('#modal-box [type=submit]'); await w.waitForSelector('#modal', { state: 'hidden' });
+    await w.waitForSelector(`.ap-card:has-text("[T-UI] Urlop ${tag}") .chip-pilny`);
+    ok(true, 'pracownik: wniosek „Pilny” wysłany z Approval Center');
+    await p.goto(BASE + '/akceptacje'); const card = `.ap-card:has-text("[T-UI] Urlop ${tag}")`; await p.waitForSelector(card);
+    ok(!(await p.$('text=Reguły poziomu 3')) && !(await p.$('text=Poziomy uprawnień')) && !(await p.$(card + ' .chip-lvl2')), 'Approval Center bez reguł i poziomów');
+    await p.click(card + ' [data-act="ok"]'); await p.waitForSelector('#f-note'); await p.fill('#f-note', 'Zgoda – udanego wypoczynku.');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    await w.reload(); await w.waitForSelector(`${card} .ap-note:has-text("udanego wypoczynku")`);
+    ok(await w.isVisible(`${card} .chip-zatwierdzona`), 'pracownik widzi decyzję i odpowiedź pisemną');
+    await p.click('[data-tab="historia"]'); await p.waitForSelector(card);
+    await p.click(card + ' [data-act="del"]'); await p.waitForSelector('#modal-box'); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    await p.waitForSelector(card, { state: 'detached' });
+    ok(true, 'administrator usuwa wniosek');
+    // komunikator
+    await w.goto(BASE + '/komunikacja'); await w.waitForSelector('#cz-q');
+    await w.fill('#cz-q', 'tui.admin' + tag); await w.click(`[data-sel="z:${AD_ID}"]`); await w.waitForSelector('#cz-text');
+    await w.fill('#cz-text', '[T-UI] Dzień dobry ' + tag); await w.click('#cz-form [type=submit]');
+    await w.waitForSelector(`.cz-mine:has-text("[T-UI] Dzień dobry ${tag}")`);
+    await p.goto(BASE + '/komunikacja?z=' + WN_ID); await p.waitForSelector(`.cz-their:has-text("[T-UI] Dzień dobry ${tag}")`);
+    ok(true, 'wiadomość prywatna: pracownik → administrator');
+    await p.click('[data-sel="k"]'); await p.waitForSelector('#cz-text');
+    await p.fill('#cz-text', '[T-UI] Komunikat ' + tag); await p.click('#cz-form [type=submit]'); await p.waitForSelector('#modal-box');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector(`.cz-bc:has-text("[T-UI] Komunikat ${tag}")`);
+    await w.goto(BASE + '/komunikacja?k=1'); await w.waitForSelector(`.cz-bc:has-text("[T-UI] Komunikat ${tag}")`);
+    ok(!(await w.$('#cz-form')), 'komunikat do wszystkich: wysyła administrator, pracownik tylko czyta');
+    // menu administratora: połączone moduły
+    await p.goto(BASE + '/command-center'); await p.click('#menu-toggle'); await p.waitForSelector('#menu:not([hidden])');
+    const am = await p.textContent('#menu');
+    ok(['Agenci AI', 'Ustawienia AI', 'Finanse', 'Approval Center', 'Communication Hub'].every(x => am.includes(x))
+      && !['AI Board', 'AI Workforce', 'Karta wyników agentów', 'Automatyzacje', 'Finance Intelligence', 'Finanse firmy', 'Moje wnioski', 'Mój czas pracy'].some(x => am.includes(x)), 'menu administratora: moduły połączone');
+    await p.keyboard.press('Escape');
+    await p.goto(BASE + '/ai-board'); await p.waitForSelector('.combo-tabs');
+    ok(new URL(p.url()).pathname === '/ai-workforce' && (await p.textContent('.combo-tabs .seg-on')) === 'Zarząd AI' && (await p.$$('.combo-tabs [data-combo]')).length === 3, 'Agenci AI: dawny adres AI Board → zakładka „Zarząd AI”');
+    await p.click('[data-combo="wyniki"]'); await p.waitForSelector('.combo-tabs [data-combo="wyniki"].seg-on'); await p.waitForLoadState('networkidle');
+    await p.goto(BASE + '/automatyzacje'); await p.waitForSelector('.combo-tabs [data-combo="automatyzacje"].seg-on');
+    ok(new URL(p.url()).pathname === '/ustawienia-ai', 'Ustawienia AI: zakładka Automatyzacje');
+    await p.goto(BASE + '/finanse?tab=wpisy'); await p.waitForSelector('#fi-new');
+    ok(await p.isVisible('#fi-f'), 'Finanse: zakładka „Przychody i koszty” z nowym wpisem i filtrami');
+    await m.goto(BASE + '/komunikacja'); await m.waitForSelector('.cz'); await m.waitForLoadState('networkidle');
+    ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon /komunikacja: bez przewijania w bok');
+    await m.goto(BASE + '/akceptacje'); await m.waitForSelector('#ac-new'); await m.waitForLoadState('networkidle');
+    ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon /akceptacje: bez przewijania w bok');
 
     ok(!errs.length, 'brak błędów JS i odpowiedzi 5xx: ' + errs.join(' | '));
     if (fails.length) { console.error('BŁĄD:', fails.join('\n  ')); process.exitCode = 1; }
@@ -365,6 +418,9 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`DELETE FROM user_views WHERE user_id = ANY($1::uuid[])`, [users]);
     await q(`DELETE FROM sessions WHERE user_id = ANY($1::uuid[])`, [users]);
     await q(`DELETE FROM notifications WHERE user_id = ANY($1::uuid[])`, [users]);
+    await q(`DELETE FROM notifications WHERE kind = 'czat.komunikat' AND title LIKE 'Komunikat: [T-UI]%'`);
+    await q(`DELETE FROM chat_messages WHERE sender_id = ANY($1::uuid[]) OR recipient_id = ANY($1::uuid[])`, [users]);
+    await q(`DELETE FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[])`, [users]);
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]);
     await restoreFlags();
     srv.kill(); await pool.end();

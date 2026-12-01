@@ -42,22 +42,24 @@
     `<tfoot><tr class="tr-total">${td('Dział', '<b>Razem firma</b>')}${td('Przychody', `<b>${esc(pln(r.total.przychod))}</b>`, 'num')}${td('Koszty', `<b>${esc(pln(r.total.koszt))}</b>`, 'num')}${td('Wynik', `<b>${esc(pln(r.total.wynik))}</b>`, 'num')}<td></td></tr></tfoot>`);
   const policyNote = p => `<p class="fin-note">${U().icon('polisy', 'ic ic-sm')}<span>Polisy podpisane w okresie: <b>${p.n}</b> · zysk MXT <b>${esc(pln(p.zysk))}</b> (wliczony do przychodów) · kwota polis <b>${esc(pln(p.kwota))}</b> – wartość u towarzystw, <b>nie jest przychodem MXT</b>.</span></p>`;
 
-  // ======================= Finanse firmy =======================
-  const FTABS = [['wyniki', 'Wyniki działów', '', 'Wyniki'], ['naleznosci', 'Należności', '', 'Należności'], ['zobowiazania', 'Zobowiązania', '', 'Zobow.'],
-    ['przeplywy', 'Przepływy pieniężne', '', 'Przepływy'], ['eksport', 'Eksport i integracje', '', 'Eksport']];
+  // ======================= Finanse (jeden moduł: dawne Finance Intelligence + Finanse firmy) =======================
+  // Podsumowanie (wyniki działów), Przychody i koszty (wpisy, faktury), Należności, Zobowiązania, plik dla księgowości.
+  const FTABS = [['wyniki', 'Podsumowanie', '', 'Wyniki'], ['wpisy', 'Przychody i koszty', '', 'Wpisy'], ['naleznosci', 'Należności', '', 'Należności'],
+    ['zobowiazania', 'Zobowiązania', '', 'Zobow.'], ['eksport', 'Dla księgowości', '', 'Eksport']];
   let ftab = 'wyniki';
   const per = { od: presets().rok[1], do: today() };
 
   async function finPage(root, path, alive) {
     const sp = U().urlParams();
+    if (path !== '/finanse') history.replaceState({}, '', '/finanse' + location.search);   // dawny adres /finanse-firmy
     if (sp.get('tab') && FTABS.some(t => t[0] === sp.get('tab'))) ftab = sp.get('tab');
-    const body = U().deptFrame(root, 'Finanse firmy', FTABS, ftab, t => { ftab = t; reload(); });
-    const reload = () => U().render(path, root);
+    const body = U().deptFrame(root, 'Finanse', FTABS, ftab, t => { ftab = t; reload(); });
+    const reload = () => U().render('/finanse', root);
     const panel = document.createElement('div'); panel.className = 'mod-body';
-    await ({ wyniki, naleznosci, zobowiazania, przeplywy, eksport }[ftab])(panel, reload, alive);
+    await ({ wyniki, wpisy, naleznosci, zobowiazania, eksport }[ftab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel); U().wsHoist(root);
-    if (location.search) history.replaceState({}, '', location.pathname);
+    if (location.search) history.replaceState({}, '', '/finanse');
     api('finanse-erp/naleznosci').then(d => U().wsBadge(root, 'naleznosci', d.rows.filter(x => x.days_overdue > 0).length, 'warn')).catch(() => {});
   }
   async function wyniki(body, reload, alive) {
@@ -70,6 +72,25 @@
       <div class="pu-grid"><section class="panel"><h2 class="panel-title">Wyniki działów</h2>${deptTable(r)}</section>
         <section class="panel"><h2 class="panel-title">Wynik według działu</h2>${deptBars(r.departments)}</section></div>`;
     pb.bind(body);
+  }
+  const finFilter = { dzial: '', rodzaj: '', status: '', limit: '' };
+  async function wpisy(body, reload, alive) {
+    const B = window.MXT_BIZ, DEP = B.DEP;
+    const list = await api('finanse?' + new URLSearchParams(Object.entries(finFilter).filter(([, v]) => v)));
+    if (!alive()) return;
+    const sel = (id, name, label, opts) => `<label class="visually-hidden" for="${id}">${label}</label><select id="${id}" name="${name}" class="select-sm">${opts.map(([v, t]) => `<option value="${v}"${finFilter[name] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    body.innerHTML = `<p data-ws-sub>Faktury sprzedaży, przychody i koszty działów</p>
+      <section class="panel"><div class="panel-head"><h2 class="panel-title">Wpisy</h2><button type="button" class="btn btn-primary btn-sm" id="fi-new">Nowy wpis</button></div>
+        <form class="toolbar" id="fi-f">
+          ${sel('fi-d', 'dzial', 'Dział', [['', 'Wszystkie działy'], ...Object.entries(DEP)])}
+          ${sel('fi-r', 'rodzaj', 'Rodzaj', [['', 'Przychody i koszty'], ['przychod', 'Przychody'], ['koszt', 'Koszty']])}
+          ${sel('fi-s', 'status', 'Płatności', [['', 'Wszystkie'], ['nieoplacone', 'Nieopłacone faktury'], ['po_terminie', 'Po terminie']])}
+          <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
+        <div id="fi-rows"></div></section>`;
+    const rows = body.querySelector('#fi-rows'); rows.innerHTML = B.financeRows(list, reload, rows);
+    body.querySelector('#fi-new').addEventListener('click', () => B.financeForm({}, reload));
+    body.querySelector('#fi-f').addEventListener('submit', e => { e.preventDefault(); const f = e.target; finFilter.dzial = f.elements.dzial.value; finFilter.rodzaj = f.elements.rodzaj.value; finFilter.status = f.elements.status.value; finFilter.limit = ''; reload(); });
+    U().moreBar(body, list, n => { finFilter.limit = n; reload(); });
   }
   async function naleznosci(body, reload, alive) {
     const d = await api('finanse-erp/naleznosci');
@@ -99,29 +120,13 @@
     modal('Zapłata – ' + (x.invoice_no || x.number || ''), `<p>${esc(x.customer_name || x.counterparty || '')} · <b>${esc(pln(x.amount))}</b></p>${field('pay-d', 'Data zapłaty', `<input id="pay-d" name="d" type="date" value="${today()}" required>`)}`,
       { submit: 'Zapisz zapłatę', onSubmit: async f => { await api('finanse-erp/zaplata', { source, id, paid_at: val(f, 'd') }); toast('Zapłata zapisana.'); after(); } });
   }
-  async function przeplywy(body, reload, alive) {
-    const d = await api('finanse-erp/przeplywy?' + new URLSearchParams(per));
-    if (!alive()) return;
-    const pb = periodBar(per, reload), max = Math.max(1, ...d.rows.map(r => Math.max(r.wplywy, r.wydatki)));
-    body.innerHTML = `<p data-ws-sub>${esc(fd(d.od))} – ${esc(fd(d.do))} · wg dat zapłaty</p>${pb.html}
-      <section class="fin-kpis">${tile('Wpływy', pln(d.total.wplywy))}${tile('Wydatki', pln(d.total.wydatki))}${tile('Saldo', pln(d.total.saldo), '', d.total.saldo < 0 ? 'danger' : '')}</section>
-      <section class="panel">${ctable(['Miesiąc', 'Wpływy / wydatki', { t: 'Wpływy', num: 1 }, { t: 'Wydatki', num: 1 }, { t: 'Saldo', num: 1 }], d.rows.map(r => `<tr>${td('Miesiąc', esc(r.m))}
-        ${td('Wpływy / wydatki', `<span class="cf-bars"><span class="hb-bar"><i data-w="${Math.round(r.wplywy / max * 100)}"></i></span><span class="hb-bar"><i class="neg" data-w="${Math.round(r.wydatki / max * 100)}"></i></span></span>`)}
-        ${td('Wpływy', esc(pln(r.wplywy)), 'num')}${td('Wydatki', esc(pln(r.wydatki)), 'num')}${td('Saldo', `<b class="${r.saldo < 0 ? 'txt-danger' : ''}">${esc(pln(r.saldo))}</b>`, 'num')}</tr>`), 'Brak zarejestrowanych zapłat w okresie.')}</section>
-      <p class="muted small">${esc(d.uwaga)}</p>`;
-    pb.bind(body);
-  }
-  const IST = { dane_dostepowe: ['ok', 'Dane dostępowe wpisane'], aktywna: ['ok', 'Działa'], eksport: ['w_toku', 'Eksport plików'], import: ['w_toku', 'Import plików'], oczekuje: ['warn', 'Oczekuje na dane dostępowe'] };
   async function eksport(body, reload, alive) {
-    const list = await api('finanse-erp/integracje');
     if (!alive()) return;
     const pb = periodBar(per, reload);
-    body.innerHTML = `<p data-ws-sub>Eksport dla księgowości i stan połączeń z systemami zewnętrznymi</p>
-      <section class="panel"><h2 class="panel-title">Eksport dla księgowości (XLSX)</h2>${pb.html}
+    body.innerHTML = `<p data-ws-sub>Plik dla biura rachunkowego</p>
+      <section class="panel"><h2 class="panel-title">Plik dla księgowości (XLSX)</h2>${pb.html}
         <p>Arkusze: sprzedaż (przychody), zakupy (PZ), koszty, polisy (zysk MXT osobno od kwoty polisy) za ${esc(fd(per.od))} – ${esc(fd(per.do))}.</p>
-        <a class="btn btn-primary" href="/api/finanse-erp/eksport?${new URLSearchParams(per)}" download>${U().icon('down', 'ic ic-sm')}Pobierz plik dla księgowości</a></section>
-      <section class="panel"><h2 class="panel-title">Integracje</h2><ul class="int-list">${list.map(i => `<li><div><b>${esc(i.name)}</b><p class="muted small">${esc(i.detail)}</p></div>${chip(IST[i.status][0], IST[i.status][1])}</li>`).join('')}</ul>
-        <p class="muted small">Żadna integracja nie jest symulowana. Pozycje „oczekuje” zaczną działać po wpisaniu danych dostępowych w ustawieniach serwera.</p></section>`;
+        <a class="btn btn-primary" href="/api/finanse-erp/eksport?${new URLSearchParams(per)}" download>${U().icon('down', 'ic ic-sm')}Pobierz plik dla księgowości</a></section>`;
     pb.bind(body);
   }
 
@@ -164,6 +169,7 @@
     panel.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => U().go(b.dataset.go)));
   }
 
-  window.MXT_MODULES.register('/finanse-firmy', { title: 'Finanse firmy', perm: 'finance.view', render: finPage, ws: true }, { menu: true });
+  window.MXT_MODULES.register('/finanse', { title: 'Finanse', perm: 'finance.view', render: finPage, ws: true }, { menu: true });
+  window.MXT_MODULES.register('/finanse-firmy', { title: 'Finanse', perm: 'finance.view', render: finPage, ws: true });   // dawny adres
   window.MXT_MODULES.register('/pulpit-wlasciciela', { title: 'Pulpit właściciela', perm: 'owner.dashboard', render: ownerPage, ws: true }, { menu: true });
 })();

@@ -114,8 +114,8 @@ r.delete('/tasks/:id', idParam, requirePerm('tasks.use'), wrap(async (req, res) 
 }));
 
 // ---------- Approval Center ----------
-const AP_SELECT = `SELECT a.*, d.name AS department_name, du.login AS decided_by_login,
-  CASE WHEN a.requested_by_type = 'user' THEN ru.login ELSE a.requested_by END AS requested_by_label
+const AP_SELECT = `SELECT a.*, d.name AS department_name, du.login AS decided_by_login, coalesce(nullif(du.full_name, ''), du.login) AS decided_by_name,
+  CASE WHEN a.requested_by_type = 'user' THEN coalesce(nullif(ru.full_name, ''), ru.login) ELSE a.requested_by END AS requested_by_label
   FROM approvals a LEFT JOIN departments d ON d.id = a.department_id LEFT JOIN users du ON du.id = a.decided_by
   LEFT JOIN users ru ON a.requested_by_type = 'user' AND ru.id::text = a.requested_by`;
 const withHistory = async rows => {
@@ -126,11 +126,13 @@ const withHistory = async rows => {
 
 // Wnioski zgłoszone przez zalogowanego użytkownika (dostępne dla wszystkich ról).
 r.get('/approvals/moje', requirePerm('approvals.request'), wrap(async (req, res) => {
-  const q = await pool.query(AP_SELECT + ` WHERE a.requested_by_type = 'user' AND a.requested_by = $1 ORDER BY a.created_at DESC LIMIT 100`, [String(req.user.id)]);
+  const q = await pool.query(AP_SELECT + ` WHERE a.requested_by_type = 'user' AND a.requested_by = $1 ORDER BY (a.status = 'oczekuje') DESC, a.created_at DESC LIMIT 100`, [String(req.user.id)]);
   res.json(await withHistory(q.rows));
 }));
 r.post('/approvals', requirePerm('approvals.request'), wrap(async (req, res) => {
-  const a = await ops.requestOperation(req.user, req.body || {}, req);
+  const b = req.body || {};
+  const a = await ops.requestOperation(req.user, { operation_type: 'wniosek', ...b }, req);
+  await require('../lib/wnioski').onCreate(a, req.user).catch(e => console.error('wniosek – powiadomienie:', e.message));
   res.status(201).json(a);
 }));
 r.patch('/approvals/:id', idParam, requirePerm('approvals.request'), wrap(async (req, res) => {
@@ -147,7 +149,7 @@ r.post('/approvals/:id/wykonaj', idParam, requirePerm('approvals.request'), wrap
 r.get('/approvals', requirePerm('approvals.decide'), wrap(async (req, res) => {
   const st = ['oczekuje', 'zatwierdzona', 'odrzucona', 'wykonana', 'wycofana'];
   const q = st.includes(req.query.status)
-    ? await pool.query(AP_SELECT + ' WHERE a.status = $1 ORDER BY a.created_at DESC LIMIT 200', [req.query.status])
+    ? await pool.query(AP_SELECT + ` WHERE a.status = $1 ORDER BY (a.status = 'oczekuje' AND a.payload->>'priorytet' = 'pilny') DESC, a.created_at DESC LIMIT 200`, [req.query.status])
     : req.query.status === 'historia'
       ? await pool.query(AP_SELECT + ` WHERE a.status <> 'oczekuje' ORDER BY a.updated_at DESC LIMIT 200`)
       : await pool.query(AP_SELECT + ' ORDER BY a.created_at DESC LIMIT 200');
@@ -156,7 +158,13 @@ r.get('/approvals', requirePerm('approvals.decide'), wrap(async (req, res) => {
 r.post('/approvals/:id/decyzja', idParam, requirePerm('approvals.decide'), wrap(async (req, res) => {
   const a = await ops.decide(req.user, req.params.id, req.body || {}, req);
   require('../lib/events').emit('operacja.decyzja', { tytul: a.title, typ: a.operation_type, status: a.status, administrator: req.user.login });
+  // Odpowiedź dla zgłaszającego (decyzja i komentarz administratora).
+  await require('../lib/wnioski').onDecision(a, req.user).catch(e => console.error('wniosek – powiadomienie:', e.message));
   res.json(a);
+}));
+r.delete('/approvals/:id', idParam, requirePerm('approvals.decide'), wrap(async (req, res) => {
+  await ops.remove(req.user, req.params.id, req);
+  res.json({ ok: true });
 }));
 
 r.get('/approval-rules', requirePerm('approvals.decide'), wrap(async (req, res) => {
@@ -307,6 +315,7 @@ r.use('/d1', require('./dzial1'));
 // ---------- etap 4: automatyzacje, Communication Hub, Business Intelligence ----------
 r.use('/automatyzacje', require('./automatyzacje'));
 r.use('/komunikacja', require('./komunikacja'));
+r.use('/czat', require('./czat'));   // Communication Hub – komunikator pracowników
 r.get('/bi', requirePerm('finance.view'), wrap(async (req, res) => res.json(await require('../lib/bi').analytics())));
 r.use('/szkolenia', require('./szkolenia').router);
 r.use('/', require('./biznes').router);

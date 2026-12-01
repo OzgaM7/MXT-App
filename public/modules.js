@@ -32,12 +32,12 @@
     '/zadania': { title: 'Zadania', perm: 'tasks.use', render: tasksPage },
     '/ai-board': { title: 'AI Board', perm: 'command.view', render: aiBoard },
     '/ai-workforce': { title: 'AI Workforce', perm: 'command.view', render: aiWorkforce },
-    '/wnioski': { title: 'Moje wnioski', perm: 'approvals.request', render: myRequests },
-    '/akceptacje': { title: 'Approval Center', perm: 'approvals.decide', render: approvalCenter, admin: true },
+    '/wnioski': { title: 'Approval Center', perm: 'approvals.request', render: approvalCenter },   // dawny adres „Moje wnioski”
+    '/akceptacje': { title: 'Approval Center', perm: 'approvals.request', render: approvalCenter },
     '/bezpieczenstwo': { title: 'Security & Audit', perm: 'security.audit', render: securityPage, admin: true },
     '/ustawienia-ai': { title: 'Ustawienia AI', perm: 'ai.settings', render: aiSettings, admin: true }
   };
-  const TABS = ['/command-center', '/zadania', '/ai-board', '/ai-workforce', '/wnioski', '/akceptacje', '/bezpieczenstwo', '/ustawienia-ai'];
+  const TABS = ['/command-center', '/zadania', '/ai-board', '/ai-workforce', '/akceptacje', '/bezpieczenstwo', '/ustawienia-ai'];
 
   // Trasa bez `perm` jest dostępna dla każdego zalogowanego (np. Powiadomienia); o danych i tak decyduje serwer.
   const allowed = (u, def) => !def.perm || (u.permissions || []).includes(def.perm);
@@ -59,8 +59,8 @@
     '/bezpieczenstwo': 'Administracja', '/konta': 'Administracja' };
   const FIELD = ['/odczyty', '/moje-serwisy', '/moje-montaze'];
   // Moduły ERP (własne strony z zakładkami) dostępne z tego samego menu bocznego.
-  const ERP_NAV = { '/pulpit-wlasciciela': 'Zarządzanie', '/moj-czas': 'Zarządzanie', '/finanse-firmy': 'Firma', '/magazyn': 'Firma', '/pracownicy': 'Firma', '/szkolenia': 'Firma' };
-  const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/wnioski', '/akceptacje', '/moj-czas', '/finanse-firmy', '/crm', '/finanse', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/komunikacja', '/bi'];
+  const ERP_NAV = { '/pulpit-wlasciciela': 'Zarządzanie', '/finanse': 'Firma', '/magazyn': 'Firma', '/pracownicy': 'Firma', '/szkolenia': 'Firma' };
+  const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/akceptacje', '/finanse', '/crm', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/komunikacja', '/bi'];
   function navTabs(u) {
     const office = (u.permissions || []).includes('departments.view');
     const list = [...TABS, ...Object.keys(ERP_NAV)].filter((p, i, a) => a.indexOf(p) === i && ROUTES[p] && allowed(u, ROUTES[p]) && !(office && FIELD.includes(p)));
@@ -136,61 +136,51 @@
   const field = (id, label, input) => `<div class="field"><label for="${id}">${esc(label)}</label>${input}</div>`;
   const val = (form, n) => form.elements[n] ? form.elements[n].value : undefined;
 
-  // ---------- formularz wniosku do akceptacji ----------
+  // ---------- formularz wniosku (Approval Center) ----------
+  // Prosty wniosek: temat, opis, kwota (opcjonalnie), priorytet normalny/pilny. Decyzję podejmuje administrator / właściciel.
   async function requestForm(existing, after) {
-    const M = await meta();
-    const types = Object.entries(M.operations).filter(([, o]) => o.requestable);
-    const opt = types.map(([k, o]) => `<option value="${k}"${existing && existing.operation_type === k ? ' selected' : ''}>${esc(o.label)}</option>`).join('');
-    const deps = '<option value="">– bez działu –</option>' + M.departments.map(d => `<option value="${d.id}"${existing && existing.department_id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
-    modal(existing ? 'Zmień wniosek (nowa wersja)' : 'Zgłoś operację do akceptacji', `
-      <p class="muted">Operacje wiążące (poziom 2) wykonają się dopiero po zatwierdzeniu przez administratora.${existing ? ' Zmiana tworzy nową wersję – decyzja będzie dotyczyć nowej treści.' : ''}</p>
-      ${existing ? '' : field('f-type', 'Rodzaj operacji', `<select id="f-type" name="operation_type">${opt}</select>`)}
-      ${field('f-title', 'Tytuł', `<input id="f-title" name="title" maxlength="200" required value="${esc(existing ? existing.title : '')}">`)}
-      ${field('f-desc', 'Opis i uzasadnienie', `<textarea id="f-desc" name="description" rows="4">${esc(existing ? existing.description : '')}</textarea>`)}
+    const prio = existing ? ((existing.payload || {}).priorytet || 'normalny') : 'normalny';
+    modal(existing ? 'Zmień wniosek' : 'Nowy wniosek', `
+      ${field('f-title', 'Temat', `<input id="f-title" name="title" maxlength="200" required placeholder="np. Urlop 10–14.12, zakup wiertarki, zaliczka" value="${esc(existing ? existing.title : '')}">`)}
+      ${field('f-desc', 'Opis', `<textarea id="f-desc" name="description" rows="4" placeholder="Czego dotyczy wniosek i dlaczego">${esc(existing ? existing.description : '')}</textarea>`)}
       <div class="field-row">
-        ${field('f-amount', 'Kwota (opcjonalnie)', `<input id="f-amount" name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="${existing && existing.amount != null ? esc(existing.amount) : ''}">`)}
-        ${field('f-cur', 'Waluta', `<select id="f-cur" name="currency">${['PLN', 'EUR', 'USD', 'GBP', 'CZK'].map(c => `<option${existing && existing.currency === c ? ' selected' : ''}>${c}</option>`).join('')}</select>`)}
-      </div>
-      ${existing ? '' : field('f-dep', 'Dział', `<select id="f-dep" name="department_id">${deps}</select>`)}`,
-    { submit: existing ? 'Zapisz nową wersję' : 'Wyślij do akceptacji', onSubmit: async f => {
-      const body = { title: val(f, 'title'), description: val(f, 'description'), amount: val(f, 'amount'), currency: val(f, 'currency') };
-      if (existing) await api('approvals/' + existing.id, body, 'PATCH');
-      else {
-        const a = await api('approvals', { ...body, operation_type: val(f, 'operation_type'), department_id: val(f, 'department_id') || null });
-        toast(a.level === 3 ? 'Zatwierdzone automatycznie (reguła poziomu 3).' : 'Wniosek wysłany do akceptacji.');
-      }
+        ${field('f-amount', 'Kwota w zł (opcjonalnie)', `<input id="f-amount" name="amount" type="number" min="0" step="0.01" inputmode="decimal" value="${existing && existing.amount != null ? esc(existing.amount) : ''}">`)}
+        <div class="field"><span class="field-label">Priorytet</span><div class="seg ap-prio" role="radiogroup" aria-label="Priorytet">
+          ${[['normalny', 'Normalny'], ['pilny', 'Pilny']].map(([k, v]) => `<label class="seg-b${prio === k ? ' seg-on' : ''}"><input type="radio" name="priority" value="${k}"${prio === k ? ' checked' : ''}> ${v}</label>`).join('')}
+        </div></div>
+      </div>`,
+    { submit: existing ? 'Zapisz zmiany' : 'Wyślij wniosek', onSubmit: async f => {
+      const pr = f.querySelector('[name=priority]:checked');
+      const body = { title: val(f, 'title'), description: val(f, 'description'), amount: val(f, 'amount'), priority: pr ? pr.value : 'normalny' };
+      if (existing) { await api('approvals/' + existing.id, body, 'PATCH'); toast('Wniosek zmieniony.'); }
+      else { await api('approvals', { ...body, operation_type: 'wniosek', currency: 'PLN' }); toast('Wniosek wysłany do akceptacji.'); }
       if (after) after();
     } });
+    const box = document.querySelector('.ap-prio');
+    if (box) box.querySelectorAll('input').forEach(i => i.addEventListener('change', () => box.querySelectorAll('.seg-b').forEach(l => l.classList.toggle('seg-on', l.contains(i) && i.checked))));
   }
 
-  // ---------- karty operacji ----------
+  // ---------- karta wniosku ----------
+  const WN_ST = { oczekuje: 'Oczekuje', zatwierdzona: 'Zaakceptowany', odrzucona: 'Odrzucony', wykonana: 'Wykonany', wycofana: 'Wycofany' };
   function approvalCard(a, { admin, mine }) {
     const M = META || { operations: {} }, op = M.operations[a.operation_type] || { label: a.operation_type };
-    const hist = (a.history || []).map(e => `<li><span class="tl-dot tl-${esc(e.event)}"></span><div><b>${esc(EV[e.event] || e.event)}</b> · ${esc(e.actor_label || e.actor_type)} · ${esc(fdt(e.ts))}
-      <span class="mono">v${esc(e.version)} · ${esc(e.payload_hash.slice(0, 12))}</span>${e.note ? `<div class="tl-note">${esc(e.note)}</div>` : ''}</div></li>`).join('');
+    const pilny = (a.payload || {}).priorytet === 'pilny';
     const acts = [];
-    if (admin && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="ok" data-id="${a.id}">Zatwierdź</button><button type="button" class="btn btn-secondary btn-sm" data-act="no" data-id="${a.id}">Odrzuć</button>`);
-    if ((mine || admin) && a.status === 'zatwierdzona') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="exec" data-id="${a.id}">Wykonaj</button>`);
+    if (admin && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="ok" data-id="${a.id}">Akceptuj</button><button type="button" class="btn btn-secondary btn-sm" data-act="no" data-id="${a.id}">Odrzuć</button>`);
+    if ((mine || admin) && a.status === 'zatwierdzona' && a.operation_type !== 'wniosek') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="exec" data-id="${a.id}">Wykonaj</button>`);
     if (mine && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="edit" data-id="${a.id}">Zmień</button>`);
-    if ((mine || admin) && ['oczekuje', 'zatwierdzona'].includes(a.status)) acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="withdraw" data-id="${a.id}">Wycofaj</button>`);
-    return `<article class="ap-card ap-${esc(a.status)}">
+    if (mine && !admin && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="withdraw" data-id="${a.id}">Wycofaj</button>`);
+    if (admin) acts.push(`<button type="button" class="btn btn-ghost btn-sm ap-del" data-act="del" data-id="${a.id}">Usuń</button>`);
+    return `<article class="ap-card ap-${esc(a.status)}${pilny && a.status === 'oczekuje' ? ' ap-pilny' : ''}">
       <div class="ap-top">
-        <div class="ap-tags">${chip('lvl' + a.level, 'Poziom ' + a.level)} ${chip(a.status, AP_ST[a.status] || a.status)} <span class="muted">${esc(op.label)}</span></div>
+        <div class="ap-tags">${pilny ? chip('pilny', 'Pilny') + ' ' : ''}${chip(a.status, WN_ST[a.status] || a.status)}${a.operation_type !== 'wniosek' ? ` <span class="muted">${esc(op.label)}</span>` : ''}</div>
         ${a.amount != null ? `<div class="ap-amount">${esc(money(a.amount, a.currency))}</div>` : ''}
       </div>
       <h3 class="ap-title">${esc(a.title)}</h3>
       ${a.description ? `<p class="ap-desc">${esc(a.description)}</p>` : ''}
-      <dl class="ap-meta">
-        <div><dt>Zgłosił</dt><dd>${esc(a.requested_by_label || a.requested_by)}${a.requested_by_type === 'agent' ? ' (agent AI)' : ''}</dd></div>
-        <div><dt>Zgłoszono</dt><dd>${esc(fdt(a.created_at))}</dd></div>
-        ${a.department_name ? `<div><dt>Dział</dt><dd>${esc(a.department_name)}</dd></div>` : ''}
-        <div><dt>Wersja</dt><dd class="mono">v${esc(a.version)} · ${esc(a.payload_hash.slice(0, 12))}</dd></div>
-        ${a.decided_at ? `<div><dt>Decyzja</dt><dd>${esc(a.decided_by_login || 'reguła')} · ${esc(fdt(a.decided_at))} (v${esc(a.decided_version)})</dd></div>` : ''}
-      </dl>
-      ${a.decision_note ? `<p class="ap-note">„${esc(a.decision_note)}”</p>` : ''}
-      ${a.status === 'wykonana' && op.module ? `<p class="muted small">Skutek operacji zostanie podłączony do modułu: ${esc(op.module)}.</p>` : ''}
+      <p class="ap-who muted small">${esc(a.requested_by_label || a.requested_by)}${a.requested_by_type === 'agent' ? ' (agent AI)' : ''} · ${esc(fdt(a.created_at))}${a.decided_at ? ` · decyzja: ${esc(a.decided_by_name || 'automatycznie')}, ${esc(fdt(a.decided_at))}` : ''}</p>
+      ${a.decision_note ? `<div class="ap-note"><b>Odpowiedź:</b> ${esc(a.decision_note)}</div>` : ''}
       ${acts.length ? `<div class="ap-actions">${acts.join('')}</div>` : ''}
-      ${hist ? `<details class="ap-hist"><summary>Historia (${(a.history || []).length})</summary><ol class="timeline">${hist}</ol></details>` : ''}
     </article>`;
   }
 
@@ -201,34 +191,34 @@
       if (act === 'edit') return requestForm(a, reload);
       if (act === 'ok' || act === 'no') {
         const ok = act === 'ok';
-        return modal(ok ? 'Zatwierdź operację' : 'Odrzuć operację', `
+        return modal(ok ? 'Akceptuj wniosek' : 'Odrzuć wniosek', `
           <p><b>${esc(a.title)}</b>${a.amount != null ? ' · ' + esc(money(a.amount, a.currency)) : ''}</p>
-          <p class="muted">Decyzja dotyczy wersji <span class="mono">v${esc(a.version)} · ${esc(a.payload_hash.slice(0, 12))}</span>. Jeśli treść zmieni się przed zapisem, decyzja zostanie zablokowana.</p>
-          ${field('f-note', ok ? 'Komentarz (opcjonalnie)' : 'Powód odrzucenia', `<textarea id="f-note" name="note" rows="3"></textarea>`)}`,
-        { submit: ok ? 'Zatwierdzam' : 'Odrzucam', danger: !ok, onSubmit: async f => {
+          <p class="muted small">Zgłosił(a): ${esc(a.requested_by_label || a.requested_by)}</p>
+          ${field('f-note', 'Odpowiedź dla zgłaszającego' + (ok ? ' (opcjonalnie)' : ''), `<textarea id="f-note" name="note" rows="4" maxlength="2000"${ok ? '' : ' required'} placeholder="${ok ? 'np. Zgoda, proszę zamówić do piątku.' : 'Powód odrzucenia'}"></textarea>`)}`,
+        { submit: ok ? 'Akceptuję' : 'Odrzucam', danger: !ok, onSubmit: async f => {
           await api('approvals/' + a.id + '/decyzja', { decision: ok ? 'zatwierdz' : 'odrzuc', version: a.version, note: val(f, 'note') });
-          toast(ok ? 'Operacja zatwierdzona.' : 'Operacja odrzucona.'); reload();
+          toast(ok ? 'Wniosek zaakceptowany – zgłaszający dostał odpowiedź.' : 'Wniosek odrzucony – zgłaszający dostał odpowiedź.'); reload();
         } });
       }
-      if (act === 'exec') return modal('Wykonaj operację', `<p>Wykonać zatwierdzoną operację <b>${esc(a.title)}</b>?</p><p class="muted">System sprawdzi, czy treść jest identyczna z zatwierdzoną wersją.</p>`,
+      if (act === 'exec') return modal('Wykonaj operację', `<p>Wykonać zatwierdzoną operację <b>${esc(a.title)}</b>?</p>`,
         { submit: 'Wykonaj', onSubmit: async () => { await api('approvals/' + a.id + '/wykonaj', {}); toast('Operacja wykonana.'); reload(); } });
-      if (act === 'withdraw') return modal('Wycofaj wniosek', `<p>Wycofać <b>${esc(a.title)}</b>? Tej operacji nie będzie można już wykonać.</p>`,
+      if (act === 'withdraw') return modal('Wycofaj wniosek', `<p>Wycofać wniosek <b>${esc(a.title)}</b>?</p>`,
         { submit: 'Wycofaj', danger: true, onSubmit: async () => { await api('approvals/' + a.id + '/wycofaj', {}); toast('Wniosek wycofany.'); reload(); } });
+      if (act === 'del') return modal('Usuń wniosek', `<p>Usunąć wniosek <b>${esc(a.title)}</b>? Tej operacji nie można cofnąć.</p>`,
+        { submit: 'Usuń', danger: true, onSubmit: async () => { await api('approvals/' + a.id, null, 'DELETE'); toast('Wniosek usunięty.'); reload(); } });
     }));
   }
 
   // ---------- Command Center ----------
   const MODULES = [
     ['Command Center', 'dostępny', '/command-center'], ['Zadania (Workflow Engine)', 'dostępny', '/zadania'],
-    ['Approval Center', 'dostępny', '/akceptacje', 'approvals.decide'], ['Security & Audit', 'dostępny', '/bezpieczenstwo', 'security.audit'],
-    ['AI Board', 'dostępny', '/ai-board'], ['AI Workforce', 'dostępny', '/ai-workforce'], ['Ustawienia AI', 'dostępny', '/ustawienia-ai', 'ai.settings'],
-    ['Finance Intelligence', 'dostępny', '/finanse', 'finance.view'], ['CRM', 'dostępny', '/crm'], ['Knowledge Base', 'dostępny', '/wiedza'],
+    ['Approval Center', 'dostępny', '/akceptacje', 'approvals.request'], ['Security & Audit', 'dostępny', '/bezpieczenstwo', 'security.audit'],
+    ['Agenci AI (zespół, zarząd, karta wyników)', 'dostępny', '/ai-workforce'], ['Ustawienia AI i automatyzacje', 'dostępny', '/ustawienia-ai', 'ai.settings'],
+    ['Finanse', 'dostępny', '/finanse', 'finance.view'], ['CRM', 'dostępny', '/crm'], ['Knowledge Base', 'dostępny', '/wiedza'],
     ['Ciepłomierze i podzielniki', 'dostępny', '/dzial/podzielniki-i-montaze'], ['Sprzedaż części samochodowych', 'dostępny', '/dzial/sprzedaz-czesci-i-eksport'],
     ['Ubezpieczenia – rejestr polis', 'dostępny', '/dzial/ubezpieczenia', 'insurance.manage'], ['Magazyn i zakupy', 'dostępny', '/magazyn', 'stock.view'], ['Pracownicy', 'dostępny', '/pracownicy', 'employees.manage'],
-    ['Pulpit właściciela', 'dostępny', '/pulpit-wlasciciela', 'owner.dashboard'], ['Finanse firmy (należności, zobowiązania, przepływy)', 'dostępny', '/finanse-firmy', 'finance.view'],
-    ['Platforma Szkoleniowa', 'dostępny', '/szkolenia'],
-    ['Communication Hub', 'dostępny', '/komunikacja'], ['Business Intelligence', 'dostępny', '/bi', 'finance.view'], ['Karta wyników agentów', 'dostępny', '/karta-wynikow'],
-    ['Automatyzacje i dzienny raport', 'dostępny', '/automatyzacje', 'automations.manage']
+    ['Pulpit właściciela', 'dostępny', '/pulpit-wlasciciela', 'owner.dashboard'], ['Platforma Szkoleniowa', 'dostępny', '/szkolenia'],
+    ['Communication Hub', 'dostępny', '/komunikacja', 'chat.use'], ['Business Intelligence', 'dostępny', '/bi', 'finance.view']
   ];
   // Skrót Pulpitu właściciela w Command Center: bieżący miesiąc (bez kwot polis w przychodach) i najpilniejsze alerty.
   function ownerPanel(o) {
@@ -255,7 +245,7 @@
       kpi('Otwarte zadania', k.otwarte, 'blue', '/zadania'),
       kpi('Po terminie', k.po_terminie, k.po_terminie ? 'warn' : 'neutral', '/zadania'),
       kpi('Moje zadania', k.moje, 'teal', '/zadania'),
-      kpi(d.admin ? 'Oczekujące decyzje' : 'Moje wnioski w toku', k.oczekujace, k.oczekujace ? 'violet' : 'neutral', d.admin ? '/akceptacje' : '/wnioski'),
+      kpi(d.admin ? 'Oczekujące decyzje' : 'Moje wnioski w toku', k.oczekujace, k.oczekujace ? 'violet' : 'neutral', '/akceptacje'),
       kpi('Zakończone (7 dni)', k.zakonczone_7d, 'ok', '/zadania'),
       d.admin ? kpi('Odmowy dostępu (24 h)', k.odmowy_24h, k.odmowy_24h ? 'warn' : 'neutral', '/bezpieczenstwo') : kpi('Wyłącznik agentów', k.agenci_zatrzymani ? 'Włączony' : 'Gotowi', k.agenci_zatrzymani ? 'danger' : 'neutral')
     ].join('');
@@ -271,7 +261,7 @@
       <section class="panel"><h2 class="panel-title">Alerty</h2><ul class="alerts">${alerts}</ul></section>
       <div class="cols">
         <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie zadania →</button></div><div class="task-list">${tasks}</div></section>
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Oczekujące decyzje' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="${d.admin ? '/akceptacje' : '/wnioski'}">${d.admin ? 'Approval Center →' : 'Wszystkie wnioski →'}</button></div><ul class="pend-list">${pend}</ul></section>
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Oczekujące decyzje' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Approval Center →</button></div><ul class="pend-list">${pend}</ul></section>
       </div>
       <section class="panel"><h2 class="panel-title">Moduły MXT Business OS</h2>
         <div class="mods">${MODULES.filter(m => !m[3] || has(m[3])).map(m => `<button type="button" class="mod-tile${m[2] ? '' : ' mod-soon'}"${m[2] ? ` data-go="${m[2]}"` : ' disabled'}><span>${esc(m[0])}</span>${chip(m[1] === 'dostępny' ? 'ok' : 'soon', m[1] === 'dostępny' ? 'Dostępny' : 'W ' + m[1].replace('etap', 'etapie'))}</button>`).join('')}</div>
@@ -365,76 +355,29 @@
     }
   }
 
-  // ---------- Moje wnioski ----------
-  async function myRequests(root, path, alive) {
-    const body = frame(root, path, 'Moje wnioski', 'Operacje, które zgłosiłeś do akceptacji administratora.', `<button type="button" class="btn btn-primary" id="mr-new">Zgłoś do akceptacji</button>`);
-    const reload = () => render(path, root);
-    root.querySelector('#mr-new').addEventListener('click', () => requestForm(null, reload));
-    const [list] = await Promise.all([api('approvals/moje'), meta()]);
-    if (!alive()) return;
-    body.innerHTML = list.length ? `<div class="ap-list">${list.map(a => approvalCard(a, { mine: true, admin: has('approvals.decide') })).join('')}</div>`
-      : '<section class="panel"><p class="empty-inline">Nie zgłosiłeś jeszcze żadnej operacji. Wydatki, zmiany cen, rabaty, umowy i wysyłka ofert wymagają zgody administratora.</p></section>';
-    bindApprovalActions(body, list, reload);
-  }
-
   // ---------- Approval Center ----------
+  // Jedna zakładka dla wszystkich: pracownik widzi swoje wnioski, administrator / właściciel – wszystkie
+  // (oczekujące, pilne na górze), akceptuje lub odrzuca z odpowiedzią pisemną i może usuwać wnioski.
   let apTab = 'oczekuje';
   async function approvalCenter(root, path, alive) {
-    const body = frame(root, path, 'Approval Center', 'Decyzje wiążące zatwierdza administrator. Każda decyzja dotyczy konkretnej wersji operacji.',
-      `<button type="button" class="btn btn-secondary" id="ac-new">Zgłoś operację</button>`);
-    const reload = () => render(path, root);
+    const admin = has('approvals.decide');
+    const body = frame(root, path, 'Approval Center', admin ? 'Wnioski pracowników do akceptacji. Pilne są na górze listy.' : 'Twoje wnioski do administratora – urlop, zakup, zaliczka, sprawy organizacyjne.',
+      `<button type="button" class="btn btn-primary" id="ac-new">Nowy wniosek</button>`);
+    const reload = () => render('/akceptacje', root);
     root.querySelector('#ac-new').addEventListener('click', () => requestForm(null, reload));
-    const M = await meta();
-    const tabs = [['oczekuje', 'Oczekujące'], ['historia', 'Historia'], ['reguly', 'Reguły poziomu 3'], ['poziomy', 'Poziomy uprawnień']];
-    const head = `<div class="seg" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" class="seg-b${apTab === k ? ' seg-on' : ''}" aria-selected="${apTab === k}" data-tab="${k}">${v}</button>`).join('')}</div>`;
-    let html = '', list = [];
-    if (apTab === 'oczekuje' || apTab === 'historia') {
-      list = await api('approvals?status=' + apTab);
-      html = list.length ? `<div class="ap-list">${list.map(a => approvalCard(a, { admin: true, mine: a.requested_by_type === 'user' && a.requested_by === me().id })).join('')}</div>`
-        : `<section class="panel"><p class="empty-inline">${apTab === 'oczekuje' ? 'Brak operacji oczekujących na decyzję.' : 'Historia decyzji jest pusta.'}</p></section>`;
-    } else if (apTab === 'reguly') {
-      const rules = await api('approval-rules');
-      html = `<section class="panel"><div class="panel-head"><h2 class="panel-title">Stałe zgody (poziom 3)</h2><button type="button" class="btn btn-primary btn-sm" id="rule-new">Nowa reguła</button></div>
-        <p class="muted">Reguła pozwala wykonywać automatycznie wyłącznie operacje odwracalne, do określonej kwoty i liczby dziennie, do daty ważności.</p>
-        ${rules.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Operacja</th><th>Limit</th><th>Dziennie</th><th>Ważna do</th><th>Użyta</th><th>Utworzył</th><th></th></tr></thead><tbody>
-        ${rules.map(x => `<tr class="${x.is_active ? '' : 'row-off'}"><td>${esc((M.operations[x.operation_type] || {}).label || x.operation_type)}${x.description ? `<div class="muted small">${esc(x.description)}</div>` : ''}</td>
-          <td class="num">${esc(money(x.max_amount, x.currency))}</td><td class="num">${esc(x.used_today)}/${esc(x.max_per_day)}</td><td>${esc(fd(x.valid_until))}</td><td class="num">${esc(x.used_total)}</td>
-          <td>${esc(x.created_by_login)}</td><td>${x.is_active ? `<button type="button" class="btn btn-ghost btn-sm" data-off="${x.id}">Wyłącz</button>` : chip('off', 'Wyłączona')}</td></tr>`).join('')}
-        </tbody></table></div>` : '<p class="empty-inline">Brak reguł. Bez reguł każda operacja poziomu 2 czeka na ręczną decyzję.</p>'}</section>`;
-    } else {
-      html = `<section class="panel"><h2 class="panel-title">Poziomy uprawnień</h2><ol class="levels">${Object.entries(M.levels).map(([k, v]) => `<li>${chip('lvl' + k, 'Poziom ' + k)} <span>${esc(v)}</span></li>`).join('')}</ol>
-        <h3 class="panel-sub">Operacje i ich poziomy</h3><div class="table-wrap"><table class="table"><thead><tr><th>Operacja</th><th>Poziom</th><th>Odwracalna</th><th>Moduł</th></tr></thead><tbody>
-        ${Object.values(M.operations).map(o => `<tr><td>${esc(o.label)}</td><td>${chip('lvl' + o.level, String(o.level))}</td><td>${o.reversible ? 'tak' : 'nie'}</td><td class="muted">${esc(o.module)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="muted small">Reguły są egzekwowane przez serwer: agent AI nie może zatwierdzić żadnej operacji, a wykonanie wymaga zgodności z zatwierdzoną wersją (skrót SHA-256).</p></section>`;
-    }
+    if (path !== '/akceptacje') history.replaceState({}, '', '/akceptacje');
+    const tabs = admin ? [['oczekuje', 'Oczekujące'], ['historia', 'Rozpatrzone'], ['moje', 'Moje wnioski']] : [];
+    if (admin && !tabs.some(t => t[0] === apTab)) apTab = 'oczekuje';
+    const [list] = await Promise.all([api(!admin || apTab === 'moje' ? 'approvals/moje' : 'approvals?status=' + apTab), has('departments.view') ? meta() : null]);   // słownik tylko dla biura (bez odmowy dostępu w dzienniku)
     if (!alive()) return;
-    body.innerHTML = head + html;
+    const uid = me().id;
+    const head = tabs.length ? `<div class="seg" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" class="seg-b${apTab === k ? ' seg-on' : ''}" aria-selected="${apTab === k}" data-tab="${k}">${v}</button>`).join('')}</div>` : '';
+    const empty = !admin ? 'Nie masz jeszcze wniosków. Kliknij „Nowy wniosek”, aby zgłosić sprawę do akceptacji.'
+      : apTab === 'oczekuje' ? 'Brak wniosków oczekujących na decyzję.' : apTab === 'historia' ? 'Brak rozpatrzonych wniosków.' : 'Nie masz własnych wniosków.';
+    body.innerHTML = head + (list.length ? `<div class="ap-list">${list.map(a => approvalCard(a, { admin, mine: a.requested_by_type === 'user' && a.requested_by === uid })).join('')}</div>`
+      : `<section class="panel"><p class="empty-inline">${empty}</p></section>`);
     body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { apTab = b.dataset.tab; reload(); }));
     bindApprovalActions(body, list, reload);
-    const rn = body.querySelector('#rule-new'); if (rn) rn.addEventListener('click', () => ruleForm(reload));
-    body.querySelectorAll('[data-off]').forEach(b => b.addEventListener('click', () => modal('Wyłącz regułę', '<p>Po wyłączeniu operacje tego typu znów będą czekać na ręczną decyzję.</p>',
-      { submit: 'Wyłącz', danger: true, onSubmit: async () => { await api('approval-rules/' + b.dataset.off + '/wylacz', {}); toast('Reguła wyłączona.'); reload(); } })));
-  }
-  async function ruleForm(after) {
-    const M = await meta();
-    const types = Object.entries(M.operations).filter(([, o]) => o.level === 2 && o.reversible);
-    const until = dayPlus(30);
-    modal('Nowa reguła poziomu 3', `
-      <p class="muted">Tylko operacje odwracalne. Operacje powyżej limitu nadal trafią do ręcznej akceptacji.</p>
-      ${field('r-type', 'Operacja', `<select id="r-type" name="operation_type">${types.map(([k, o]) => `<option value="${k}">${esc(o.label)}</option>`).join('')}</select>`)}
-      <div class="field-row">
-        ${field('r-max', 'Maksymalna kwota', `<input id="r-max" name="max_amount" type="number" min="0.01" step="0.01" required>`)}
-        ${field('r-cur', 'Waluta', `<select id="r-cur" name="currency">${['PLN', 'EUR', 'USD'].map(c => `<option>${c}</option>`).join('')}</select>`)}
-      </div>
-      <div class="field-row">
-        ${field('r-day', 'Limit operacji dziennie', `<input id="r-day" name="max_per_day" type="number" min="1" max="100" value="5" required>`)}
-        ${field('r-until', 'Ważna do', `<input id="r-until" name="valid_until" type="date" min="${today()}" value="${until}" required>`)}
-      </div>
-      ${field('r-desc', 'Opis (zakres, warunki)', `<input id="r-desc" name="description" maxlength="500">`)}`,
-    { submit: 'Utwórz regułę', onSubmit: async f => {
-      await api('approval-rules', { operation_type: val(f, 'operation_type'), max_amount: val(f, 'max_amount'), currency: val(f, 'currency'), max_per_day: val(f, 'max_per_day'), valid_until: val(f, 'valid_until'), description: val(f, 'description') });
-      toast('Reguła utworzona.'); after();
-    } });
   }
 
   // ---------- Security & Audit ----------
@@ -830,6 +773,8 @@
     admin: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
     postep: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
     rozmowy: '<path d="M21 16.5v3a2 2 0 0 1-2.2 2 19.5 19.5 0 0 1-8.5-3 19 19 0 0 1-5.8-5.8 19.5 19.5 0 0 1-3-8.6A2 2 0 0 1 3.5 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.7a2 2 0 0 1-.5 2.1L7.5 9.8a15.5 15.5 0 0 0 5.8 5.8l1.3-1.3a2 2 0 0 1 2.1-.4c.8.3 1.8.6 2.7.7a2 2 0 0 1 1.6 1.9z"/>',
+    czat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>',
+    megafon: '<path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>',
     zgloszenia: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
     integracja: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     zlecenia: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
@@ -854,7 +799,7 @@
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', views: '<path d="M4 6h16M4 12h10M4 18h6"/>', all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
   };
   const IC_PATH = { '/command-center': 'pulpit', '/zadania': 'ok', '/wnioski': 'dokumenty', '/akceptacje': 'zatwierdz', '/crm': 'klienci', '/finanse': 'wyniki',
-    '/wiedza': 'wiedza', '/komunikacja': 'rozmowy', '/bi': 'analityka', '/ai-board': 'ai', '/ai-workforce': 'ai', '/karta-wynikow': 'rentownosc',
+    '/wiedza': 'wiedza', '/komunikacja': 'czat', '/bi': 'analityka', '/ai-board': 'ai', '/ai-workforce': 'ai', '/karta-wynikow': 'rentownosc',
     '/ustawienia-ai': 'admin', '/automatyzacje': 'przeplywy', '/bezpieczenstwo': 'polisy', '/konta': 'kartoteka', '/odczyty': 'odczyty',
     '/moje-serwisy': 'serwisy', '/moje-montaze': 'harmonogram', '/pulpit-wlasciciela': 'wyniki', '/moj-czas': 'czas', '/finanse-firmy': 'naleznosci',
     '/magazyn': 'stany', '/pracownicy': 'nieobecnosci', '/szkolenia': 'postep' };
@@ -1077,5 +1022,31 @@
 
   window.MXT_UI = { delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
 
-  window.MXT_MODULES = { routes: ROUTES, render, menu, register };
+  // Połączenie kilku modułów w jeden z zakładkami (np. „Agenci AI”). Dawne adresy prowadzą do właściwej zakładki.
+  // parts: [[klucz, nazwa zakładki, dawna ścieżka]] – każda część zachowuje swoje uprawnienie i sposób wyświetlania.
+  function combine(main, title, perm, parts, { admin = false } = {}) {
+    const subs = parts.map(([k, label, p]) => ({ k, label, p, def: ROUTES[p] })).filter(s => s.def);
+    let cur = subs[0].k;
+    async function renderCombo(root, path, alive) {
+      const s0 = subs.find(x => x.p === path);
+      if (path !== main) { if (s0) cur = s0.k; history.replaceState({}, '', main + location.search); }
+      const avail = subs.filter(s => allowed(me(), s.def));
+      const s = avail.find(x => x.k === cur) || avail[0]; cur = s.k;
+      await s.def.render(root, main, alive);
+      if (!alive()) return;
+      const h = root.querySelector('.ws-title'); if (h) h.textContent = title;
+      const crumb = root.querySelector('.ws-crumbs b'); if (crumb) crumb.textContent = title;
+      const body = root.querySelector('#mod-body');
+      if (body && avail.length > 1 && !body.querySelector(':scope > .combo-tabs')) {
+        body.insertAdjacentHTML('afterbegin', `<div class="seg combo-tabs" role="tablist">${avail.map(x => `<button type="button" role="tab" class="seg-b${x.k === cur ? ' seg-on' : ''}" aria-selected="${x.k === cur}" data-combo="${x.k}">${esc(x.label)}</button>`).join('')}</div>`);
+        body.querySelectorAll('[data-combo]').forEach(b => b.addEventListener('click', () => { cur = b.dataset.combo; render(main, root); }));
+      }
+    }
+    for (const s of subs) {
+      ROUTES[s.p] = { title, perm, render: renderCombo, admin };
+      if (s.p !== main) { const i = TABS.indexOf(s.p); if (i >= 0) TABS.splice(i, 1); const j = MENU_EXTRA.indexOf(s.p); if (j >= 0) MENU_EXTRA.splice(j, 1); }
+    }
+  }
+
+  window.MXT_MODULES = { routes: ROUTES, render, menu, register, combine };
 })();

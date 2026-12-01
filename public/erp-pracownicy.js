@@ -139,5 +139,6 @@
   }
 
   window.MXT_MODULES.register('/pracownicy', { title: 'Pracownicy', perm: 'employees.manage', render: page, ws: true }, { menu: true });
-  window.MXT_MODULES.register('/moj-czas', { title: 'Mój czas pracy', perm: 'time.own', render: myTime }, { menu: true });
+  // „Mój czas pracy” – usunięty z menu (01.12.2026); adres zostaje dla starych linków.
+  window.MXT_MODULES.register('/moj-czas', { title: 'Mój czas pracy', perm: 'time.own', render: myTime });
 })();

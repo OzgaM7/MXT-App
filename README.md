@@ -14,15 +14,21 @@ Rozbudowa istniejącej aplikacji o pełne zarządzanie firmą: trzy obszary dzia
 założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN.md). Wdrożenie, kopie zapasowe i wycofanie:
 [`docs/WDROZENIE-ERP.md`](docs/WDROZENIE-ERP.md).
 
+**Uproszczenia 01.12.2026:** Approval Center = jedna zakładka dla wszystkich (wnioski z priorytetem normalny/pilny, odpowiedź pisemna,
+usuwanie przez administratora, bez reguł i poziomów w interfejsie); „Mój czas pracy” poza menu; jeden moduł **Finanse** zamiast Finance
+Intelligence i Finansów firmy; **Communication Hub** jako komunikator pracowników (wiadomości 1:1 widoczne tylko dla nadawcy i odbiorcy,
+komunikaty do wszystkich od administratora, powiadomienia; tabele `chat_messages`, `chat_broadcast_reads` – migracja 029); agenci AI w dwóch
+modułach: **Agenci AI** (zespół, Zarząd AI, karta wyników) i **Ustawienia AI** (ustawienia, automatyzacje) – dawne adresy prowadzą do zakładek.
+
 | Obszar / moduł | Adres | Najważniejsze funkcje |
 |---|---|---|
 | Ciepłomierze i podzielniki | `/dzial/podzielniki-i-montaze` | harmonogram montaży, wspólny rejestr zleceń (montaże, serwisy, odczyty), serwisy z kontrolą przydziału w 14 dni, odczyty per urządzenie, projekty z budżetem i protokołem miesięcznym, budynki i lokale, kartoteka urządzeń, pulpit działu |
 | Ubezpieczenia | `/dzial/ubezpieczenia` | wyłącznie rejestr podpisanych polis: zysk = kwota × marża / 100 (frontend, backend, baza), przypomnienie 30 dni przed końcem ochrony (Europe/Warsaw, bez duplikatów), polisy do odnowienia, odnowienie po potwierdzeniu, pulpit. Kwota polisy nie jest przychodem MXT |
 | Sprzedaż części samochodowych | `/dzial/sprzedaz-czesci-i-eksport` | zamówienia (rezerwacja → WZ → faktura → zapłata), zwroty i reklamacje, produkty z zamiennikami i marżą, analityka; dotychczasowe oferty, kalkulacje walutowe, dokumenty eksportowe |
 | Magazyn i zakupy | `/magazyn` | wiele magazynów, dokumenty PZ/WZ/RW/ZW/MM/INW, rezerwacje, minima, dostawcy, zamówienia zakupu z propozycjami z minimów |
-| Finanse firmy | `/finanse-firmy` | wyniki działów, należności z wiekowaniem, zobowiązania, zapłaty, przepływy, eksport XLSX dla księgowości, stan integracji |
+| Finanse (dawne Finance Intelligence + Finanse firmy) | `/finanse` | Podsumowanie (wyniki działów), Przychody i koszty (wpisy, faktury, zapłaty, anulowanie), Należności z wiekowaniem, Zobowiązania, plik XLSX dla księgowości. Dawny adres `/finanse-firmy` prowadzi tutaj |
 | Pulpit właściciela | `/pulpit-wlasciciela` | cała firma w okresie, alerty z linkami, operacje, polisy, części, magazyn, obciążenie zespołu |
-| Pracownicy, Mój czas pracy | `/pracownicy`, `/moj-czas` | kartoteka i stawki, nieobecności, ewidencja czasu (koszt robocizny) |
+| Pracownicy | `/pracownicy` | kartoteka i stawki, nieobecności, ewidencja czasu (koszt robocizny). „Mój czas pracy” usunięty z menu (01.12.2026) |
 | CRM, wyszukiwanie, widoki | Ctrl+K | karta klienta 360°, globalne wyszukiwanie, zapisane widoki list |
 
 **Role:** administrator, właściciel, kierownik, pracownik biurowy (użytkownik), rozliczający, księgowość, magazynier,
@@ -229,7 +235,7 @@ Baza w Supabase (`DATABASE_URL`, `DATABASE_SSL=1`), aplikacja na hostingu obsłu
 | Moduł | Adres | Kto |
 |---|---|---|
 | Automatyzacje: dzienny raport zarządu, reguły zdarzenie → działanie, integracje n8n i poczty, stan poczty i kolejki | `/automatyzacje` | administratorzy (uprawnienie `automations.manage`) |
-| Communication Hub: skrzynka (e-maile od klientów), wysyłka e-mail, szkice odpowiedzi agentów, rozmowy agentów | `/komunikacja` | wszyscy |
+| Communication Hub: wiadomości prywatne między pracownikami, komunikaty administratora do wszystkich; dla biura zakładka „Poczta od klientów” (e-maile, szkice odpowiedzi agentów) | `/komunikacja` | wszyscy |
 | Business Intelligence: trendy 12 miesięcy i wskaźniki | `/bi` | wszyscy |
 | Karta wyników agentów: skuteczność, zatwierdzone operacje, oceny pracowników, koszty | `/karta-wynikow` | wszyscy (podgląd) |
 
@@ -536,8 +542,7 @@ Pozycje tylko dla administratorów mają oznaczenie „admin”.
 |---|---|---|
 | Command Center: KPI, alerty, moje zadania, oczekujące decyzje, mapa modułów | `/command-center` | wszyscy |
 | Zadania: zlecanie, przypisywanie, statusy, terminy, filtry | `/zadania` | wszyscy |
-| Moje wnioski: zgłoszenia operacji do akceptacji, wykonanie po zgodzie | `/wnioski` | wszyscy |
-| Approval Center: decyzje, historia, reguły poziomu 3, poziomy uprawnień | `/akceptacje` | administratorzy |
+| Approval Center: wnioski (temat, opis, kwota, priorytet normalny/pilny); administrator / właściciel akceptuje lub odrzuca z odpowiedzią pisemną i może usuwać wnioski. Dawny adres `/wnioski` prowadzi tutaj | `/akceptacje` | wszyscy (decyzje: administrator / właściciel) |
 | Security & Audit: rejestr operacji, wyłącznik wszystkich agentów, macierz uprawnień | `/bezpieczenstwo` | administratorzy |
 | Ustawienia AI: już chronione uprawnieniem, konfiguracja agentów w etapie 2 | `/ustawienia-ai` | administratorzy |
 

@@ -428,6 +428,81 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       r = await call('tasks', { title: '[T-AUD] Zadanie dla siebie', assignee_id: AD.id }, AD.c); eq((await nots(AD.id, 'zadanie.przydzial', r.j.id)).length, 0, 'zadanie przypisane sobie – bez powiadomienia');
     }
 
+    // ---------- N14: Approval Center – wnioski wszystkich pracowników, priorytet, odpowiedź pisemna, usuwanie ----------
+    {
+      const PR = await mk('taud.pracownik', 'pracownik');
+      let r = await call('approvals', { title: '[T-AUD] Urlop 10–14.12', description: 'Urlop wypoczynkowy', priority: 'pilny' }, PR.c);
+      eq(r.s, 201, 'Pracownik składa wniosek (rola Pracownik ma dostęp)');
+      const W1 = r.j;
+      ok(W1.operation_type === 'wniosek' && W1.status === 'oczekuje' && W1.payload.priorytet === 'pilny', 'wniosek: typ „wniosek”, oczekuje, priorytet pilny');
+      const nAd = (await pool.query(`SELECT * FROM notifications WHERE user_id = $1 AND kind = 'wniosek.nowy' AND related_id = $2`, [AD.id, W1.id])).rows;
+      ok(nAd.length === 1 && /PILNY/.test(nAd[0].title) && nAd[0].link === '/akceptacje', 'administrator dostaje powiadomienie o pilnym wniosku');
+      r = await call('approvals', { title: '[T-AUD] Zakup wiertarki', amount: 450 }, PR.c); eq(r.s, 201, 'drugi wniosek (normalny, z kwotą)');
+      const W2 = r.j; eq(W2.payload.priorytet, 'normalny', 'domyślny priorytet: normalny');
+      r = await call('approvals?status=oczekuje', null, AD.c);
+      const iP = r.j.findIndex(x => x.id === W1.id), iN = r.j.findIndex(x => x.id === W2.id);
+      ok(iP >= 0 && iN >= 0 && iP < iN, 'administrator: pilne na górze listy oczekujących');
+      ok(r.j.find(x => x.id === W1.id).requested_by_label === '[T-AUD] taud.pracownik', 'lista pokazuje imię i nazwisko zgłaszającego');
+      eq((await call('approvals?status=oczekuje', null, PR.c)).s, 403, 'pracownik nie widzi cudzych wniosków');
+      eq((await call('approvals/' + W1.id + '/decyzja', { decision: 'zatwierdz', version: W1.version }, PR.c)).s, 403, 'pracownik nie zatwierdza');
+      eq((await call('approvals/' + W1.id + '/decyzja', { decision: 'zatwierdz', version: W1.version }, KR.c)).s, 403, 'kierownik nie zatwierdza (tylko administrator / właściciel)');
+      r = await call('approvals/' + W2.id, { priority: 'pilny', title: '[T-AUD] Zakup wiertarki Bosch' }, PR.c, 'PATCH');
+      ok(r.s === 200 && r.j.payload.priorytet === 'pilny' && r.j.version === 2, 'zgłaszający zmienia wniosek i priorytet (nowa wersja)');
+      r = await call('approvals/' + W1.id + '/decyzja', { decision: 'zatwierdz', version: W1.version, note: 'Zgoda, miłego urlopu.' }, AD.c);
+      ok(r.s === 200 && r.j.status === 'zatwierdzona' && r.j.decision_note === 'Zgoda, miłego urlopu.', 'administrator akceptuje z odpowiedzią pisemną');
+      const nPr = (await pool.query(`SELECT * FROM notifications WHERE user_id = $1 AND kind = 'wniosek.decyzja' AND related_id = $2`, [PR.id, W1.id])).rows;
+      ok(nPr.length === 1 && /zaakceptowany/.test(nPr[0].title) && /miłego urlopu/.test(nPr[0].body), 'pracownik dostaje odpowiedź (powiadomienie z treścią)');
+      r = await call('approvals/' + W2.id + '/decyzja', { decision: 'odrzuc', version: 2, note: 'Mamy wiertarkę w magazynie.' }, AD.c); eq(r.j.status, 'odrzucona', 'odrzucenie z odpowiedzią');
+      r = await call('approvals/moje', null, PR.c);
+      ok(r.j.some(x => x.id === W2.id && x.decision_note === 'Mamy wiertarkę w magazynie.' && x.decided_by_name), 'pracownik widzi odpowiedź i kto zdecydował');
+      eq((await call('approvals/' + W2.id, null, PR.c, 'DELETE')).s, 403, 'pracownik nie usuwa wniosków');
+      eq((await call('approvals/' + W2.id, null, KR.c, 'DELETE')).s, 403, 'kierownik nie usuwa wniosków');
+      r = await call('approvals/' + W2.id, null, AD.c, 'DELETE'); eq(r.s, 200, 'administrator usuwa wniosek');
+      eq((await pool.query('SELECT count(*)::int n FROM approvals WHERE id = $1', [W2.id])).rows[0].n, 0, 'wniosek usunięty z bazy (razem z historią)');
+      ok((await pool.query(`SELECT 1 FROM audit_logs WHERE action = 'operacja.usuniecie' AND resource_id = $1`, [W2.id])).rows.length === 1, 'usunięcie zapisane w dzienniku audytu');
+      eq((await call('approvals/' + W2.id, null, AD.c, 'DELETE')).s, 404, 'ponowne usunięcie: 404');
+      const M = (await call('me', null, PR.c)).j;
+      ok(M.permissions.includes('approvals.request') && M.permissions.includes('chat.use') && !M.permissions.includes('chat.broadcast'), 'Pracownik: wnioski i komunikator, bez komunikatów do wszystkich');
+      T.pr = PR;
+    }
+
+    // ---------- N15: Communication Hub – wiadomości prywatne i komunikaty do wszystkich ----------
+    {
+      const PR = T.pr;
+      let r = await call('czat', null, PR.c);
+      ok(r.s === 200 && r.j.people.some(p => p.id === AD.id) && !r.j.people.some(p => p.id === PR.id) && r.j.can_broadcast === false, 'lista osób (bez siebie), pracownik bez komunikatów');
+      r = await call('czat/z/' + AD.id, { body: '[T-AUD] Dzień dobry, czy jutro jest montaż?' }, PR.c); eq(r.s, 201, 'pracownik pisze do administratora');
+      r = await call('czat/z/' + AD.id, { body: '[T-AUD] I jeszcze pytanie o klucze.' }, PR.c); eq(r.s, 201, 'druga wiadomość');
+      eq((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'czat.wiadomosc' AND link = $2`, [AD.id, '/komunikacja?z=' + PR.id])).rows[0].n, 1,
+        'jedno powiadomienie na serię nieprzeczytanych wiadomości');
+      r = await call('czat', null, AD.c); const me = r.j.people.find(p => p.id === PR.id);
+      ok(me && me.unread === 2 && /klucze/.test(me.last_body) && r.j.people[0].id === PR.id, 'odbiorca: 2 nieprzeczytane, ostatnia wiadomość, rozmowa na górze listy');
+      r = await call('czat/z/' + PR.id, null, AD.c);
+      ok(r.s === 200 && r.j.messages.length === 2 && r.j.messages[0].body.includes('Dzień dobry'), 'rozmowa: wiadomości w kolejności');
+      eq((await call('czat', null, AD.c)).j.people.find(p => p.id === PR.id).unread, 0, 'po otwarciu rozmowy – przeczytane');
+      r = await call('czat/z/' + PR.id, { body: '[T-AUD] Tak, o 8:00.' }, AD.c); eq(r.s, 201, 'odpowiedź administratora');
+      r = await call('czat/z/' + PR.id, null, KR.c);
+      ok(r.s === 200 && r.j.messages.length === 0, 'osoba trzecia (kierownik) nie widzi cudzej rozmowy');
+      eq((await call('czat/z/' + PR.id, { body: '   ' }, AD.c)).s, 400, 'pusta wiadomość: 400');
+      eq((await call('czat/z/' + AD.id, { body: 'x'.repeat(4001) }, PR.c)).s, 400, 'za długa wiadomość: 400');
+      eq((await call('czat/z/' + PR.id, { body: 'do siebie' }, PR.c)).s, 400, 'nie można pisać do siebie');
+      eq((await call('czat/z/not-a-uuid', { body: 'x' }, PR.c)).s, 400, 'nieprawidłowy odbiorca: 400');
+      eq((await call('czat/komunikaty', { body: '[T-AUD] Komunikat' }, PR.c)).s, 403, 'pracownik nie wysyła komunikatów do wszystkich');
+      eq((await call('czat/komunikaty', { body: '[T-AUD] Komunikat' }, KR.c)).s, 403, 'kierownik nie wysyła komunikatów do wszystkich');
+      r = await call('czat/komunikaty', { body: '[T-AUD] Jutro zebranie o 7:30 w biurze.' }, AD.c);
+      ok(r.s === 201 && r.j.recipients > 0, 'administrator wysyła komunikat do wszystkich');
+      const BC = r.j;
+      ok((await pool.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'czat.komunikat' AND link = '/komunikacja?k=1'`, [PR.id])).rows.length === 1, 'pracownik dostaje powiadomienie o komunikacie');
+      eq((await call('czat/nieprzeczytane', null, PR.c)).j.komunikaty >= 1, true, 'nieprzeczytany komunikat');
+      r = await call('czat/komunikaty', null, PR.c);
+      ok(r.j.some(x => x.id === BC.id && x.sender_name) && r.j.every(x => x.read_count === undefined), 'pracownik czyta komunikat (bez statystyk odczytu)');
+      eq((await call('czat/nieprzeczytane', null, PR.c)).j.komunikaty, 0, 'po otwarciu – komunikaty przeczytane');
+      r = await call('czat/komunikaty', null, AD.c); ok(r.j.find(x => x.id === BC.id).read_count >= 1, 'administrator widzi liczbę odczytów');
+      eq((await call('czat/komunikaty/' + BC.id, null, PR.c, 'DELETE')).s, 403, 'pracownik nie usuwa komunikatu');
+      eq((await call('czat/komunikaty/' + BC.id, null, AD.c, 'DELETE')).s, 200, 'administrator usuwa komunikat');
+      eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE id = $1', [BC.id])).rows[0].n, 0, 'komunikat usunięty');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');
@@ -530,6 +605,10 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await q('DELETE FROM buildings WHERE id = ANY($1::uuid[])', [T.buildings]);
     await q('DELETE FROM customers WHERE id = ANY($1::uuid[]) OR created_by = ANY($2::uuid[])', [T.customers, users]);
     await q('DELETE FROM notifications WHERE user_id = ANY($1::uuid[])', [users]);
+    await q(`DELETE FROM notifications WHERE kind = 'czat.komunikat' AND title LIKE 'Komunikat: [T-AUD]%'`);
+    await q(`DELETE FROM notifications WHERE related_type = 'approval' AND related_id IN (SELECT id FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[]))`, [users]);
+    await q(`DELETE FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[])`, [users]);
+    await q('DELETE FROM chat_messages WHERE sender_id = ANY($1::uuid[]) OR recipient_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM tasks WHERE created_by = ANY($1::uuid[])', [users]);
     await q('DELETE FROM sessions WHERE user_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM users WHERE id = ANY($1::uuid[])', [users]);

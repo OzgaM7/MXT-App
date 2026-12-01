@@ -76,7 +76,7 @@
   const DIR = { przychodzaca: 'Przychodząca', wychodzaca: 'Wychodząca', wewnetrzna: 'Wewnętrzna' };
   const CH = { email: 'E-mail', telefon: 'Telefon', spotkanie: 'Spotkanie', notatka: 'Notatka', system: 'System' };
   const MAIL_ST = { do_wyslania: 'W kolejce', wyslany: 'Wysłany', symulowany: 'Tryb testowy', blad: 'Błąd' };
-  let chTab = 'skrzynka', chFilter = { kierunek: '', nieprzypisane: '' };
+  const chFilter = { kierunek: '', nieprzypisane: '' };
   async function composeForm(pre, after) {
     const [cust, kb] = await Promise.all([api('klienci'), api('wiedza').catch(() => [])]);
     modal(pre && pre.subject ? 'Odpowiedź do klienta' : 'Nowa wiadomość e-mail', `
@@ -92,16 +92,11 @@
       toast(r.configured ? 'Wiadomość w kolejce wysyłki.' : 'Zapisano (tryb testowy poczty – bez konfiguracji SMTP).'); if (after) after();
     } });
   }
-  async function chPage(root, path, alive) {
-    const body = U().frame(root, path, 'Communication Hub', 'Korespondencja z klientami, wysyłka e-mail i rozmowy agentów.', '<button type="button" class="btn btn-primary" id="ch-new">Nowa wiadomość</button>');
-    const reload = () => U().render(path, root);
-    root.querySelector('#ch-new').addEventListener('click', () => composeForm(null, reload));
-    const tabs = [['skrzynka', 'Skrzynka'], ['wysylka', 'Wysyłka e-mail'], ['agenci', 'Rozmowy agentów']];
-    let html = `<div class="seg" role="tablist">${tabs.map(([k, v]) => `<button type="button" role="tab" class="seg-b${chTab === k ? ' seg-on' : ''}" aria-selected="${chTab === k}" data-cht="${k}">${v}</button>`).join('')}</div>`;
-    if (chTab === 'skrzynka') {
+  // Poczta od klientów (dawna „Skrzynka” Communication Hub) – część Communication Hub dla biura (public/czat.js).
+  async function customerMail(body, reload, alive) {
       const list = await api('komunikacja?' + new URLSearchParams(Object.entries(chFilter).filter(([, v]) => v)));
       if (!alive()) return;
-      html += `<form class="toolbar" id="chf"><label class="visually-hidden" for="chk">Kierunek</label><select id="chk" name="kierunek" class="select-sm"><option value="">Wszystkie</option>${Object.entries(DIR).map(([k, v]) => `<option value="${k}"${chFilter.kierunek === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+      let html = `<div class="panel-head"><p class="muted small">E-maile od klientów i korespondencja zapisana w CRM.</p><button type="button" class="btn btn-secondary btn-sm" id="ch-new">Nowa wiadomość e-mail</button></div><form class="toolbar" id="chf"><label class="visually-hidden" for="chk">Kierunek</label><select id="chk" name="kierunek" class="select-sm"><option value="">Wszystkie</option>${Object.entries(DIR).map(([k, v]) => `<option value="${k}"${chFilter.kierunek === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="toggle small"><input type="checkbox" name="nieprzypisane"${chFilter.nieprzypisane ? ' checked' : ''}> <span>Tylko nieprzypisane do klienta</span></label><button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
         <section class="panel">${list.length ? `<ol class="inbox">${list.map(m => `<li class="msg msg-${esc(m.direction)}">
           <div class="msg-head"><b>${esc(m.subject || '(bez tematu)')}</b>${m.mail_status ? chip(m.mail_status === 'wyslany' ? 'ok' : m.mail_status === 'blad' ? 'deny' : 'soon', MAIL_ST[m.mail_status]) : ''}</div>
@@ -110,6 +105,7 @@
           <div class="ap-actions">${m.direction === 'przychodzaca' ? `<button type="button" class="btn btn-secondary btn-sm" data-draft="${m.id}">Szkic odpowiedzi (agent AI)</button><button type="button" class="btn btn-ghost btn-sm" data-reply="${m.id}">Odpowiedz</button>` : ''}
             ${!m.customer_id ? `<button type="button" class="btn btn-ghost btn-sm" data-assign="${m.id}">Przypisz do klienta</button>` : ''}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Brak wiadomości. E-maile od klientów trafiają tu przez integrację skrzynki (Automatyzacje → Integracje).</p>'}</section>`;
       body.innerHTML = html;
+      body.querySelector('#ch-new').addEventListener('click', () => composeForm(null, reload));
       body.querySelector('#chf').addEventListener('submit', e => { e.preventDefault(); chFilter.kierunek = val(e.target, 'kierunek'); chFilter.nieprzypisane = e.target.elements.nieprzypisane.checked ? '1' : ''; reload(); });
       body.querySelectorAll('[data-draft]').forEach(b => b.addEventListener('click', async () => {
         b.disabled = true; b.textContent = 'Agent przygotowuje szkic…';
@@ -120,27 +116,7 @@
       body.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', async () => { const cust = await api('klienci');
         modal('Przypisz wiadomość do klienta', field('as-c', 'Klient', `<select id="as-c" name="customer_id" required>${opts(cust, null, c => c.name, c => c.id, '– wybierz –')}</select>`) + '<p class="muted small">Nowego klienta dodasz w CRM.</p>',
           { submit: 'Przypisz', onSubmit: async f => { await api(`komunikacja/${b.dataset.assign}/przypisz`, { customer_id: val(f, 'customer_id') }); toast('Przypisano.'); reload(); } }); }));
-    } else if (chTab === 'wysylka') {
-      const d = await api('komunikacja/wysylka');
-      if (!alive()) return;
-      html += `${d.configured ? '' : '<p class="notice notice-test"><b>Tryb testowy poczty.</b> Serwer nie ma konfiguracji SMTP – wiadomości są zapisywane, ale nie wychodzą. Konfigurację ustawia administrator serwera (SMTP_HOST, SMTP_FROM …).</p>'}
-        <section class="panel">${table(['Utworzono', 'Do', 'Temat', 'Klient', 'Załączniki', 'Status'], d.items.map(m => `<tr><td class="nowrap">${esc(fdt(m.created_at))}</td><td class="small">${esc(m.to_addr)}</td><td>${esc(m.subject)}</td><td>${esc(m.customer_name || '–')}</td><td class="num">${esc(m.attachments)}</td>
-          <td>${chip(m.status === 'wyslany' ? 'ok' : m.status === 'blad' ? 'deny' : m.status === 'symulowany' ? 'soon' : 'oczekuje', MAIL_ST[m.status])}${m.error ? `<div class="small txt-danger">${esc(m.error)}</div>` : ''}${m.sent_at ? `<div class="muted small">${esc(fdt(m.sent_at))}</div>` : ''}</td></tr>`), 'Brak wysłanych wiadomości.')}</section>`;
-      body.innerHTML = html;
-    } else {
-      const d = await api('komunikacja/agenci');
-      if (!alive()) return;
-      html += `<section class="panel"><h2 class="panel-title">Ostatnie wyniki pracy agentów</h2>${d.runs.length ? `<ol class="protocol">${d.runs.map(x => `<li class="pc">${U().avatar(x)}<div class="pc-body">
-          <p class="pc-head"><b>${esc(x.display_name)}</b> <span class="muted small">${esc(x.kind === 'raport' ? 'Raport' : 'Zadanie')} · ${esc(x.input_summary)} · ${esc(fdt(x.created_at))}${x.user_login ? ' · zlecił ' + esc(x.user_login) : ''}${x.mode === 'test' ? ' · tryb testowy' : ''}</span></p>
-          ${U().pre(x.output)}${rateBar(x.id, x.my_rating)}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Agenci jeszcze nie pracowali nad zadaniami.</p>'}</section>
-        <section class="panel"><h2 class="panel-title">Posiedzenia Zarządu AI</h2>${d.meetings.length ? `<ul class="tool-list">${d.meetings.map(m => `<li><button type="button" class="linkish" data-gom>${esc(m.topic)}</button> <span class="muted small">${esc(fdt(m.created_at))}</span></li>`).join('')}</ul>` : '<p class="empty-inline">Brak posiedzeń.</p>'}</section>`;
-      body.innerHTML = html;
-      bindRate(body);
-      body.querySelectorAll('[data-gom]').forEach(b => b.addEventListener('click', () => U().go('/ai-board')));
-    }
-    body.querySelectorAll('[data-cht]').forEach(b => b.addEventListener('click', () => { chTab = b.dataset.cht; reload(); }));
   }
-
   // ---------- oceny wyników pracy agentów ----------
   const rateBar = (runId, my) => `<div class="rate" data-run="${esc(runId)}"><span class="muted small">Oceń wynik:</span>
     <button type="button" class="btn btn-ghost btn-sm rate-b${my === 1 ? ' rate-on' : ''}" data-rate="1" aria-pressed="${my === 1}">Przydatny</button>
@@ -249,10 +225,14 @@
     box.querySelector('[name=action]').addEventListener('change', sync); box.querySelector('[name=event]').addEventListener('change', sync); sync();
   }
 
-  window.MXT_ETAP4 = { rateBar, bindRate };
+  window.MXT_ETAP4 = { rateBar, bindRate, customerMail, composeForm };
   const reg = window.MXT_MODULES.register;
-  reg('/komunikacja', { title: 'Communication Hub', perm: 'tasks.use', render: chPage }, { tab: true, after: '/wiedza' });
-  reg('/bi', { title: 'Business Intelligence', perm: 'finance.view', render: biPage }, { tab: true, after: '/komunikacja' });
+  // Communication Hub – public/czat.js (komunikator pracowników, komunikaty, poczta od klientów).
+  reg('/bi', { title: 'Business Intelligence', perm: 'finance.view', render: biPage }, { tab: true, after: '/wiedza' });
   reg('/karta-wynikow', { title: 'Karta wyników agentów', perm: 'command.view', render: scorecardPage }, { tab: true, after: '/ai-workforce' });
   reg('/automatyzacje', { title: 'Automatyzacje', perm: 'automations.manage', render: autoPage, admin: true }, { tab: true });
+  // Agenci AI – 2 moduły zamiast 5: „Agenci AI” (zespół, zarząd, karta wyników) i „Ustawienia AI” (ustawienia, automatyzacje).
+  const combine = window.MXT_MODULES.combine;
+  combine('/ai-workforce', 'Agenci AI', 'command.view', [['zespol', 'Zespół agentów', '/ai-workforce'], ['zarzad', 'Zarząd AI', '/ai-board'], ['wyniki', 'Karta wyników', '/karta-wynikow']]);
+  combine('/ustawienia-ai', 'Ustawienia AI', 'ai.settings', [['ustawienia', 'Ustawienia', '/ustawienia-ai'], ['automatyzacje', 'Automatyzacje', '/automatyzacje']], { admin: true });
 })();

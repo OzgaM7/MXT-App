@@ -54,8 +54,8 @@ r.get('/wlasciciel', requirePerm('owner.dashboard'), wrap(async (req, res) => {
   const alerts = [], add = (level, text, link) => alerts.push({ level, text, link });
   if (ops.zlecenia_po_terminie) add('krytyczny', `Zlecenia po terminie: ${ops.zlecenia_po_terminie}`, '/dzial/podzielniki-i-montaze?tab=zlecenia');
   if (ops.serwisy_po_terminie_przydzialu) add('krytyczny', `Serwisy bez przydziału po 14 dniach: ${ops.serwisy_po_terminie_przydzialu}`, '/dzial/podzielniki-i-montaze?tab=serwisy');
-  if (rec.po_terminie) add('ostrzezenie', `Należności po terminie: ${zl(rec.po_terminie)}`, '/finanse-firmy?tab=naleznosci');
-  if (pay.po_terminie) add('ostrzezenie', `Zobowiązania po terminie: ${zl(pay.po_terminie)}`, '/finanse-firmy?tab=zobowiazania');
+  if (rec.po_terminie) add('ostrzezenie', `Należności po terminie: ${zl(rec.po_terminie)}`, '/finanse?tab=naleznosci');
+  if (pay.po_terminie) add('ostrzezenie', `Zobowiązania po terminie: ${zl(pay.po_terminie)}`, '/finanse?tab=zobowiazania');
   if (pol.konczy_30) add('info', `Polisy kończące się w 30 dni: ${pol.konczy_30}${rem.nowe ? ` (przypomnienia do obsłużenia: ${rem.nowe})` : ''}`, '/dzial/ubezpieczenia?tab=odnowienia');
   if (stock.ponizej_minimum) add('info', `Pozycje magazynowe poniżej minimum: ${stock.ponizej_minimum}`, '/magazyn');
   if (ops.do_rozliczenia) add('info', `Zlecenia wykonane do rozliczenia: ${ops.do_rozliczenia}`, '/dzial/podzielniki-i-montaze?tab=zlecenia');
