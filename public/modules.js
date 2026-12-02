@@ -181,7 +181,7 @@
         ${a.amount != null ? `<div class="ap-amount">${esc(money(a.amount, a.currency))}</div>` : ''}
       </div>
       <h3 class="ap-title">${esc(a.title)}</h3>
-      ${a.description ? `<p class="ap-desc">${esc(a.description)}</p>` : ''}
+      ${a.description ? (a.requested_by_type === 'agent' ? `<div class="ap-desc ap-desc-ai">${pre(a.description)}</div>` : `<p class="ap-desc">${esc(a.description)}</p>`) : ''}
       <p class="ap-who muted small">${esc(a.requested_by_label || a.requested_by)}${a.requested_by_type === 'agent' ? ' (agent AI)' : ''} · ${esc(fdt(a.created_at))}${a.decided_at ? ` · decyzja: ${esc(a.decided_by_name || 'automatycznie')}, ${esc(fdt(a.decided_at))}` : ''}</p>
       ${a.decision_note ? `<div class="ap-note"><b>Odpowiedź:</b> ${esc(a.decision_note)}</div>` : ''}
       ${acts.length ? `<div class="ap-actions">${acts.join('')}</div>` : ''}
@@ -474,7 +474,28 @@
   const modeNote = mode => mode === 'live'
     ? '<div class="notice notice-live">Tryb rzeczywisty: agenci korzystają z modeli Claude. Wywołania są płatne i liczone w limitach kosztów.</div>'
     : '<div class="notice notice-test"><b>Tryb testowy.</b> Agenci odpowiadają treściami symulowanymi z danych systemu, bez wywołań modelu Claude i bez kosztów. Tryb rzeczywisty włącza administrator serwera (AI_MODE=live i klucz ANTHROPIC_API_KEY).</div>';
-  const pre = t => `<div class="ai-text">${esc(t)}</div>`;
+  // Tekst agenta AI: bezpieczny podzbiór formatowania (najpierw escape, potem nagłówki „Sekcja:”, listy, **pogrubienie**),
+  // żeby znaczniki Markdown nie pokazywały się jako gwiazdki. Treść promptów (podgląd wersji) – bez formatowania (plain).
+  const plain = t => `<div class="ai-text">${esc(t)}</div>`;
+  function pre(t) {
+    const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/__(.+?)__/g, '<strong>$1</strong>').replace(/\*\*/g, '')
+      .replace(/(^|[\s(])\*([^*\s](?:[^*]*?[^*\s])?)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>').replace(/`([^`]+)`/g, '<code>$1</code>');
+    let html = '', list = null, m;
+    const close = () => { if (list) { html += `</${list}>`; list = null; } };
+    for (const raw of esc(String(t == null ? '' : t)).replace(/\r/g, '').split('\n')) {
+      const l = raw.trimEnd();
+      if ((m = l.match(/^\s*[-*•–]\s+(.*)$/))) { if (list !== 'ul') { close(); html += '<ul>'; list = 'ul'; } html += `<li>${inline(m[1])}</li>`; continue; }
+      if ((m = l.match(/^\s*(\d{1,2})[.)]\s+(.*)$/))) { if (list !== 'ol') { close(); html += `<ol start="${Number(m[1])}">`; list = 'ol'; } html += `<li>${inline(m[2])}</li>`; continue; }
+      close();
+      if (!l.trim() || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) continue;
+      if ((m = l.match(/^\s*#{1,6}\s+(.*)$/)) || (m = l.match(/^\s*\*\*([^*]+?)\*\*:?\s*$/)) || (m = l.match(/^\s*([A-ZĄĆĘŁŃÓŚŹŻ][^.!?]{1,70}:)\s*$/))) {
+        html += `<p class="ai-h">${inline(m[1].replace(/\*\*/g, ''))}</p>`; continue;
+      }
+      html += `<p>${inline(l)}</p>`;
+    }
+    close();
+    return `<div class="ai-text ai-md">${html}</div>`;
+  }
 
   function orgChart(agents) {
     const by = id => agents.find(a => a.id === id);
@@ -719,7 +740,7 @@
       sec.hidden = false;
       sec.querySelectorAll('[data-vdiff]').forEach(b => b.addEventListener('click', () => {
         const v = vs.find(x => String(x.version) === b.dataset.vdiff), box = sec.querySelector('#vd-' + v.version);
-        box.innerHTML = v.is_current ? pre(v.prompt_text) : diffHtml(v.prompt_text, cur.prompt_text) + '<p class="muted small">„−” treść tej wersji usunięta w aktualnej, „+” dodana w aktualnej.</p>';
+        box.innerHTML = v.is_current ? plain(v.prompt_text) : diffHtml(v.prompt_text, cur.prompt_text) + '<p class="muted small">„−” treść tej wersji usunięta w aktualnej, „+” dodana w aktualnej.</p>';
         box.hidden = !box.hidden;
       }));
       sec.querySelectorAll('[data-vrest]').forEach(b => b.addEventListener('click', () => modal('Przywrócić wersję ' + b.dataset.vrest + '?', '<p>Treść tej wersji zostanie zapisana jako nowa, aktualna wersja promptu.</p>',

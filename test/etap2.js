@@ -160,6 +160,7 @@ const mock = http.createServer((req, res) => {
     eq(r.s, 200); eq(r.j.text, 'Odpowiedź modelu (atrapa).'); eq(r.j.mode, 'live');
     let q = seen[seen.length - 1];
     eq(q.body.model, 'claude-sonnet-5-5'); eq(q.body.output_config.effort, 'medium');
+    ok(JSON.stringify(q.body.system).includes('FORMA WYPOWIEDZI') && JSON.stringify(q.body.system).includes('Nie używaj gwiazdek'), 'forma wypowiedzi zarządu w prompcie systemowym (bez Markdown)');
     ok(!('temperature' in q.body), 'bez parametru temperature (Claude 5.5)');
     eq(q.body.fallbacks, 'default'); ok(String(q.headers['anthropic-beta']).includes('server-side-fallback-2026-07-01'), 'fallback po odmowie');
     ok(q.body.system.startsWith('ZASADY SYSTEMU MXT') && q.body.system.includes('PROMPT TESTOWY CEO'), 'zasady systemu + prompt roboczy');
