@@ -1505,3 +1505,5 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
   .rp-head .rp-acts .btn { flex: 1 1 auto; }
 }
 @media (max-width: 760px) { .rp-lt td.rp-na { display: none; } }
+.mt-head-r { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mt-del { color: var(--danger); }

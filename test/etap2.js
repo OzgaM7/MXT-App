@@ -110,6 +110,18 @@ const mock = http.createServer((req, res) => {
     ok((await pool.query(`SELECT count(*)::int AS n FROM agent_memory WHERE scope = 'korporacyjna' AND content LIKE '%[TEST] Druga ekipa%'`)).rows[0].n === 1, 'decyzja w pamięci korporacyjnej');
     await pool.query(`UPDATE agent_settings SET is_active = true WHERE agent_id = 'cso'`);
 
+    // --- usunięcie posiedzenia: protokół, rekomendacja, decyzja i wpis w pamięci; tylko administrator ---
+    eq((await call('ai/posiedzenia/' + mid, null, U, 'DELETE')).s, 403, 'użytkownik nie usuwa posiedzeń');
+    r = await call('ai/posiedzenia/' + mid, null, A, 'DELETE'); eq(r.s, 200, 'administrator usuwa posiedzenie');
+    eq((await call('ai/posiedzenia/' + mid, null, A)).s, 404, 'posiedzenie usunięte');
+    eq((await pool.query('SELECT count(*)::int n FROM board_contributions WHERE meeting_id = $1', [mid])).rows[0].n, 0, 'protokół usunięty');
+    eq((await pool.query('SELECT count(*)::int n FROM approvals WHERE id = $1', [ap.id])).rows[0].n, 0, 'rekomendacja usunięta z Approval Center');
+    eq((await pool.query('SELECT count(*)::int n FROM decisions WHERE approval_id = $1', [ap.id])).rows[0].n, 0, 'decyzja usunięta');
+    eq((await pool.query(`SELECT count(*)::int AS n FROM agent_memory WHERE content LIKE '%[TEST] Druga ekipa%'`)).rows[0].n, 0, 'wpis w pamięci korporacyjnej usunięty');
+    eq((await pool.query(`SELECT count(*)::int n FROM agent_runs WHERE meeting_id = $1`, [mid])).rows[0].n, 0, 'uruchomienia testowe posiedzenia usunięte');
+    ok((await pool.query(`SELECT 1 FROM audit_logs WHERE action = 'zarzad.usuniecie_posiedzenia' AND resource_id = $1`, [mid])).rows.length === 1, 'usunięcie w dzienniku audytu');
+    eq((await call('ai/posiedzenia/' + mid, null, A, 'DELETE')).s, 404, 'ponowne usunięcie: 404');
+
     // --- raport zarządu ---
     r = await call('ai/raporty', {}, A); eq(r.s, 201); ok(r.j.content.includes('Raport Zarządu AI'));
 

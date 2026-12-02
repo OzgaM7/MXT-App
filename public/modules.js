@@ -528,7 +528,7 @@
         : '<div class="decide"><p>Rekomendacja czeka na decyzję administratora.</p></div>')
       : `<div class="decide decide-${esc(ap.status)}"><p><b>${ap.status === 'zatwierdzona' || ap.status === 'wykonana' ? 'Zatwierdzona' : ap.status === 'odrzucona' ? 'Odrzucona' : esc(AP_ST[ap.status])}</b> przez ${esc(ap.decided_by_login || '–')} · ${esc(fdt(ap.decided_at))}</p>${ap.decision_note ? `<p class="muted">„${esc(ap.decision_note)}”</p>` : ''}</div>`) : '';
     body.innerHTML = `<div><button type="button" class="linkish" id="mt-back">← Wszystkie posiedzenia</button></div>
-      <section class="panel"><div class="panel-head"><h2 class="panel-title">${esc(m.topic)}</h2>${chip(m.status, MEET_ST[m.status])}</div>
+      <section class="panel"><div class="panel-head"><h2 class="panel-title">${esc(m.topic)}</h2><span class="mt-head-r">${chip(m.status, MEET_ST[m.status])}${has('board.convene') ? '<button type="button" class="btn btn-ghost btn-sm mt-del" id="mt-del">Usuń posiedzenie</button>' : ''}</span></div>
         <p class="muted small">Zwołał ${esc(m.convened_by_login)} · ${esc(fdt(m.created_at))}${m.mode === 'test' ? ' · tryb testowy' : ''}</p>
         ${m.context ? `<p class="mt-ctx"><b>Kontekst:</b> ${esc(m.context)}</p>` : ''}
         ${m.status === 'w_toku' ? '<p class="notice">Posiedzenie trwa – protokół uzupełnia się na bieżąco.</p>' : ''}
@@ -536,6 +536,10 @@
         <ol class="protocol">${m.contributions.map(c => `<li class="pc pc-${esc(c.stage)}">${avatar(c)}<div class="pc-body"><p class="pc-head"><b>${esc(c.display_name)}</b> <span class="muted small">${esc(c.title)} · ${esc(STAGE[c.stage])}${c.prompt_version ? ' · prompt v' + esc(c.prompt_version) : ''}</span></p>${pre(c.content)}${c.run_id && window.MXT_ETAP4 ? window.MXT_ETAP4.rateBar(c.run_id, c.my_rating) : ''}</div></li>`).join('')}</ol>
         ${decision}</section>`;
     body.querySelector('#mt-back').addEventListener('click', () => { boardView = null; reload(); });
+    const del = body.querySelector('#mt-del');
+    if (del) del.addEventListener('click', () => modal('Usuń posiedzenie', `<p>Usunąć posiedzenie <b>${esc(m.topic)}</b>?</p>
+      <p class="muted">Zniknie protokół${ap ? ', rekomendacja z Approval Center' : ''}${ap && ap.status !== 'oczekuje' ? ', decyzja i jej wpis w pamięci agentów' : ''}. Tej operacji nie można cofnąć.</p>`,
+      { submit: 'Usuń', danger: true, onSubmit: async () => { await api('ai/posiedzenia/' + m.id, null, 'DELETE'); boardView = null; toast('Posiedzenie usunięte.'); reload(); } }));
     if (window.MXT_ETAP4) window.MXT_ETAP4.bindRate(body);
     body.querySelectorAll('[data-dec]').forEach(b => b.addEventListener('click', () => {
       const ok = b.dataset.dec === 'zatwierdz';

@@ -167,6 +167,10 @@ r.get('/posiedzenia/:id', requirePerm('command.view'), wrap(async (req, res) => 
     FROM approvals a LEFT JOIN users u ON u.id = a.decided_by WHERE a.id = $1`, [m.approval_id])).rows[0] : null;
   res.json({ ...m, contributions: c.rows, approval: ap, canDecide: can(req.user, 'approvals.decide') });
 }));
+r.delete('/posiedzenia/:id', requirePerm('board.convene'), wrap(async (req, res) => {
+  if (!UUID.test(req.params.id)) throw new ops.PolicyError(404, 'Nie znaleziono posiedzenia.');
+  res.json(await board.remove(req.params.id, req));
+}));
 r.post('/posiedzenia', requirePerm('board.convene'), wrap(async (req, res) => {
   res.status(202).json(await board.convene(req.user, req.body || {}, req));
 }));
