@@ -737,13 +737,17 @@
   }
 
   // CSP (style-src 'self') blokuje atrybuty style w HTML – kolory i szerokości ustawiamy przez CSSOM.
+  // Tylko wartości liczbowe: data-w bywa też identyfikatorem przycisku (filtry „Serwisy”/„Odczyty”: data-w="aktywne",
+  // magazyny: data-w="<uuid>") – takim elementom nie wolno ustawiać szerokości (wcześniej dostawały width: 0%).
   const paint = n => {
     if (n.nodeType !== 1) return;
-    const SEL = '[data-bg],[data-w],[data-h],[data-l]', pc = v => Math.max(0, Math.min(100, Number(v) || 0)) + '%';
+    const SEL = '[data-bg],[data-w],[data-h],[data-l]';
+    const pc = v => { const x = String(v).trim() === '' ? NaN : Number(v); return Number.isFinite(x) ? Math.max(0, Math.min(100, x)) + '%' : null; };
+    const set = (e, prop, v) => { const p = v == null ? null : pc(v); if (p) e.style[prop] = p; };
     const all = n.matches && n.matches(SEL) ? [n, ...n.querySelectorAll(SEL)] : n.querySelectorAll(SEL);
     for (const e of all) {
-      if (e.dataset.bg) e.style.background = e.dataset.bg; if (e.dataset.w) e.style.width = pc(e.dataset.w);
-      if (e.dataset.h) e.style.height = pc(e.dataset.h); if (e.dataset.l) e.style.left = pc(e.dataset.l);
+      if (e.dataset.bg) e.style.background = e.dataset.bg;
+      set(e, 'width', e.dataset.w); set(e, 'height', e.dataset.h); set(e, 'left', e.dataset.l);
     }
   };
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(paint))).observe(document.documentElement, { childList: true, subtree: true });
