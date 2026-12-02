@@ -476,7 +476,7 @@ div.kpi { cursor: default; }
 .levels li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
 /* tabele */
-.table-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.table-wrap { overflow-x: auto; margin: 0 -4px; padding: 0 4px; position: relative; }   /* relative: ukryte etykiety (visually-hidden, absolute) w komórkach nie rozpychają strony na telefonie */
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }

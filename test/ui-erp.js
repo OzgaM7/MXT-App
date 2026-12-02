@@ -261,8 +261,8 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(true, 'karta klienta otwiera się z zakładki działu');
 
     // ---------- Serwisy: 5 statusów, krótki formularz, serwisant z listy Pracownicy ----------
-    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=serwisy'); await p.waitForSelector('.hs-chips [data-w="do_przydzielenia"]');
-    ok((await p.$$eval('.hs-chips [data-w]', x => x.map(y => y.dataset.w).join(','))) === 'aktywne,do_przydzielenia,zaplanowane,wykonane,rozliczone,anulowane', 'serwisy: Otwarte + 5 statusów');
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=serwisy'); await p.waitForSelector('.hs-chips [data-view="do_przydzielenia"]');
+    ok((await p.$$eval('.hs-chips [data-view]', x => x.map(y => y.dataset.view).join(','))) === 'aktywne,do_przydzielenia,zaplanowane,wykonane,rozliczone,anulowane', 'serwisy: Otwarte + 5 statusów');
     ok(!(await p.$('.kpis')), 'serwisy: bez kafelków');
     await p.evaluate(() => document.querySelector('#s-new').click()); await p.waitForSelector('#o-cl');
     ok((await p.$$eval('#modal-box [name]', x => x.filter(y => !y.closest('details')).map(y => y.name).join(','))) === 'customer_id,client_name,address,contact_phone,description,pilne,worker_id,planned_date', 'formularz: zleceniodawca, osoba pod adresem, adres, telefon, opis, pilne, serwisant');
@@ -273,7 +273,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
     const SO = (await pool.query('SELECT * FROM service_orders WHERE client_name = $1', ['[T-UI] Serwis prosty ' + tag])).rows[0];
     ok(SO && SO.customer_id === FZ.id && SO.contact_name === '[T-UI] Serwis prosty ' + tag && SO.worker_id === WK.id && SO.priority === 'pilny' && SO.address === 'Krótka 1/2, Test ' + tag && SO.status === 'przypisane', 'zlecenie przyjęte i przydzielone pracownikowi (pilne)');
-    await p.click('[data-w="zaplanowane"]'); await p.waitForSelector(`td:has-text("[T-UI] Serwis prosty ${tag}")`);
+    await p.click('[data-view="zaplanowane"]'); await p.waitForSelector(`td:has-text("[T-UI] Serwis prosty ${tag}")`);
     ok(true, 'zlecenie widoczne w „Zaplanowane”');
 
     // ---------- Magazyn → Nowa pozycja: tylko nazwa, dział, ilość sztuk, cena zakupu netto, opis ----------
@@ -309,6 +309,15 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
         if (!(await p.$(`.ws-side [data-dtab="${k}"]`))) { await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle'); }
         await p.click(`.ws-side [data-dtab="${k}"]`); await p.waitForLoadState('networkidle');
         if (await p.isVisible('#modal:not([hidden])')) await p.keyboard.press('Escape');
+        // Wygląd: żaden przycisk z tekstem nie może być ściśnięty ani mieć tekstu wychodzącego poza obrys (np. width: 0% z data-w).
+        // Najpierw czekamy, aż zakładka się wyrenderuje (dane wczytują się po kliknięciu – „Wczytywanie…” znika).
+        await p.waitForFunction(() => !document.querySelector('.mod-body .loading'), null, { timeout: 8000 }).catch(() => {});
+        await p.waitForTimeout(150);
+        const squeezed = await p.$$eval('button, .btn, .hs-chip, .seg-b', els => els.filter(e => {
+          const r = e.getBoundingClientRect(), t = (e.innerText || '').trim(), s = getComputedStyle(e);
+          return t.length > 1 && r.width > 0 && !e.closest('[hidden]') && (r.width < 18 || (s.overflowX === 'visible' && e.scrollWidth > e.clientWidth + 3));
+        }).map(e => (e.innerText || '').trim().slice(0, 30)));
+        if (squeezed.length) ok(false, `${url} → ${k}: ściśnięte przyciski: ${squeezed.join(', ')}`);
         tabs++;
       }
     }

@@ -224,13 +224,13 @@
     body.innerHTML = `<p data-ws-sub>${list.length} magazynów · wartość zapasów ${esc(pln(list.reduce((s, w) => s + w.value, 0)))}</p>
       <div data-ws-actions hidden>${can ? '<button type="button" class="btn btn-primary" id="w-new">Nowy magazyn</button>' : ''}</div>
       <section class="panel">${ctable(['Kod', 'Nazwa', 'Rodzaj', { t: 'Wartość zapasu', num: 1 }, ''], list.map(w => `<tr class="${w.is_active ? '' : 'row-off'}">${td('Kod', `<b>${esc(w.code)}</b>`)}${td('Nazwa', esc(w.name))}${td('Rodzaj', esc(WK[w.kind]))}${td('Wartość', esc(pln(w.value)), 'num')}
-        ${td('', can && w.code !== 'MAG' ? `<button type="button" class="btn btn-ghost btn-sm" data-w="${esc(w.id)}">${w.is_active ? 'Wyłącz' : 'Włącz'}</button>${U().delBtn('magazyn/magazyny/' + w.id, 'Magazyn ' + w.code, 'Wyłącz magazyn – historia dokumentów zostanie.')}` : '', 'td-actions')}</tr>`), 'Brak magazynów.')}</section>
+        ${td('', can && w.code !== 'MAG' ? `<button type="button" class="btn btn-ghost btn-sm" data-wh="${esc(w.id)}">${w.is_active ? 'Wyłącz' : 'Włącz'}</button>${U().delBtn('magazyn/magazyny/' + w.id, 'Magazyn ' + w.code, 'Wyłącz magazyn – historia dokumentów zostanie.')}` : '', 'td-actions')}</tr>`), 'Brak magazynów.')}</section>
       <p class="muted small">Samochód serwisowy jako magazyn: przesunięcie (MM) z magazynu głównego, wydanie na zlecenie (RW) z samochodu.</p>`;
     const nb = body.querySelector('#w-new');
     if (nb) nb.addEventListener('click', () => modal('Nowy magazyn', `<div class="field-row">${field('w-c', 'Kod', '<input id="w-c" name="code" required maxlength="12" placeholder="np. AUTO1">')}${field('w-k', 'Rodzaj', `<select id="w-k" name="kind">${Object.entries(WK).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}</div>
       ${field('w-n', 'Nazwa', '<input id="w-n" name="name" required maxlength="100" placeholder="np. Samochód serwisowy – Ekipa 1">')}`,
     { submit: 'Dodaj', onSubmit: async f => { await api('magazyn/magazyny', { code: val(f, 'code'), name: val(f, 'name'), kind: val(f, 'kind') }); toast('Magazyn dodany.'); reload(); } }));
-    body.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', async () => { const w = list.find(x => x.id === b.dataset.w); try { await api('magazyn/magazyny/' + w.id, { is_active: !w.is_active }, 'PATCH'); reload(); } catch (e) { toast(e.message); } }));
+    body.querySelectorAll('[data-wh]').forEach(b => b.addEventListener('click', async () => { const w = list.find(x => x.id === b.dataset.wh); try { await api('magazyn/magazyny/' + w.id, { is_active: !w.is_active }, 'PATCH'); reload(); } catch (e) { toast(e.message); } }));
   }
 
   window.MXT_MAGAZYN = { itemCard, docForm, itemForm };

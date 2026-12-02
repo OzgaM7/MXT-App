@@ -29,13 +29,17 @@
     // Dawne zakładki „Projekty i rozliczenia” i „Rentowność” → Kontrakty (rentowność jest na dole zakładki Kontrakty).
     const want = { rozliczenia: 'kontrakty', rentownosc: 'kontrakty' }[sp.get('tab')] || sp.get('tab');
     // Faktury (finanse działu) – tylko role z dostępem do finansów.
-    const tabs = TABS.filter(t => !['faktury', 'rozliczenie'].includes(t[0]) || U().has('finance.view'));
+    // Serwisy i Odczyty – tylko role z dostępem do tych modułów (np. Księgowość ich nie widzi).
+    const NEED = { faktury: 'finance.view', rozliczenie: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage' };
+    const tabs = TABS.filter(t => !NEED[t[0]] || U().has(NEED[t[0]]));
     if (want && tabs.some(([k]) => k === want)) tab = want;
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const body = U().deptFrame(root, 'Ciepłomierze i podzielniki', tabs, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     // Liczby działu: KPI harmonogramu i liczniki w menu (serwisy do przydzielenia, odczyty po terminie).
-    S = Promise.all([api('d1/podsumowanie'), api('serwisy/podsumowanie').catch(() => null), api('odczyty/podsumowanie').catch(() => null)]);
+    // Liczniki serwisów i odczytów tylko dla ról z dostępem (np. Księgowość go nie ma – bez zbędnych odmów 403 w dzienniku audytu).
+    S = Promise.all([api('d1/podsumowanie'), U().has('service.manage') ? api('serwisy/podsumowanie').catch(() => null) : null,
+      U().has('readings.manage') ? api('odczyty/podsumowanie').catch(() => null) : null]);
     S.then(([d, srv, odc]) => {
       if (!alive()) return;
       if (srv) U().wsBadge(root, 'serwisy', srv.nieprzypisane, srv.po_terminie_przydzialu ? 'danger' : 'warn');

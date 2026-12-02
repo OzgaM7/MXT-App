@@ -43,13 +43,13 @@
         ${c.progress.complete ? `<p class="notice notice-live">Kurs ukończony. <a href="/api/szkolenia/kursy/${esc(c.id)}/zaswiadczenie" target="_blank" rel="noopener">Pobierz zaświadczenie (PDF)</a></p>`
           : `<p class="muted small">Zaświadczenie będzie dostępne po ukończeniu wszystkich lekcji i zaliczeniu testów.</p>`}</section>
       ${c.modules.map((m, i) => `<section class="panel"><h2 class="panel-title">Moduł ${i + 1}: ${esc(m.title)}</h2><ol class="lessons">
-        ${m.lessons.map(l => `<li class="lesson"><button type="button" class="lesson-b" data-l="${l.id}"><span class="ls-ic ${l.done ? 'done' : ''}" aria-hidden="true">${l.done ? '✓' : ''}</span>
+        ${m.lessons.map(l => `<li class="lesson"><button type="button" class="lesson-b" data-lesson="${l.id}"><span class="ls-ic ${l.done ? 'done' : ''}" aria-hidden="true">${l.done ? '✓' : ''}</span>
           <span><b>${esc(l.title)}</b><span class="muted small">${esc(KIND[l.kind])}${l.duration_min ? ' · ' + esc(l.duration_min) + ' min' : ''}${l.done ? ' · ukończona' : ''}</span></span></button></li>`).join('')}
         ${m.quizzes.map(quizRow).join('')}</ol>${!m.lessons.length && !m.quizzes.length ? '<p class="empty-inline">Moduł jest pusty.</p>' : ''}</section>`).join('')}
       ${c.quizzes.length ? `<section class="panel"><h2 class="panel-title">Test końcowy</h2><ol class="lessons">${c.quizzes.map(quizRow).join('')}</ol></section>` : ''}`;
     body.querySelector('[data-back]').addEventListener('click', () => go({ mode: 'kursy' }, reload));
     const all = c.modules.flatMap(m => m.lessons), quizzes = [...c.modules.flatMap(m => m.quizzes), ...c.quizzes];
-    body.querySelectorAll('[data-l]').forEach(b => b.addEventListener('click', () => go({ mode: 'lekcja', id: c.id, course: c, lesson: all.find(l => l.id === b.dataset.l) }, reload)));
+    body.querySelectorAll('[data-lesson]').forEach(b => b.addEventListener('click', () => go({ mode: 'lekcja', id: c.id, course: c, lesson: all.find(l => l.id === b.dataset.lesson) }, reload)));
     body.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => go({ mode: 'test', id: c.id, course: c, quiz: quizzes.find(q => q.id === b.dataset.q) }, reload)));
   }
   async function lekcja(body, reload) {

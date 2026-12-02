@@ -357,6 +357,7 @@
   // ---------- komponent: agenci działu ----------
   // where: 'afterbegin' (nad treścią) albo 'beforeend' (pod treścią – np. pod harmonogramem, który jest najważniejszy).
   async function agentsStrip(body, dep, where = 'afterbegin') {
+    if (!U().has('command.view')) return;   // agenci AI: tylko role z podglądem Command Center (bez zbędnych odmów 403)
     let d; try { d = await api('ai/agenci'); } catch (e) { return; }
     const list = d.agents.filter(a => a.department_id === dep);
     if (!list.length) return;

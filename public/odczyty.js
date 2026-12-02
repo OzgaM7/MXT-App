@@ -30,13 +30,13 @@
     if (!resp.ok) throw Object.assign(new Error((await resp.json().catch(() => ({}))).error || 'Nie udało się wczytać odczytów.'), { status: resp.status });
     const list = await resp.json(), total = +resp.headers.get('X-Total-Count') || 0, pages = Math.max(1, Math.ceil(total / 50));
     if (!alive()) return;
-    const kpi = (label, v, tone, w) => `<button type="button" class="kpi kpi-${v ? tone : 'neutral'}"${w ? ` data-w="${w}"` : ' disabled'}><span class="kpi-v">${esc(v)}</span><span class="kpi-l">${esc(label)}</span></button>`;
+    const kpi = (label, v, tone, w) => `<button type="button" class="kpi kpi-${v ? tone : 'neutral'}"${w ? ` data-view="${w}"` : ' disabled'}><span class="kpi-v">${esc(v)}</span><span class="kpi-l">${esc(label)}</span></button>`;
     const VIEWS = [['najblizsze', 'Najbliższe 30 dni'], ['po_terminie', 'Po terminie'], ['aktywne', 'Wszystkie aktywne'], ['nieaktywne', 'Nieaktywne']];
     body.innerHTML = `<section class="kpis">
         ${kpi('Po terminie', sum.po_terminie, 'danger', 'po_terminie')}${kpi('W ciągu 7 dni', sum.w_7_dni, 'warn', 'najblizsze')}
         ${kpi('W ciągu 30 dni', sum.w_30_dni, 'blue', 'najblizsze')}${kpi('Bez osoby odpowiedzialnej', sum.bez_osoby, 'warn', 'aktywne')}
         ${kpi('Wykonane w tym miesiącu', sum.wykonane_w_miesiacu, 'ok')}${kpi('Obiekty aktywne', sum.aktywne, 'neutral', 'aktywne')}</section>
-      <div class="seg seg-wrap" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.widok === k ? ' seg-on' : ''}" data-w="${k}" role="tab" aria-selected="${st.widok === k}">${v}</button>`).join('')}</div>
+      <div class="seg seg-wrap" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.widok === k ? ' seg-on' : ''}" data-view="${k}" role="tab" aria-selected="${st.widok === k}">${v}</button>`).join('')}</div>
       <form class="toolbar" id="rf"><label class="visually-hidden" for="rq">Szukaj</label><input id="rq" name="q" class="select-sm" placeholder="Szukaj: budynek, adres, miasto, klient" value="${esc(st.q)}">
         <label class="visually-hidden" for="ro">Osoba</label><select id="ro" name="osoba" class="select-sm"><option value="">Każda osoba</option><option value="brak"${st.osoba === 'brak' ? ' selected' : ''}>Bez osoby</option>${opt(people, st.osoba, p => (p.full_name || p.login) + ' (' + p.obiekty + ')', p => p.id)}</select>
         <label class="visually-hidden" for="rz">Zakres</label><select id="rz" name="zakres" class="select-sm"><option value="">Każdy zakres</option>${Object.entries(SCOPE).map(([k, v]) => `<option value="${k}"${st.zakres === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
@@ -56,7 +56,7 @@
         <p class="muted small list-count">Razem: <b>${esc(total)}</b>${pages > 1 ? ` · strona ${st.strona} z ${pages}` : ''}</p>
         ${pages > 1 ? `<nav class="pager" aria-label="Strony"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.strona <= 1 ? ' disabled' : ''}>← Poprzednia</button>
           <button type="button" class="btn btn-secondary btn-sm" data-pg="1"${st.strona >= pages ? ' disabled' : ''}>Następna →</button></nav>` : ''}</section>`;
-    body.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { st.widok = b.dataset.w; st.strona = 1; reload(); }));
+    body.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { st.widok = b.dataset.view; st.strona = 1; reload(); }));
     body.querySelector('#rf').addEventListener('submit', e => { e.preventDefault(); st.q = val(e.target, 'q').trim(); st.osoba = val(e.target, 'osoba'); st.zakres = val(e.target, 'zakres'); st.strona = 1; reload(); });
     body.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { st.strona += Number(b.dataset.pg); reload(); }));
     body.querySelector('#r-new').addEventListener('click', () => objectForm(null, people, sum, reload));
