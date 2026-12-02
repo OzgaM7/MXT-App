@@ -66,7 +66,11 @@
     const list = [...TABS, ...Object.keys(ERP_NAV)].filter((p, i, a) => a.indexOf(p) === i && ROUTES[p] && allowed(u, ROUTES[p]) && !(office && FIELD.includes(p)));
     const order = ['', 'Zarządzanie', 'Firma', 'Agenci AI', 'Administracja'];
     const pos = p => { const i = NAV_ORDER.indexOf(p); return i < 0 ? 999 + TABS.indexOf(p) : i; };
-    return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || ''])
+    // Krótkie nazwy do menu dolnego na telefonie (pełne nazwy się tam nie mieszczą, np. „Communication …”).
+    const SHORT = { '/komunikacja': 'Czat', '/akceptacje': 'Wnioski', '/wnioski': 'Wnioski', '/moje-montaze': 'Montaże', '/moje-serwisy': 'Serwisy',
+      '/powiadomienia': 'Powiadom.', '/pulpit-wlasciciela': 'Pulpit', '/command-center': 'Start', '/ai-workforce': 'Agenci AI', '/ustawienia-ai': 'AI',
+      '/bezpieczenstwo': 'Audyt', '/karta-wynikow': 'Wyniki', '/szkolenia': 'Szkolenia', '/moj-czas': 'Mój czas' };
+    return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || '', SHORT[p]])
       .sort((a, b) => order.indexOf(a[2]) - order.indexOf(b[2]) || pos(a[0]) - pos(b[0]));
   }
   // Ramka modułów MXT Business OS – ten sam układ co działy i moduły ERP (menu boczne, ścieżka, nagłówek, menu dolne na telefonie).
@@ -449,7 +453,9 @@
   function auditRows(rows) {
     const ACT_TYPE = { user: 'użytkownik', agent: 'agent AI', system: 'system', anonim: 'niezalogowany' };
     return rows.map(x => {
-      const det = x.details && Object.keys(x.details).length ? Object.entries(x.details).map(([k, v]) => esc(k) + ': ' + esc(typeof v === 'object' ? JSON.stringify(v) : v)).join(', ') : '';
+      // Puste wartości (null / brak) pomijamy – np. import faktury bez AI nie ma modelu ani kosztu.
+      const ent = x.details ? Object.entries(x.details).filter(([, v]) => v != null && v !== '') : [];
+      const det = ent.length ? ent.map(([k, v]) => esc(k) + ': ' + esc(typeof v === 'object' ? JSON.stringify(v) : v)).join(', ') : '';
       return `<tr class="${x.status === 'odmowa' ? 'row-deny' : ''}"><td class="nowrap">${esc(fdt(x.ts))}</td><td>${esc(x.actor_label || '–')}<div class="muted small">${esc(ACT_TYPE[x.actor_type] || x.actor_type)}</div></td>
         <td>${esc(ACT_LABEL[x.action] || x.action)}</td><td class="muted">${esc(x.resource || '')}</td>
         <td>${chip(x.status === 'ok' ? 'ok' : x.status === 'odmowa' ? 'deny' : 'warn', x.status === 'ok' ? 'OK' : x.status === 'odmowa' ? 'Odmowa' : 'Błąd')}</td><td class="muted small">${det}</td></tr>`;
@@ -741,13 +747,17 @@
   }
 
   // CSP (style-src 'self') blokuje atrybuty style w HTML – kolory i szerokości ustawiamy przez CSSOM.
+  // Tylko wartości liczbowe: data-w bywa też identyfikatorem przycisku (filtry „Serwisy”/„Odczyty”: data-w="aktywne",
+  // magazyny: data-w="<uuid>") – takim elementom nie wolno ustawiać szerokości (wcześniej dostawały width: 0%).
   const paint = n => {
     if (n.nodeType !== 1) return;
-    const SEL = '[data-bg],[data-w],[data-h],[data-l]', pc = v => Math.max(0, Math.min(100, Number(v) || 0)) + '%';
+    const SEL = '[data-bg],[data-w],[data-h],[data-l]';
+    const pc = v => { const x = String(v).trim() === '' ? NaN : Number(v); return Number.isFinite(x) ? Math.max(0, Math.min(100, x)) + '%' : null; };
+    const set = (e, prop, v) => { const p = v == null ? null : pc(v); if (p) e.style[prop] = p; };
     const all = n.matches && n.matches(SEL) ? [n, ...n.querySelectorAll(SEL)] : n.querySelectorAll(SEL);
     for (const e of all) {
-      if (e.dataset.bg) e.style.background = e.dataset.bg; if (e.dataset.w) e.style.width = pc(e.dataset.w);
-      if (e.dataset.h) e.style.height = pc(e.dataset.h); if (e.dataset.l) e.style.left = pc(e.dataset.l);
+      if (e.dataset.bg) e.style.background = e.dataset.bg;
+      set(e, 'width', e.dataset.w); set(e, 'height', e.dataset.h); set(e, 'left', e.dataset.l);
     }
   };
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(paint))).observe(document.documentElement, { childList: true, subtree: true });

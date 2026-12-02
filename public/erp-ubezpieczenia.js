@@ -137,10 +137,10 @@
         ${td('Polisa', `<button type="button" class="linkish" data-p="${esc(r.policy_id)}">${esc(r.number)}</button><div class="muted small">${esc(r.insurer)} · ${esc(r.insurance_type)}</div>`)}
         ${td('Klient', esc(r.customer_name))}${td('Koniec ochrony', esc(fd(r.end_date)))}${td('Dni', esc(r.days_left), 'num')}${td('Odbiorcy', esc(r.recipients), 'num')}
         ${td('Stan', r.handled_at ? `${chip('ok', 'obsłużone')}<div class="small muted">${esc(r.handled_by_name || 'automatycznie')} · ${esc(fdt(r.handled_at))}${r.handled_note ? ' · ' + esc(r.handled_note) : ''}</div>` : chip('warn', 'do obsłużenia'))}
-        ${td('', r.handled_at ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-h="${esc(r.id)}">Obsłużone</button>`, 'td-actions')}</tr>`), 'Brak przypomnień. Powstają automatycznie 30 dni przed końcem ochrony.')}</section>`;
+        ${td('', r.handled_at ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-rem="${esc(r.id)}">Obsłużone</button>`, 'td-actions')}</tr>`), 'Brak przypomnień. Powstają automatycznie 30 dni przed końcem ochrony.')}</section>`;
     body.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => policyCard(b.dataset.p, reload)));
-    body.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => modal('Przypomnienie obsłużone', field('ph-n', 'Notatka (opcjonalnie)', '<input id="ph-n" name="n" maxlength="500" placeholder="np. klient umówiony, oferta wysłana, klient rezygnuje">'),
-      { submit: 'Oznacz jako obsłużone', onSubmit: async f => { await api('polisy/przypomnienia/' + b.dataset.h + '/obsluz', { notatka: val(f, 'n') }); toast('Przypomnienie obsłużone.'); reload(); } })));
+    body.querySelectorAll('[data-rem]').forEach(b => b.addEventListener('click', () => modal('Przypomnienie obsłużone', field('ph-n', 'Notatka (opcjonalnie)', '<input id="ph-n" name="n" maxlength="500" placeholder="np. klient umówiony, oferta wysłana, klient rezygnuje">'),
+      { submit: 'Oznacz jako obsłużone', onSubmit: async f => { await api('polisy/przypomnienia/' + b.dataset.rem + '/obsluz', { notatka: val(f, 'n') }); toast('Przypomnienie obsłużone.'); reload(); } })));
   }
 
   // ---------- klienci (wspólna kartoteka CRM, z liczbą polis) ----------

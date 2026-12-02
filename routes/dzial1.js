@@ -10,6 +10,7 @@ const pdf = require('../lib/pdf');
 const { wrap, idParam, V, bad, patchSql, sendPdf, checkFresh, assertFresh, listLimit, fresh } = require('./_util');
 const { notify } = require('../lib/notify');
 const { usersOfCrew } = require('../lib/scope');
+const M = require('../lib/montaz');
 
 const r = express.Router();
 const use = requirePerm('tasks.use');
@@ -260,7 +261,8 @@ const INST_SELECT = `SELECT x.*, coalesce(nullif(x.site_name, ''), b.name) AS bu
   CASE WHEN x.site_name <> '' OR x.addresses <> '' THEN '' ELSE b.city END AS city, coalesce(cx.name, c.name) AS customer_name, coalesce(x.customer_id, b.customer_id) AS customer_ref,
   cr.name AS crew_name, p.number AS project_number,
   coalesce((SELECT json_agg(json_build_object('id', i.id, 'name', i.name, 'phone', i.phone) ORDER BY i.name) FROM installation_workers w JOIN installers i ON i.id = w.installer_id WHERE w.installation_id = x.id), '[]'::json) AS workers,
-  (SELECT count(*)::int FROM devices d WHERE d.installation_id = x.id) AS devices_installed, ${PROFIT('installation_id')}
+  (SELECT count(*)::int FROM devices d WHERE d.installation_id = x.id) AS devices_installed, b.address AS building_address,
+  (SELECT count(*)::int FROM installation_buildings_done bd WHERE bd.installation_id = x.id AND bd.cancelled_at IS NULL) AS buildings_done, ${PROFIT('installation_id')}
   FROM installations x LEFT JOIN buildings b ON b.id = x.building_id LEFT JOIN customers cx ON cx.id = x.customer_id LEFT JOIN customers c ON c.id = b.customer_id
   LEFT JOIN crews cr ON cr.id = x.crew_id LEFT JOIN projects p ON p.id = x.project_id`;
 r.get('/montaze', use, wrap(async (req, res) => {
@@ -274,6 +276,7 @@ r.get('/montaze', use, wrap(async (req, res) => {
   if (req.query.aktualne) w.push(`(x.status IN ('zaplanowany','w_toku','wykonany') OR coalesce(x.planned_end, x.planned_date) >= current_date - 30)`);
   const order = req.query.najnowsze ? 'x.planned_date DESC, x.number DESC' : 'x.planned_date, x.number';
   const q = await pool.query(INST_SELECT + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ` ORDER BY ${order} LIMIT 500`, p);
+  for (const x of q.rows) x.buildings_total = M.totalOf(x);
   res.json(can(req.user, 'finance.view') ? q.rows : q.rows.map(noMoney));
 }));
 function materials(v) {
@@ -349,7 +352,21 @@ r.get('/montaze/:id', idParam, use, wrap(async (req, res) => {
   if (!x) throw bad(404, 'Nie znaleziono montażu.');
   const d = await pool.query('SELECT * FROM devices WHERE installation_id = $1 ORDER BY location, serial_no', [x.id]);
   const inst = x.workers.length ? x.workers : x.crew_id ? (await pool.query('SELECT name, phone FROM installers WHERE crew_id = $1 AND is_active ORDER BY name', [x.crew_id])).rows : [];
-  res.json({ ...(can(req.user, 'finance.view') ? x : noMoney(x)), devices: d.rows, installers: inst });
+  res.json({ ...(can(req.user, 'finance.view') ? x : noMoney(x)), devices: d.rows, installers: inst,
+    buildings_total: M.totalOf(x), progress: await M.list(pool, x.id) });
+}));
+// Biuro: cofnięcie zgłoszenia zakończonego budynku (pomyłka montera) – do czasu odbioru montażu.
+r.delete('/montaze/:id/budynki/:bid', idParam, use, wrap(async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.bid)) throw bad(404, 'Nie znaleziono wpisu.');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const x = (await client.query('SELECT * FROM installations WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!x) throw bad(404, 'Nie znaleziono montażu.');
+    const out = await M.undoBuilding(client, req, x, req.params.bid, { own: false });
+    await client.query('COMMIT');
+    res.json(out);
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 r.patch('/montaze/:id', idParam, use, wrap(async (req, res) => {
   const b = req.body || {}, f = {};
@@ -413,7 +430,8 @@ async function installationHistory(c, x) {
       (SELECT count(*)::int FROM time_entries WHERE related_type = 'installation' AND related_id = $1) AS "czas pracy",
       (SELECT count(*)::int FROM finance WHERE installation_id = $1) AS "wpisy finansowe",
       (SELECT count(*)::int FROM complaints WHERE installation_id = $1) AS "reklamacje",
-      (SELECT count(*)::int FROM documents WHERE related_type = 'installation' AND related_id = $1) AS "dokumenty"`, [x.id])).rows[0];
+      (SELECT count(*)::int FROM documents WHERE related_type = 'installation' AND related_id = $1) AS "dokumenty",
+      (SELECT count(*)::int FROM installation_buildings_done WHERE installation_id = $1 AND cancelled_at IS NULL) AS "zakończone budynki"`, [x.id])).rows[0];
   const out = Object.entries(r).filter(([, n]) => n > 0);
   if (x.protocol_document_id) out.push(['protokół odbioru', 1]);
   if (x.settled_at) out.push(['rozliczenie', 1]);

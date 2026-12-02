@@ -115,7 +115,7 @@
     const ev = o.events.map(e => `<li><span class="tl-dot${dot(e)}"></span>
       <div><b>${esc(e.kind === 'status' ? ST[e.to_status] || e.to_status : EV[e.kind] || e.kind)}</b> · ${esc(e.full_name || e.login || 'system')} · ${esc(fdt(e.created_at))}${e.note ? `<div class="tl-note">${esc(e.note)}</div>` : ''}</div></li>`).join('');
     return `
-      <p class="card-chips">${office ? gChip(o) : chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' && !(office && o.priority === 'pilny') ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
+      <p class="card-chips">${office ? gChip(o) : chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' && o.priority !== 'pilny' ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
       ${o.customer_name ? `<p class="small">Zleceniodawca: <b>${esc(o.customer_name)}</b></p>` : ''}
       <div class="job-addr"><b>${esc(o.client_name || o.contact_name || '–')}</b><span>${esc(addr(o))}</span>
         ${o.contact_phone || (o.contact_name && o.contact_name !== o.client_name) ? `<span>${o.contact_name && o.contact_name !== o.client_name ? esc(o.contact_name) + ' · ' : ''}${o.contact_phone ? `<a href="tel:${esc(tel(o.contact_phone))}">${esc(o.contact_phone)}</a>` : ''}</span>` : ''}
@@ -157,7 +157,7 @@
     body.innerHTML = `<p data-ws-sub>${sum.otwarte ? esc(sum.otwarte + ' otwartych zleceń') + (sum.nieprzypisane ? ' · ' + esc(sum.nieprzypisane) + ' do przydzielenia' : '') : 'Brak otwartych zleceń'}${sum.po_terminie_przydzialu ? ` · <b class="txt-danger">${esc(sum.po_terminie_przydzialu)} po terminie przydziału</b>` : ''}</p>
       <div data-ws-actions hidden>${xl ? `<div class="dd"><button type="button" class="btn btn-secondary btn-icon" data-pop aria-haspopup="true" aria-expanded="false" aria-label="Więcej: eksport" title="Eksport">⋯</button><div class="pop dd-menu" hidden>${xl}</div></div>` : ''}
         <button type="button" class="btn btn-primary ws-fab" id="s-new">${U().icon('plus')}Nowe zlecenie</button></div>
-      <nav class="hs-chips" aria-label="Status zleceń">${F.map(([k, l, n]) => `<button type="button" class="hs-chip${st.widok === k ? ' hs-on' : ''}${k === 'do_przydzielenia' && n ? ' hs-warn' : ''}" data-w="${k}" aria-pressed="${st.widok === k}">${l}<span class="hs-n">${esc(n || 0)}</span></button>`).join('')}</nav>
+      <nav class="hs-chips" aria-label="Status zleceń">${F.map(([k, l, n]) => `<button type="button" class="hs-chip${st.widok === k ? ' hs-on' : ''}${k === 'do_przydzielenia' && n ? ' hs-warn' : ''}" data-view="${k}" aria-pressed="${st.widok === k}">${l}<span class="hs-n">${esc(n || 0)}</span></button>`).join('')}</nav>
       <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       ${techs.length ? '' : '<p class="notice">Brak serwisantów. Zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
@@ -170,7 +170,7 @@
         : '<p class="empty-inline">Brak zleceń w tym widoku.</p>'}
         ${pages > 1 ? `<p class="muted small list-count">Razem: <b>${esc(total)}</b> · strona ${st.strona} z ${pages}</p><nav class="pager" aria-label="Strony"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.strona <= 1 ? ' disabled' : ''}>← Poprzednia</button>
           <button type="button" class="btn btn-secondary btn-sm" data-pg="1"${st.strona >= pages ? ' disabled' : ''}>Następna →</button></nav>` : ''}</section>`;
-    body.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => { st.widok = b.dataset.w; st.strona = 1; reload(); }));
+    body.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { st.widok = b.dataset.view; st.strona = 1; reload(); }));
     body.querySelector('#sf').addEventListener('submit', e => { e.preventDefault(); st.q = val(e.target, 'q').trim(); st.strona = 1; reload(); });
     body.querySelectorAll('[data-pg]').forEach(b => b.addEventListener('click', () => { st.strona += Number(b.dataset.pg); reload(); }));
     body.querySelector('#s-new').addEventListener('click', () => orderForm(null, techs, reload));
