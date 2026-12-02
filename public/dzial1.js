@@ -226,6 +226,7 @@
       ${field('i-m', 'Lista materiałowa (jedna pozycja na linię: nazwa; ilość; jm)', `<textarea id="i-m" name="materials" rows="3" placeholder="Podzielnik elektroniczny; 48; szt.&#10;Plomba; 48; szt.">${esc(d0.materials || '')}</textarea>`)}
       ${field('i-notes', 'Uwagi', `<textarea id="i-notes" name="notes" rows="2">${esc(d0.notes || '')}</textarea>`)}
       <fieldset class="checks"><legend class="flabel">Pracownicy (opcjonalnie – można przydzielić później)</legend>${workersBox(active, chosen)}</fieldset>
+      ${x ? progressBox(x) : ''}
       ${x ? `<div class="ap-actions"><button type="button" class="btn btn-secondary btn-sm" id="i-mat">Wydaj materiał z magazynu</button><button type="button" class="btn btn-secondary btn-sm" id="i-time">Czas pracy</button>${['wykonany', 'odebrany'].includes(x.status) ? '' : '<button type="button" class="btn btn-ghost btn-sm" id="i-del">Usuń montaż</button>'}</div>` : ''}`,
     { submit: x ? 'Zapisz zmiany' : 'Dodaj montaż', wide: true, onSubmit: async f => {
       const d = read(f);
@@ -243,6 +244,24 @@
     if (it) it.addEventListener('click', () => window.MXT_ERP.timeForm({ related_type: 'installation', related_id: x.id, title: x.number }, reload));
     const idel = box.querySelector('#i-del');
     if (idel) idel.addEventListener('click', () => deleteInstallation(x, reload).catch(e => toast(e.message)));
+    box.querySelectorAll('[data-bundo]').forEach(b => b.addEventListener('click', () => {
+      const e = x.progress.find(p => p.id === b.dataset.bundo);
+      modal('Cofnąć zakończenie budynku?', `<p>Budynek <b>${esc(e.building)}</b> zgłoszony ${esc(fd(e.work_date))}${e.by_name ? ' przez ' + esc(e.by_name) : ''} wróci do budynków do zrobienia.${x.status === 'wykonany' ? ' Montaż wróci do statusu „W toku”.' : ''}</p>`,
+        { submit: 'Cofnij zakończenie', danger: true, onSubmit: async () => {
+          await api(`d1/montaze/${x.id}/budynki/${e.id}`, null, 'DELETE'); toast('Cofnięto zakończenie budynku ' + e.building + '.'); reload();
+          installationForm(await api('d1/montaze/' + x.id), reload);
+        } });
+    }));
+  }
+  // Postęp z telefonu montera: zakończone budynki (dzień, kto, urządzenia, uwagi); biuro może cofnąć pomyłkę do czasu odbioru.
+  function progressBox(x) {
+    const p = x.progress || [], undo = ['zaplanowany', 'w_toku', 'wykonany'].includes(x.status);
+    return `<section class="mf-progress"><p class="label-sm">Zakończone budynki: <b>${esc(p.length)} z ${esc(x.buildings_total)}</b></p>
+      ${p.length ? `<ul class="mf-list">${p.map(e => `<li class="mf-row"><span class="mf-main"><b>${esc(e.building)}</b>
+        <span class="muted small">${esc(fd(e.work_date))} · ${esc(e.by_name || '–')}${e.devices_count != null ? ' · urządzenia: ' + esc(e.devices_count) : ''}</span>
+        ${e.notes ? `<span class="small pre-wrap">${esc(e.notes)}</span>` : ''}</span>
+        ${undo ? `<button type="button" class="btn btn-ghost btn-sm" data-bundo="${esc(e.id)}">Cofnij</button>` : ''}</li>`).join('')}</ul>`
+        : '<p class="muted small">Pracownicy zgłaszają zakończenie budynku z telefonu („Moje montaże” → „Zakończ montaż na budynku”).</p>'}</section>`;
   }
   // Przydział pracowników z harmonogramu (bez otwierania całego formularza).
   async function assignWorkers(x, reload) {
@@ -354,7 +373,9 @@
     const st = x.status === 'wykonany' ? `<button type="button" class="hs-proto" data-ip="${x.id}">Protokół odbioru</button>`
       : x.status === 'odebrany' && x.protocol_document_id ? `${chip('ok', 'Odebrany')} ${B().pdfLink('/api/dokumenty/' + x.protocol_document_id + '/plik', 'PDF')}`
       : late ? chip('deny', 'Po terminie') : chip(tone, label);
-    const line2 = [x.address, x.buildings_count ? x.buildings_count + ' ' + plural(x.buildings_count, 'budynek', 'budynki', 'budynków') : '', durText(x)].filter(Boolean).join(' · ');
+    // Postęp z telefonu montera: „zakończone 3/14 bud.”, przed pierwszym zgłoszeniem – sama liczba budynków.
+    const bTxt = x.buildings_done ? `zakończone ${x.buildings_done}/${x.buildings_total} bud.` : x.buildings_count ? x.buildings_count + ' ' + plural(x.buildings_count, 'budynek', 'budynki', 'budynków') : '';
+    const line2 = [x.address, bTxt, durText(x)].filter(Boolean).join(' · ');
     return `<article class="hs-row hs-${esc(x.status)}${late ? ' hs-late' : ''}">
       <button type="button" class="hs-main" data-ie="${x.id}" aria-label="Otwórz montaż ${esc(x.number)}">
         <span class="hs-name">${esc(x.building_name)}${x.customer_name ? `<span class="hs-firm">${esc(x.customer_name)}</span>` : ''}</span>

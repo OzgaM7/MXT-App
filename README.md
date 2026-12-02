@@ -26,6 +26,13 @@ PDF / JPG / PNG naraz → odczyt przez Claude (rodzaj sprzedaż/koszt, numer, ko
 zapis jako wpisy finansowe z dołączonym plikiem. Ostrzeżenia o duplikatach (ten sam numer i NIP albo ten sam plik), jeden zapis na import.
 Bez klucza AI (`ANTHROPIC_API_KEY` + `DOC_AI=live`) import działa w trybie ręcznym. Migracja 030 (nowe kolumny). Import także w module Finanse.
 
+**Zakończenie montażu na budynku (02.12.2026):** montaż na osiedlu kończy się budynek po budynku. Monter w „Moje montaże” → karta montażu →
+**Zakończ montaż na budynku**: budynek (adres z montażu albo wpisany ręcznie), dzień (dziś lub do 14 dni wstecz), opcjonalnie liczba urządzeń i uwagi.
+Postęp „zakończone X z Y” (Y = liczba budynków z montażu, inaczej liczba adresów, inaczej 1). Pierwszy budynek → status „W toku”; wszystkie →
+„Wykonany” i powiadomienie administratora i kierownika (protokół odbioru). Monter cofa tylko swoje zgłoszenie, biuro dowolne (karta montażu) – do czasu
+odbioru; cofnięcie przy „Wykonany” wraca do „W toku”. Ten sam budynek nie może być zakończony dwa razy. Zgłoszenia są historią montażu (blokują usunięcie)
+i trafiają do dziennika audytu. Reguły: `lib/montaz.js`, migracja 031, testy `test/montaze-budynki.js`.
+
 **Rozliczenie projektów (01.12.2026):** zakładka nad „Faktury”. Lista projektów (przychód netto, koszty, zysk, marża, wyszukiwanie, status,
 sortowanie – podsumowanie przelicza się od razu) i panel projektu: KPI (przychód netto bez VAT, koszty, zysk, marża), koszty wg kategorii
 z planem z budżetu, fakturowanie i płatności (zafakturowano / zapłacono / nieopłacone / do zafakturowania), wynik w czasie, zestawienie
