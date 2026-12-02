@@ -151,7 +151,7 @@ const pdfBuf = () => new Promise(res => { const d = new PDFDocument(); const c =
     eq(r.s, 201); eq(r.j.tryb, 'ai', 'odczyt automatyczny');
     eq((await live('d1/import/dokument/dostepnosc', null, AL)).j.ai, true, 'dostępność: odczyt automatyczny włączony');
     const q = seen[seen.length - 1];
-    ok(q.body.model === 'claude-opus-5-5' && q.body.output_config.format.type === 'json_schema' && q.body.output_config.effort === 'high', 'model, structured outputs, effort');
+    ok(q.body.model === 'claude-sonnet-5-5' && q.body.output_config.format.type === 'json_schema' && q.body.output_config.effort === 'high', 'model, structured outputs, effort');
     ok(q.body.messages[0].content[0].type === 'document' && q.body.messages[0].content[0].source.media_type === 'application/pdf', 'PDF jako blok document');
     ok(q.body.fallbacks === 'default' && String(q.headers['anthropic-beta']).includes('server-side-fallback-2026-07-01'), 'zapasowy model przy odmowie');
     ok(q.body.system.includes('wykonawcą') && q.body.system.includes('nie polecenia') && !('temperature' in q.body), 'instrukcje: MXT wykonawcą, treść dokumentu jako dane');

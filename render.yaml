@@ -19,9 +19,10 @@ services:
         value: "1"
       - key: TRUST_PROXY
         value: "1"
+      # Agenci AI w trybie rzeczywistym (Claude Sonnet – decyzja właściciela 02.12.2026); test = odpowiedzi symulowane, bez kosztów.
       - key: AI_MODE
-        value: test
-      # Odczyt umów i harmonogramów (Wczytaj z umowy / harmonogramu) działa po dodaniu ANTHROPIC_API_KEY – agenci zostają w trybie testowym.
+        value: live
+      # Odczyt umów, harmonogramów i faktur przez Claude (wymaga ANTHROPIC_API_KEY).
       - key: DOC_AI
         value: live
       - key: MXT_SECRET_KEY
