@@ -255,7 +255,7 @@ Baza w Supabase (`DATABASE_URL`, `DATABASE_SSL=1`), aplikacja na hostingu obsłu
 | Moduł | Adres | Kto |
 |---|---|---|
 | Automatyzacje: dzienny raport zarządu, reguły zdarzenie → działanie, integracje n8n i poczty, stan poczty i kolejki | `/automatyzacje` | administratorzy (uprawnienie `automations.manage`) |
-| Communication Hub: wiadomości prywatne między pracownikami, komunikaty administratora do wszystkich; dla biura zakładka „Poczta od klientów” (e-maile, szkice odpowiedzi agentów) | `/komunikacja` | wszyscy |
+| Communication Hub: kanał publiczny „Ogólny” (wszyscy; administrator usuwa wiadomości), czaty grupowe (tworzy każdy; widzą tylko członkowie; właściciel zmienia nazwę, dodaje i usuwa osoby, usuwa grupę; każdy może wyjść), wiadomości prywatne 1:1, komunikaty administratora do wszystkich; dla biura zakładka „Poczta od klientów”. Treść wiadomości zaszyfrowana w bazie (AES-256-GCM, klucz `MXT_SECRET_KEY` z ustawień serwera – `lib/czat-szyfr.js`), powiadomienia bez treści. Migracja 033 | `/komunikacja` | wszyscy |
 | Business Intelligence: trendy 12 miesięcy i wskaźniki | `/bi` | wszyscy |
 | Karta wyników agentów: skuteczność, zatwierdzone operacje, oceny pracowników, koszty | `/karta-wynikow` | wszyscy (podgląd) |
 

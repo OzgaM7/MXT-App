@@ -503,6 +503,59 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE id = $1', [BC.id])).rows[0].n, 0, 'komunikat usunięty');
     }
 
+    // ---------- N16: czaty grupowe, kanał publiczny „Ogólny”, szyfrowanie treści w bazie ----------
+    {
+      const PR = T.pr;
+      // szyfrowanie: wiadomość 1:1 w bazie zaszyfrowana, w API jawna, powiadomienie bez treści
+      let r = await call('czat/z/' + KR.id, { body: '[T-AUD] tajne: kod do bramy 4711' }, PR.c); eq(r.s, 201, 'wiadomość 1:1');
+      const raw1 = (await pool.query('SELECT body FROM chat_messages WHERE id = $1', [r.j.id])).rows[0].body;
+      ok(raw1.startsWith('enc1:') && !raw1.includes('4711'), 'treść wiadomości w bazie zaszyfrowana (enc1:)');
+      ok((await call('czat/z/' + PR.id, null, KR.c)).j.messages.some(m => m.body === '[T-AUD] tajne: kod do bramy 4711'), 'odbiorca czyta treść jawnie');
+      ok((await pool.query(`SELECT body FROM notifications WHERE user_id = $1 AND kind = 'czat.wiadomosc' ORDER BY id DESC LIMIT 1`, [KR.id])).rows.every(n => !n.body.includes('4711')), 'powiadomienie bez treści wiadomości');
+      // starsze jawne wiadomości są szyfrowane przy starcie
+      const leg = (await pool.query(`INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES ($1, $2, '[T-AUD] stara jawna') RETURNING id`, [PR.id, KR.id])).rows[0].id;
+      await require('../lib/czat-szyfr').encryptLegacy();
+      ok((await pool.query('SELECT body FROM chat_messages WHERE id = $1', [leg])).rows[0].body.startsWith('enc1:'), 'starsze jawne wiadomości zaszyfrowane');
+      ok((await call('czat/z/' + KR.id, null, PR.c)).j.messages.some(m => m.body === '[T-AUD] stara jawna'), 'zaszyfrowana starsza wiadomość nadal czytelna w aplikacji');
+      // kanał publiczny
+      r = await call('czat', null, PR.c); const pub = r.j.rooms.find(x => x.kind === 'publiczny');
+      ok(pub && pub.name === 'Ogólny', 'kanał publiczny „Ogólny” na liście każdego pracownika');
+      r = await call('czat/pokoje/' + pub.id, { body: '[T-AUD] Dzień dobry wszystkim' }, PR.c); eq(r.s, 201, 'pracownik pisze w kanale publicznym'); const PM = r.j.id;
+      r = await call('czat', null, KR.c); ok(r.j.rooms.find(x => x.id === pub.id).unread >= 1, 'inni widzą nieprzeczytaną wiadomość w kanale');
+      r = await call('czat/pokoje/' + pub.id, null, KR.c); ok(r.j.messages.some(m => m.id === PM && m.sender_name), 'kanał: wiadomości z nadawcą');
+      eq((await call('czat', null, KR.c)).j.rooms.find(x => x.id === pub.id).unread, 0, 'po otwarciu kanału – przeczytane');
+      eq((await call('czat/wiadomosci/' + PM, null, KR.c, 'DELETE')).s, 404, 'kierownik nie usuwa cudzej wiadomości w kanale');
+      eq((await call('czat/wiadomosci/' + PM, null, AD.c, 'DELETE')).s, 200, 'administrator usuwa wiadomość w kanale publicznym');
+      eq((await call('czat/grupy/' + pub.id, null, AD.c, 'DELETE')).s, 400, 'kanału publicznego nie można usunąć');
+      // grupa
+      eq((await call('czat/grupy', { name: '[T-AUD] Pusta', members: [] }, PR.c)).s, 400, 'grupa bez członków: 400');
+      r = await call('czat/grupy', { name: '[T-AUD] Ekipa Solec', members: [KR.id, UZ.id] }, PR.c); eq(r.s, 201, 'pracownik tworzy grupę'); const G = r.j;
+      ok((await pool.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'czat.grupa' AND link = $2`, [KR.id, '/komunikacja?r=' + G.id])).rows.length === 1, 'członkowie dostają powiadomienie o dodaniu do grupy');
+      eq((await call('czat/pokoje/' + G.id, null, AD.c)).s, 404, 'administrator spoza grupy nie widzi jej rozmowy');
+      ok(!(await call('czat', null, AD.c)).j.rooms.some(x => x.id === G.id), 'grupa niewidoczna na liście osoby spoza grupy');
+      r = await call('czat/pokoje/' + G.id, { body: '[T-AUD] Jutro start o 7:00' }, PR.c); eq(r.s, 201, 'wiadomość w grupie');
+      r = await call('czat/pokoje/' + G.id, { body: '[T-AUD] I zabierzcie plomby' }, PR.c); eq(r.s, 201, 'druga wiadomość w grupie');
+      eq((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'czat.grupa' AND title LIKE '%nowa wiadomość%' AND link = $2`, [KR.id, '/komunikacja?r=' + G.id])).rows[0].n, 1, 'jedno powiadomienie na serię nieprzeczytanych w grupie');
+      ok((await pool.query(`SELECT body FROM chat_messages WHERE room_id = $1`, [G.id])).rows.every(x => x.body.startsWith('enc1:')), 'wiadomości grupy zaszyfrowane w bazie');
+      r = await call('czat/pokoje/' + G.id, null, KR.c); ok(r.j.members.length === 3 && r.j.messages.length === 2 && r.j.can_moderate === false, 'członek: wiadomości i lista członków');
+      eq((await call('czat/grupy/' + G.id, { name: 'x' }, KR.c, 'PATCH')).s, 403, 'członek nie zarządza grupą');
+      r = await call('czat/grupy/' + G.id, { name: '[T-AUD] Ekipa Solec Kujawski', add: [MG.id], remove: [UZ.id] }, PR.c, 'PATCH');
+      ok(r.s === 200 && r.j.members.some(m => m.id === MG.id) && !r.j.members.some(m => m.id === UZ.id), 'właściciel: zmiana nazwy, dodanie i usunięcie osoby');
+      eq((await call('czat/pokoje/' + G.id, null, UZ.c)).s, 404, 'usunięta osoba nie widzi już grupy');
+      const msg2 = (await call('czat/pokoje/' + G.id, null, PR.c)).j.messages[1].id;
+      eq((await call('czat/wiadomosci/' + msg2, null, KR.c, 'DELETE')).s, 404, 'członek nie usuwa cudzej wiadomości w grupie');
+      eq((await call('czat/wiadomosci/' + msg2, null, PR.c, 'DELETE')).s, 200, 'autor usuwa swoją wiadomość');
+      // właściciel wychodzi → właścicielem zostaje kolejna osoba
+      eq((await call('czat/grupy/' + G.id + '/opusc', {}, PR.c)).s, 200, 'właściciel opuszcza grupę');
+      r = await call('czat/pokoje/' + G.id, null, KR.c); ok(r.j.members.some(m => m.member_role === 'wlasciciel'), 'nowy właściciel grupy');
+      const owner = r.j.members.find(m => m.member_role === 'wlasciciel');
+      const OC = owner.id === KR.id ? KR.c : MG.c;
+      eq((await call('czat/grupy/' + G.id, null, owner.id === KR.id ? MG.c : KR.c, 'DELETE')).s, 403, 'zwykły członek nie usuwa grupy');
+      eq((await call('czat/grupy/' + G.id, null, OC, 'DELETE')).s, 200, 'właściciel usuwa grupę');
+      eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE room_id = $1', [G.id])).rows[0].n, 0, 'wiadomości grupy usunięte razem z nią');
+      r = await call('czat/nieprzeczytane', null, KR.c); ok(Number.isInteger(r.j.pokoje), 'licznik nieprzeczytanych obejmuje grupy i kanał');
+    }
+
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------
     const post = (p, body, cookie) => raw(p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body });
     eq((await post('klienci', '{"name": "x",', UZ.c)).status, 400, 'uszkodzony JSON – 400');
@@ -608,6 +661,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     await q(`DELETE FROM notifications WHERE kind = 'czat.komunikat' AND title LIKE 'Komunikat: [T-AUD]%'`);
     await q(`DELETE FROM notifications WHERE related_type = 'approval' AND related_id IN (SELECT id FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[]))`, [users]);
     await q(`DELETE FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[])`, [users]);
+    await q(`DELETE FROM chat_rooms WHERE kind = 'grupa' AND (created_by = ANY($1::uuid[]) OR name LIKE '[T-AUD]%')`, [users]);
     await q('DELETE FROM chat_messages WHERE sender_id = ANY($1::uuid[]) OR recipient_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM tasks WHERE created_by = ANY($1::uuid[])', [users]);
     await q('DELETE FROM sessions WHERE user_id = ANY($1::uuid[])', [users]);
