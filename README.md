@@ -101,10 +101,10 @@ na dane dostępowe (stan: Finanse firmy → Eksport i integracje).
 
 ## Magazyn materiału powierzonego (dział Ciepłomierze i podzielniki)
 
-Zakładka **Magazyn materiału** (Ewidencja) obsługuje materiał przekazany przez zleceniodawców (np. Mertona, Apator Powogaz) pod konkretne projekty.
+Zakładka **Magazyn** (Ewidencja) obsługuje materiał przekazany przez zleceniodawców (np. Mertona, Apator Powogaz) pod konkretne projekty.
 
 - **Zleceniodawcy** – klient staje się zleceniodawcą magazynu po dodaniu przyciskiem „+ Zleceniodawca” (nie każdy klient działu). Usunąć z listy można tylko zleceniodawcę bez pozycji i dokumentów.
-- **Pozycje zleceniodawcy** – każdy zleceniodawca ma własny katalog z własnymi oznaczeniami. Pozycji jednego zleceniodawcy nie da się użyć u innego (sprawdza to API i wyzwalacze w bazie). Oznaczenia pozycji z ruchami nie można zmienić; pozycję można wycofać.
+- **Pozycje zleceniodawcy** – każdy zleceniodawca ma własny katalog z własnymi oznaczeniami. Pozycji jednego zleceniodawcy nie da się użyć u innego (sprawdza to API i wyzwalacze w bazie). Pozycje można dodawać, edytować i usuwać. Pozycji z ruchami nie da się usunąć ani zmienić jej oznaczenia; można ją wycofać.
 - **Podmagazyny** – każdy projekt (kontrakt) zleceniodawcy w dziale to osobny podmagazyn. Nie ma przesunięć między projektami: materiał wydany z projektu A można zwrócić lub zużyć tylko w projekcie A.
 - **Ruchy** (numeracja `MP-<rodzaj>/<rok>/<nr>`, protokół PDF z miejscem na podpisy):
   - PRZ – przyjęcie od zleceniodawcy (z numerem WZ / protokołu zleceniodawcy);
@@ -114,11 +114,19 @@ Zakładka **Magazyn materiału** (Ewidencja) obsługuje materiał przekazany prz
   - ZWZ – zwrot do zleceniodawcy;
   - KOR – korekta stanu (inwentaryzacja, + albo −).
 - **Kontrola stanów** – wydanie i zwrot do zleceniodawcy nie mogą przekroczyć stanu magazynu projektu; zwrot i zużycie nie mogą przekroczyć tego, co ma pracownik. Dokument projektu blokuje projekt w bazie (równoczesne wydania idą po kolei).
+- **Przyjęcie ręczne** – „Przyjmij ręcznie”: projekt, data, numer WZ zleceniodawcy i pozycje z katalogu.
+- **Wczytanie dokumentu z towarem** – „Wczytaj dokument z towarem”: WZ, protokół przekazania albo specyfikacja dostawy od zleceniodawcy.
+  - PDF, skan i zdjęcie odczytuje Claude (gdy włączony; bez AI pozycje wpisuje się ręcznie, a plik zostaje dołączony). Excel (.xlsx) i CSV są czytane bez AI po nagłówkach kolumn (Oznaczenie / Indeks / Kod, Nazwa, Ilość, J.m.).
+  - Pozycje są dopasowywane do katalogu zleceniodawcy po oznaczeniu albo nazwie. Przed zapisem magazynier widzi podgląd: poprawia ilości, wybiera pozycję z katalogu, dodaje lub usuwa wiersze; nowe pozycje trafiają do katalogu razem z przyjęciem.
+  - Oryginalny plik jest zapisany przy dokumencie („Dokument zleceniodawcy”). Ten sam plik przyjęty drugi raz daje ostrzeżenie.
+  - **Harmonogram montaży to inny dokument** – wczytuje się go w zakładce „Harmonogram montaży”. Gdy do magazynu trafi harmonogram, umowa albo faktura, podgląd ostrzega i nie podsuwa pozycji.
+- **Edycja dokumentu** – data, numer zleceniodawcy, uwagi, pracownik, pozycje i projekt (tylko w obrębie tego samego zleceniodawcy). Zapis jest odrzucany, jeśli po zmianie stan magazynu albo pracownika zszedłby poniżej zera. Rejestr zdarzeń przechowuje stan przed i po zmianie.
+- **Usuwanie dokumentu** – dokument znika z ewidencji i stanów (pełna treść zostaje w rejestrze zdarzeń). Nie da się usunąć dokumentu, po którym stan zszedłby poniżej zera.
 - **Anulowanie** – błędny dokument anuluje się z podaniem powodu; zostaje w historii. Nie da się anulować dokumentu, po którym stan zszedłby poniżej zera (np. przyjęcia, z którego już wydano).
 - **Stany** – dla każdego projektu: przyjęto, na magazynie, u pracowników, zużyto, zwrócono zleceniodawcy, oraz kto ma jaki materiał przy sobie.
 - **Raport tygodniowy** (pn–nd, nawigacja po tygodniach, filtr projektu) – podgląd w aplikacji i **PDF**: wydania z sumą na pracownika, pozostałe ruchy, stan podmagazynów na koniec tygodnia.
 - **Uprawnienia** – podgląd i raporty: `stock.view` (biuro, księgowość, magazynier); dokumenty, katalog i zleceniodawcy: `stock.manage` (administrator, kierownik, magazynier).
-- Baza: `db/034_magazyn_powierzony.sql` (tylko nowe tabele `cm_clients`, `cm_items`, `cm_docs`, `cm_lines`); logika: `lib/erp/powierzony.js`; API: `routes/erp/powierzony.js` (`/api/d1/mp/...`); interfejs: `public/powierzony.js`; test: `test/magazyn-powierzony.js`.
+- Baza: `db/034_magazyn_powierzony.sql` (nowe tabele `cm_clients`, `cm_items`, `cm_docs`, `cm_lines`) i `db/035_magazyn_import_edycja.sql` (nowa tabela `cm_imports` na wczytane pliki, kolumny `updated_at`, `updated_by` w `cm_docs`); logika: `lib/erp/powierzony.js`, odczyt dokumentów: `lib/erp/mpread.js`; API: `routes/erp/powierzony.js` (`/api/d1/mp/...`); interfejs: `public/powierzony.js`; test: `test/magazyn-powierzony.js`.
 
 ## Zmiana hasła przy pierwszym logowaniu
 

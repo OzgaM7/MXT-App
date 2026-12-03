@@ -2,7 +2,8 @@
 // zwroty i zużycie, brak przesunięć między projektami i zleceniodawcami (API i baza), stany, anulowanie, protokół PDF,
 // raport tygodniowy PDF, uprawnienia. Dane robocze z prefiksem [T-MP] są sprzątane na końcu.
 'use strict';
-const { spawn } = require('child_process'), path = require('path'), assert = require('assert/strict');
+const { spawn } = require('child_process'), path = require('path'), http = require('http'), assert = require('assert/strict');
+const ExcelJS = require('exceljs'), PDFDocument = require('pdfkit');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');
 const { relaxPasswordFlags, testPort, warsawDay } = require('./_setup');
@@ -11,10 +12,25 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
 const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
 const T = '[T-MP]', TAG = Date.now().toString().slice(-6), DEP = 'podzielniki-i-montaze';
 
+// Atrapa API Claude dla odczytu dokumentu z towarem (drugi serwer z DOC_AI=live).
+let nextDoc = null;
+const mock = http.createServer((req, res) => {
+  let b = ''; req.on('data', c => b += c); req.on('end', () => {
+    const body = JSON.parse(b || '{}');
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'msg_mp', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: JSON.stringify(nextDoc) }],
+      stop_reason: 'end_turn', usage: { input_tokens: 1500, output_tokens: 300 } }));
+  });
+});
+const pdfOf = text => new Promise(res => { const d = new PDFDocument(); const c = []; d.on('data', x => c.push(x)); d.on('end', () => res(Buffer.concat(c))); d.text(text); d.end(); });
+
 (async () => {
-  const P = testPort(6900, 200);
-  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: P, WORKERS: '0', AI_MODE: 'test' }, stdio: ['ignore', 'ignore', 'inherit'] });
-  const base = 'http://localhost:' + P;
+  await new Promise(r => mock.listen(0, r));
+  const P = testPort(6900, 200), P2 = P + 211;
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: P, WORKERS: '0', AI_MODE: 'test', ANTHROPIC_API_KEY: '', DOC_AI: '' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const srv2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: P2, WORKERS: '0', AI_MODE: 'test', DOC_AI: 'live', ANTHROPIC_API_KEY: 'sk-ant-test',
+    ANTHROPIC_BASE_URL: 'http://localhost:' + mock.address().port }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const base = 'http://localhost:' + P, base2 = 'http://localhost:' + P2;
   const call = async (p, body, cookie, method) => {
     const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),
       headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -23,7 +39,7 @@ const T = '[T-MP]', TAG = Date.now().toString().slice(-6), DEP = 'podzielniki-i-
   const restoreFlags = await relaxPasswordFlags(pool);
   const users = [], custs = [], projects = [], insts = [], PASS = 'Mp-Test-2026x';
   try {
-    for (let i = 0; i < 80; i++) { try { await fetch(base + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
+    for (const b of [base, base2]) for (let i = 0; i < 80; i++) { try { await fetch(b + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4);
     const mkUser = async (login, role) => {
       users.push((await pool.query(`INSERT INTO users (login, password_hash, role, full_name, must_change_password) VALUES ($1,$2,$3,$4,false) RETURNING id`, [login, hash, role, T + ' ' + login])).rows[0].id);
@@ -126,6 +142,72 @@ const T = '[T-MP]', TAG = Date.now().toString().slice(-6), DEP = 'podzielniki-i-
     ok(r.s === 200 && /Raport_wydan_/.test(r.h.get('content-disposition')) && (await r.buf()).length > 2000, 'raport tygodniowy PDF');
     r = await call(`d1/mp/raport.pdf?klient=${MER}&projekt=${M1}&tydzien=${day}`, null, A); eq(r.s, 200, 'raport PDF dla jednego projektu');
 
+    // ---------- edycja dokumentu ----------
+    r = await call('d1/mp/dokumenty/' + WYD1 + '/pdf', null, A); eq(r.s, 200, 'PDF przed edycją');
+    r = await call('d1/mp/dokumenty/' + WYD1, { lines: [{ item_id: MI, qty: 25 }, { item_id: MR, qty: 5 }], note: 'poprawiona ilość' }, A, 'PATCH');
+    ok(r.s === 200 && r.j.lines.find(l => l.item_id === MI).qty === 25 && r.j.note === 'poprawiona ilość' && r.j.updated_at, 'edycja ilości w wydaniu');
+    r = await call('d1/mp/stany?klient=' + MER + '&projekt=' + M1, null, A);
+    ok(r.j.items.find(x => x.item_id === MI).magazyn === 77 && r.j.workers.find(w => w.installer_id === W1 && w.item_id === MI).ilosc === 1, 'po edycji: magazyn 77, u pracownika 1');
+    r = await call('d1/mp/dokumenty/' + WYD1, { lines: [{ item_id: MI, qty: 20 }, { item_id: MR, qty: 5 }] }, A, 'PATCH');
+    ok(r.s === 409 && /poniżej zera|miałby/.test(r.j.error), 'edycja, po której pracownik miałby ujemny stan (już zamontował): 409');
+    r = await call('d1/mp/dokumenty/' + WYD1, { project_id: AP1 }, A, 'PATCH'); eq(r.s, 400, 'edycja: projekt innego zleceniodawcy – odmowa');
+    r = await call('d1/mp/dokumenty/' + WYD1, { lines: [{ item_id: AI, qty: 1 }] }, A, 'PATCH'); eq(r.s, 400, 'edycja: pozycja innego zleceniodawcy – odmowa');
+    r = await call('d1/mp/dokumenty/' + WYD1, { installer_id: W2 }, A, 'PATCH'); eq(r.s, 409, 'edycja: zmiana pracownika, gdy materiał jest już rozliczony – 409');
+    r = await call('d1/mp/dokumenty/' + WYD1, { doc_date: '2026-11-30' }, A, 'PATCH'); ok(r.s === 200 && String(r.j.doc_date).startsWith('2026-11'), 'edycja daty');
+    eq((await call('d1/mp/dokumenty/' + WYD1, { lines: [] }, A, 'PATCH')).s, 400, 'edycja: dokument bez pozycji – 400');
+    eq((await call('d1/mp/dokumenty/' + WYD1, { note: 'x' }, KS, 'PATCH')).s, 403, 'księgowość nie edytuje dokumentów');
+
+    // ---------- usuwanie dokumentu ----------
+    eq((await call('d1/mp/dokumenty/' + PRZ1, null, A, 'DELETE')).s, 409, 'usunięcie przyjęcia, z którego wydano: 409');
+    r = await doc({ kind: 'WYD', project_id: M1, installer_id: W2, lines: [{ item_id: MI, qty: 7 }] }); const WYD2 = r.j.id;
+    r = await call('d1/mp/dokumenty/' + WYD2, null, A, 'DELETE'); eq(r.s, 200, 'usunięcie błędnego wydania');
+    eq((await call('d1/mp/dokumenty/' + WYD2, null, A)).s, 404, 'usunięty dokument nie istnieje');
+    r = await call('d1/mp/stany?klient=' + MER + '&projekt=' + M1, null, A);
+    ok(r.j.items.find(x => x.item_id === MI).magazyn === 77 && !r.j.workers.some(w => w.installer_id === W2 && w.ilosc), 'po usunięciu stan wraca');
+    ok((await pool.query(`SELECT 1 FROM audit_logs WHERE action = 'magazyn_powierzony.usuniecie' AND resource_id = $1`, [WYD2])).rows.length, 'usunięcie zapisane w dzienniku audytu');
+    eq((await call('d1/mp/dokumenty/' + PRZ2, null, A, 'DELETE')).s, 200, 'usunięcie anulowanego dokumentu');
+
+    // ---------- usuwanie pozycji ----------
+    eq((await call('d1/mp/pozycje/' + MI, null, A, 'DELETE')).s, 409, 'pozycji z ruchami nie można usunąć');
+    const UNUSED = (await call('d1/mp/pozycje', { customer_id: MER, symbol: 'DO-USUN', name: 'Pomyłka' }, A)).j.id;
+    eq((await call('d1/mp/pozycje/' + UNUSED, null, A, 'DELETE')).s, 200, 'usunięcie nieużywanej pozycji');
+
+    // ---------- wczytanie dokumentu z towarem: CSV / Excel ----------
+    const b64 = b => Buffer.from(b).toString('base64');
+    const csv = 'Lp.;Oznaczenie;Nazwa;Ilość;J.m.\n1;e-itn 30.51;Podzielnik;10;szt.\n2;NOWY-' + TAG + ';Nowy element montażowy;5,5;kpl.\nRazem;;;15,5;\n';
+    r = await call('d1/mp/odczyt', { klient: MER, plik: b64(csv), nazwa: 'wz.csv' }, A);
+    ok(r.s === 201 && r.j.tryb === 'arkusz' && r.j.propozycja.lines.length === 2, 'CSV: dwie pozycje (bez wiersza „Razem”)');
+    const L = r.j.propozycja.lines;
+    ok(L[0].item_id === MI && !L[0].nowa && L[0].qty === 10, 'CSV: oznaczenie dopasowane do katalogu (wielkość liter bez znaczenia)');
+    ok(L[1].nowa && L[1].symbol === 'NOWY-' + TAG && L[1].qty === 5.5 && L[1].unit === 'kpl.', 'CSV: nowa pozycja z ilością dziesiętną i jednostką');
+    const IMP1 = r.j.id;
+    r = await doc({ kind: 'PRZ', project_id: M1, ext_no: 'WZ-CSV', import_id: IMP1, lines: [{ item_id: MI, qty: 10 }], new_items: [{ symbol: L[1].symbol, name: L[1].name, unit: L[1].unit, qty: 5.5 }] });
+    ok(r.s === 201 && r.j.lines.length === 2 && r.j.plik && r.j.plik.id === IMP1, 'przyjęcie z dokumentu: nowa pozycja w katalogu, plik dołączony');
+    r = await call('d1/mp/pozycje?klient=' + MER, null, A); ok(r.j.some(i => i.symbol === 'NOWY-' + TAG && i.unit === 'kpl.'), 'nowa pozycja w katalogu zleceniodawcy');
+    r = await call('d1/mp/odczyt/' + IMP1 + '/plik', null, A); ok(r.s === 200 && /attachment/.test(r.h.get('content-disposition')), 'pobranie wczytanego pliku');
+    r = await call('d1/mp/odczyt', { klient: MER, plik: b64(csv), nazwa: 'wz.csv' }, A); ok(/był już przyjęty/.test(r.j.duplikat), 'ten sam plik drugi raz: ostrzeżenie o duplikacie');
+    r = await call('d1/mp/odczyt', { klient: MER, plik: b64(csv), nazwa: 'wz.csv' }, KS); eq(r.s, 403, 'księgowość nie wczytuje dokumentów');
+    r = await call('d1/mp/odczyt', { klient: MER, plik: b64('a;b\n1;2'), nazwa: 'x.csv' }, A); ok(r.s === 400 && /nagłówków/.test(r.j.error), 'CSV bez nagłówków: 400');
+    r = await doc({ kind: 'WYD', project_id: M1, installer_id: W1, new_items: [{ symbol: 'X', name: 'Xx', qty: 1 }] }); eq(r.s, 400, 'nowe pozycje tylko przy przyjęciu');
+    const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('WZ');
+    ws.addRow(['Wydanie zewnętrzne WZ 77']); ws.addRow([]); ws.addRow(['Indeks', 'Nazwa towaru', 'J.m.', 'Ilość']); ws.addRow(['RM-1', 'Moduł radiowy', 'szt.', 3]);
+    r = await call('d1/mp/odczyt', { klient: MER, plik: (await wb.xlsx.writeBuffer()).toString('base64'), nazwa: 'wz.xlsx' }, A);
+    ok(r.s === 201 && r.j.tryb === 'arkusz' && r.j.propozycja.lines.length === 1 && r.j.propozycja.lines[0].item_id === MR && r.j.propozycja.lines[0].qty === 3, 'Excel: nagłówek w 3. wierszu, pozycja dopasowana po oznaczeniu');
+    r = await call('d1/mp/odczyt', { klient: MER, plik: (await pdfOf('WZ')).toString('base64'), nazwa: 'wz.pdf' }, A);
+    ok(r.s === 201 && r.j.tryb === 'reczny' && r.j.propozycja === null && /wyłączony/.test(r.j.uwaga), 'PDF bez AI: plik zapisany, pozycje do wpisania ręcznie');
+
+    // ---------- odczyt PDF przez AI (atrapa): WZ i harmonogram (inny dokument) ----------
+    const A2 = (await fetch(base2 + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'tmp.admin' + TAG, password: PASS }) })).headers.get('set-cookie').split(';')[0];
+    const call2 = async (pth, body) => { const x = await fetch(base2 + '/api/' + pth, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: A2 }, body: JSON.stringify(body) }); return { s: x.status, j: await x.json() }; };
+    nextDoc = { document_type: 'wz', document_number: 'WZ 1187/11/2026', document_date: '2026-11-24', issuer: 'Mertona Sp. z o.o.', recipient: 'MXT', project_hint: 'SM Rubinkowo',
+      items: [{ symbol: 'E-ITN 30.51', name: 'Podzielnik', quantity: 240, unit: 'szt.' }, { symbol: 'PL-10', name: 'Plomba', quantity: 300, unit: 'szt.' }], uncertain: '' };
+    r = await call2('d1/mp/odczyt', { klient: MER, plik: (await pdfOf('WZ 1187')).toString('base64'), nazwa: 'wz-1187.pdf' });
+    ok(r.s === 201 && r.j.tryb === 'ai' && r.j.propozycja.ext_no === 'WZ 1187/11/2026' && r.j.propozycja.doc_date === '2026-11-24' && !r.j.propozycja.ostrzezenie, 'AI: WZ odczytany (numer, data)');
+    ok(r.j.propozycja.lines[0].item_id === MI && r.j.propozycja.lines[1].nowa, 'AI: pozycja z katalogu dopasowana, nieznana jako nowa');
+    nextDoc = { document_type: 'harmonogram', document_number: '', document_date: '', issuer: 'Mertona', recipient: '', project_hint: '', items: [], uncertain: '' };
+    r = await call2('d1/mp/odczyt', { klient: MER, plik: (await pdfOf('Harmonogram')).toString('base64'), nazwa: 'harmonogram.pdf' });
+    ok(r.s === 201 && /harmonogram montaży/i.test(r.j.propozycja.ostrzezenie) && !r.j.propozycja.lines.length, 'AI: harmonogram rozpoznany jako inny dokument – odesłanie do zakładki Harmonogram');
+
     // ---------- uprawnienia ----------
     eq((await call('d1/mp/stany?klient=' + MER, null, KS)).s, 200, 'księgowość: podgląd stanów');
     eq((await call(`d1/mp/raport.pdf?klient=${MER}`, null, KS)).s, 200, 'księgowość: raport PDF');
@@ -143,6 +225,7 @@ const T = '[T-MP]', TAG = Date.now().toString().slice(-6), DEP = 'podzielniki-i-
     console.log(`OK: testy magazynu materiału powierzonego przeszły (${passed} sprawdzeń)`);
   } finally {
     const qq = (s, p) => pool.query(s, p).catch(e => console.error('sprzątanie:', e.message));
+    await qq('DELETE FROM cm_imports WHERE customer_id = ANY($1::uuid[])', [custs]);
     await qq('DELETE FROM cm_docs WHERE project_id = ANY($1::uuid[])', [projects]);
     await qq('DELETE FROM cm_items WHERE customer_id = ANY($1::uuid[])', [custs]);
     await qq('DELETE FROM cm_clients WHERE customer_id = ANY($1::uuid[])', [custs]);
@@ -152,6 +235,6 @@ const T = '[T-MP]', TAG = Date.now().toString().slice(-6), DEP = 'podzielniki-i-
     await qq('DELETE FROM sessions WHERE user_id = ANY($1::uuid[])', [users]);
     await qq('DELETE FROM users WHERE id = ANY($1::uuid[])', [users]);
     await restoreFlags();
-    srv.kill(); await pool.end();
+    srv.kill(); srv2.kill(); mock.close(); await pool.end();
   }
 })().catch(e => { console.error('BŁĄD:', e.message); process.exitCode = 1; });

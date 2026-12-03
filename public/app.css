@@ -1571,3 +1571,15 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 }
 .mp-addk { border-style: dashed; }
 .mp-week a.btn, .mp a.btn, .ap-actions a.btn { text-decoration: none; }
+.mp-itab input, .mp-itab select { width: 100%; min-width: 0; font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.mp-itab input:disabled { background: var(--bg); color: var(--muted); }
+.mp-itab td { vertical-align: middle; }
+.mp-itab .mp-un { max-width: 70px; }
+.mp-itab .mp-qt { max-width: 110px; text-align: right; }
+.mp-sep { margin: 0 0 10px; }
+.txt-danger.btn-ghost { color: var(--danger); }
+.mp-itab { table-layout: fixed; }
+.mp-itab th:nth-child(1) { width: 27%; } .mp-itab th:nth-child(2) { width: 17%; } .mp-itab th:nth-child(3) { width: 30%; }
+.mp-itab th:nth-child(4) { width: 9%; } .mp-itab th:nth-child(5) { width: 11%; } .mp-itab th:nth-child(6) { width: 6%; }
+.mp-itab .mp-un, .mp-itab .mp-qt { max-width: none; }
+@media (max-width: 640px) { .mp-itab { table-layout: auto; } .mp-itab th { width: auto !important; } }
