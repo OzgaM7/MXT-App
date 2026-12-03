@@ -11,7 +11,7 @@
   const TABS = [['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['serwisy', 'Serwisy', 'Planowanie'],
     ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
     ['rozliczenie', 'Rozliczenie projektów', 'Rozliczenia', 'Projekty'], ['faktury', 'Faktury', 'Rozliczenia', 'Faktury'], ['kontrakty', 'Kontrakty', 'Rozliczenia'], ['oferty', 'Oferty', 'Rozliczenia'],
-    ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['sprzet', 'Sprzęt', 'Ewidencja']];
+    ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['magazyn', 'Magazyn materiału', 'Ewidencja'], ['sprzet', 'Sprzęt', 'Ewidencja']];
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
   const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
@@ -30,7 +30,7 @@
     const want = { rozliczenia: 'kontrakty', rentownosc: 'kontrakty' }[sp.get('tab')] || sp.get('tab');
     // Faktury (finanse działu) – tylko role z dostępem do finansów.
     // Serwisy i Odczyty – tylko role z dostępem do tych modułów (np. Księgowość ich nie widzi).
-    const NEED = { faktury: 'finance.view', rozliczenie: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage' };
+    const NEED = { faktury: 'finance.view', rozliczenie: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view' };
     const tabs = TABS.filter(t => !NEED[t[0]] || U().has(NEED[t[0]]));
     if (want && tabs.some(([k]) => k === want)) tab = want;
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
@@ -49,8 +49,8 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    const rozliczenie = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al);
-    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenie, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    const rozliczenie = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al), magazyn = (p, rl, al) => window.MXT_MP.tab(p, rl, al);
+    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenie, magazyn, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);

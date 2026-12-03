@@ -99,6 +99,27 @@ Dane finansowe (Finance Intelligence, rentowność, BI, marże budynków i monta
 **Integracje:** przygotowana architektura, bez atrap – KSeF, program księgowy, SMS, kalendarz, mapy i API urządzeń czekają
 na dane dostępowe (stan: Finanse firmy → Eksport i integracje).
 
+## Magazyn materiału powierzonego (dział Ciepłomierze i podzielniki)
+
+Zakładka **Magazyn materiału** (Ewidencja) obsługuje materiał przekazany przez zleceniodawców (np. Mertona, Apator Powogaz) pod konkretne projekty.
+
+- **Zleceniodawcy** – klient staje się zleceniodawcą magazynu po dodaniu przyciskiem „+ Zleceniodawca” (nie każdy klient działu). Usunąć z listy można tylko zleceniodawcę bez pozycji i dokumentów.
+- **Pozycje zleceniodawcy** – każdy zleceniodawca ma własny katalog z własnymi oznaczeniami. Pozycji jednego zleceniodawcy nie da się użyć u innego (sprawdza to API i wyzwalacze w bazie). Oznaczenia pozycji z ruchami nie można zmienić; pozycję można wycofać.
+- **Podmagazyny** – każdy projekt (kontrakt) zleceniodawcy w dziale to osobny podmagazyn. Nie ma przesunięć między projektami: materiał wydany z projektu A można zwrócić lub zużyć tylko w projekcie A.
+- **Ruchy** (numeracja `MP-<rodzaj>/<rok>/<nr>`, protokół PDF z miejscem na podpisy):
+  - PRZ – przyjęcie od zleceniodawcy (z numerem WZ / protokołu zleceniodawcy);
+  - WYD – wydanie pracownikowi;
+  - ZWR – zwrot od pracownika;
+  - ZUZ – zużycie (zamontowano);
+  - ZWZ – zwrot do zleceniodawcy;
+  - KOR – korekta stanu (inwentaryzacja, + albo −).
+- **Kontrola stanów** – wydanie i zwrot do zleceniodawcy nie mogą przekroczyć stanu magazynu projektu; zwrot i zużycie nie mogą przekroczyć tego, co ma pracownik. Dokument projektu blokuje projekt w bazie (równoczesne wydania idą po kolei).
+- **Anulowanie** – błędny dokument anuluje się z podaniem powodu; zostaje w historii. Nie da się anulować dokumentu, po którym stan zszedłby poniżej zera (np. przyjęcia, z którego już wydano).
+- **Stany** – dla każdego projektu: przyjęto, na magazynie, u pracowników, zużyto, zwrócono zleceniodawcy, oraz kto ma jaki materiał przy sobie.
+- **Raport tygodniowy** (pn–nd, nawigacja po tygodniach, filtr projektu) – podgląd w aplikacji i **PDF**: wydania z sumą na pracownika, pozostałe ruchy, stan podmagazynów na koniec tygodnia.
+- **Uprawnienia** – podgląd i raporty: `stock.view` (biuro, księgowość, magazynier); dokumenty, katalog i zleceniodawcy: `stock.manage` (administrator, kierownik, magazynier).
+- Baza: `db/034_magazyn_powierzony.sql` (tylko nowe tabele `cm_clients`, `cm_items`, `cm_docs`, `cm_lines`); logika: `lib/erp/powierzony.js`; API: `routes/erp/powierzony.js` (`/api/d1/mp/...`); interfejs: `public/powierzony.js`; test: `test/magazyn-powierzony.js`.
+
 ## Zmiana hasła przy pierwszym logowaniu
 
 - **Wymuszenie przez serwer:** konto z `must_change_password = true` (hasło startowe `1234` albo hasło tymczasowe po resecie) po zalogowaniu widzi tylko ekran „Ustaw własne hasło”. Każde inne API zwraca 403 z kodem `must_change_password`, także przy bezpośrednim wywołaniu.

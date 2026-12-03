@@ -303,6 +303,7 @@ r.use('/ai', require('./ai'));
 r.use('/d1', require('./erp/obiekty'));   // przed ./dzial1: PATCH /d1/urzadzenia/:id z historią zmian
 r.use('/d1', require('./erp/zlecenia'));
 r.use('/d1', require('./erp/rozliczenia'));   // Rozliczenie projektów (finanse projektu)
+r.use('/d1', require('./erp/powierzony'));     // Magazyn materiału powierzonego (zleceniodawcy, podmagazyny projektów)
 r.use('/magazyn', require('./erp/magazyn'));
 r.use('/', require('./erp/pracownicy'));
 r.use('/', require('./erp/polisy'));

@@ -431,6 +431,23 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await m.goto(BASE + '/akceptacje'); await m.waitForSelector('#ac-new'); await m.waitForLoadState('networkidle');
     ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon /akceptacje: bez przewijania w bok');
 
+    // Magazyn materiału powierzonego: zleceniodawca, przyjęcie przez formularz, stan podmagazynu, raport tygodniowy.
+    if (T.projects && T.projects[0]) {
+      await call('d1/mp/zleceniodawcy', { customer_id: CUST.id }, AC);
+      const MPI = await call('d1/mp/pozycje', { customer_id: CUST.id, symbol: 'TUI-' + tag, name: '[T-UI] Podzielnik powierzony' }, AC);
+      await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=magazyn'); await p.waitForSelector(`.mp-zl [data-k="${CUST.id}"]`);
+      await p.click(`.mp-zl [data-k="${CUST.id}"]`); await p.waitForSelector(`.mp-zl [data-k="${CUST.id}"].hs-on`);
+      await p.click('[data-new="PRZ"]'); await p.waitForSelector('#mf-p');
+      await p.selectOption('#mf-p', T.projects[0]); await p.selectOption('#ml-i0', MPI.id); await p.fill('#ml-q0', '12');
+      await p.fill('#mf-x', 'WZ/TUI/' + tag); await p.click('#modal .modal-actions [type=submit]');
+      await p.waitForSelector('.mp-proj'); await p.waitForTimeout(500);
+      ok(flat(await p.textContent('.mp-proj')).includes('TUI-' + tag) && flat(await p.textContent('.mp-proj')).includes('12szt.'), 'magazyn: przyjęcie z formularza widoczne w stanie podmagazynu projektu');
+      await p.click('[data-v="raport"]'); await p.waitForSelector('#mw-pdf');
+      ok((await p.getAttribute('#mw-pdf', 'href')).includes('klient=' + CUST.id) && (await p.textContent('.mod-body')).includes('Przyjęcie'), 'magazyn: raport tygodniowy z ruchem i linkiem PDF');
+      await m.goto(BASE + '/dzial/podzielniki-i-montaze?tab=magazyn'); await m.waitForSelector('.mp-head'); await m.waitForLoadState('networkidle');
+      ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon: magazyn materiału bez przewijania w bok');
+    }
+
     ok(!errs.length, 'brak błędów JS i odpowiedzi 5xx: ' + errs.join(' | '));
     if (fails.length) { console.error('BŁĄD:', fails.join('\n  ')); process.exitCode = 1; }
     else console.log(`OK: test interfejsu ERP przeszedł (${passed} sprawdzeń, ${tabs} zakładek)`);
@@ -445,6 +462,9 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`UPDATE part_orders SET finance_id = NULL, sale_id = NULL, wz_doc_id = NULL WHERE id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM finance WHERE part_order_id = ANY($1::uuid[])`, [orders]);
     await q(`DELETE FROM finance WHERE created_by = ANY($1::uuid[]) AND invoice_no LIKE 'FV/TUI/IMP/%'`, [users]);
+    await q(`DELETE FROM cm_docs WHERE project_id = ANY($1::uuid[])`, [T.projects || []]);
+    await q(`DELETE FROM cm_items WHERE customer_id = ANY($1::uuid[])`, [T.customers]);
+    await q(`DELETE FROM cm_clients WHERE customer_id = ANY($1::uuid[])`, [T.customers]);
     await q(`DELETE FROM finance WHERE project_id = ANY($1::uuid[])`, [T.projects || []]);
     await q(`DELETE FROM project_events WHERE project_id = ANY($1::uuid[])`, [T.projects || []]);
     await q(`DELETE FROM projects WHERE id = ANY($1::uuid[])`, [T.projects || []]);

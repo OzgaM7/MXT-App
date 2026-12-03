@@ -1545,3 +1545,29 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 .cz-rm { font-size: 13px; color: var(--danger); display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 .cz-danger { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
 @media (hover: hover) { .cz-m .cz-del { opacity: 0; transition: opacity .15s; } .cz-m:hover .cz-del, .cz-m .cz-del:focus-visible { opacity: 1; } }
+
+/* ---------- Magazyn materiału powierzonego (dział 1) ---------- */
+.mp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.mp-cnt { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 12px; text-align: center; }
+.hs-on .mp-cnt { background: rgba(255, 255, 255, .2); color: inherit; }
+.mp-proj { margin-bottom: 14px; }
+.mp-ph { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.mp-ph h3 { margin: 0; font-size: 16px; }
+.mp-pt { font-weight: 500; color: var(--muted); }
+.mp-kinds { display: grid; gap: 8px; }
+.mp-kinds .btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; height: auto; padding: 10px 14px; }
+.mp-line { align-items: end; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.mp-av { grid-column: 1 / -1; margin: -6px 0 2px; min-height: 0; }
+.mp-av:empty { display: none; }
+.mp-week { align-items: center; }
+.mp-wl { white-space: nowrap; }
+.mp-week .btn-primary { margin-left: auto; }
+.mp-note { margin: 0; flex: 1 1 260px; }
+@media (max-width: 640px) {
+  .mp-head { flex-direction: column; align-items: stretch; }
+  .mp-views { width: 100%; }
+  .mp-views .seg-b { flex: 1 1 45%; }
+  .mp-week .btn-primary { margin-left: 0; width: 100%; }
+}
+.mp-addk { border-style: dashed; }
+.mp-week a.btn, .mp a.btn, .ap-actions a.btn { text-decoration: none; }
