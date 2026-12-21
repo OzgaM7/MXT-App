@@ -14,7 +14,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
 (async () => {
   const PORT = S.testPort(7950, 300), BASE = 'http://localhost:' + PORT, PASS = 'Teren-Test-2026x', tag = Date.now().toString().slice(-6);
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0', AI_MODE: 'test' }, stdio: ['ignore', 'ignore', 'inherit'] });
-  const T = { users: [], workers: [], customers: [], installs: [] };
+  const T = { users: [], workers: [], customers: [], installs: [], orders: [] };
   const post = async (p, body, cookie, method) => { const r = await fetch(BASE + '/api/' + p, { method: method || 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie || '' }, body: JSON.stringify(body) });
     return { j: await r.json().catch(() => ({})), s: r.status, c: (r.headers.get('set-cookie') || '').split(';')[0] }; };
   let browser;
@@ -30,6 +30,9 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     const X = (await post('d1/montaze', { customer_id: C.id, site_name: '[T-TER] Osiedle', addresses: 'Polna 1\nPolna 2\nPolna 3', buildings_count: 3, planned_date: S.warsawDay(0), worker_ids: [w.id], allow_clash: true }, A)).j; T.installs.push(X.id);
     ok(X.id, 'montaż testowy');
     const done = async () => (await pool.query('SELECT building FROM installation_buildings_done WHERE installation_id = $1 AND cancelled_at IS NULL ORDER BY building', [X.id])).rows.map(x => x.building).join('|');
+
+    await pool.query('UPDATE installers SET is_serwisant = true WHERE id = $1', [w.id]);
+    const O = (await pool.query(`INSERT INTO service_orders (number, client_name, contact_phone, address, city, description, status, assign_due, assigned_to, created_by) VALUES ($1, 'Jan Testowy', '600 200 300', 'Leśna 4', 'Toruń', 'Cieknący zawór', 'przypisane', current_date, $2, $2) RETURNING id`, ['T-TER/' + tag, mu])).rows[0]; T.orders.push(O.id);
 
     browser = await chromium.launch();
     const ctx = await browser.newContext({ ...devices['Pixel 7'], locale: 'pl-PL' }), p = await ctx.newPage();
@@ -69,6 +72,16 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(/Polna 3/.test(await p.textContent('.mf-refused')) && /anulowany/.test(await p.textContent('.mf-refused')), 'odmowa pokazana z powodem');
     await p.click('[data-drop]'); await p.waitForFunction(() => !document.querySelector('.mf-refused')); ok(true, 'odrzucone zgłoszenie można usunąć');
 
+    // ---------- Moje serwisy: podgląd bez internetu ----------
+    await p.goto(BASE + '/moje-serwisy'); await p.waitForSelector('.job');
+    await p.waitForFunction(id => { const c = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('mxt-teren:serwis:')))); return c && c.d[id]; }, O.id);
+    await ctx.setOffline(true); await p.reload(); await p.waitForSelector('.job');
+    ok(await p.locator('.notice-off', { hasText: 'Brak internetu' }).count() === 1, 'serwisy: lista bez sieci');
+    await p.click('.job'); await p.waitForSelector('#modal:not([hidden]) .job-addr');
+    ok(/Leśna 4/.test(await p.textContent('#modal')) && /600 200 300/.test(await p.textContent('#modal')) && await p.locator('#sc-actions [data-a]').count() === 0, 'serwisy: karta z adresem i telefonem, bez przycisków zapisu');
+    await p.keyboard.press('Escape'); await ctx.setOffline(false); await p.goto(BASE + '/moje-serwisy'); await p.waitForSelector('.job'); await p.click('.job');
+    await p.waitForSelector('#sc-actions [data-a="start"]'); ok(await p.locator('.notice-off').count() === 0, 'serwisy: po powrocie sieci pełna karta'); await p.keyboard.press('Escape');
+
     // ---------- wylogowanie ----------
     await p.click('#menu-toggle'); await p.click('.menu-out'); await p.waitForSelector('#login', { state: 'visible' });
     ok(await p.evaluate(() => !Object.keys(localStorage).some(k => k === 'mxt-me' || k.startsWith('mxt-teren:'))), 'wylogowanie usuwa zapisane dane');
@@ -79,6 +92,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     if (browser) await browser.close();
     await pool.query('DELETE FROM notifications WHERE user_id = ANY($1::uuid[]) OR related_id = ANY($2::uuid[])', [T.users, T.installs]);
     await pool.query('DELETE FROM installations WHERE id = ANY($1::uuid[])', [T.installs]);
+    await pool.query('DELETE FROM service_orders WHERE id = ANY($1::uuid[])', [T.orders]);
     await pool.query('DELETE FROM customers WHERE id = ANY($1::uuid[])', [T.customers]);
     await pool.query('DELETE FROM installers WHERE id = ANY($1::uuid[])', [T.workers]);
     await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [T.users]).catch(() => {});

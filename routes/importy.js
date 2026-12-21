@@ -45,6 +45,7 @@ async function notifyCrews(client, created) {
 
 // =============== import z Excela ===============
 const norm = s => String(s == null ? '' : s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const addrKey = s => norm(s).replace(/^(ul|ulica) /, '');   // „ul. Lipowa 3” = „Lipowa 3”
 // Nazwy kolumn (bez wielkości liter i polskich znaków) – szablon MXT i typowe nagłówki z innych arkuszy.
 const COLS = {
   name: ['budynek', 'nazwa budynku', 'obiekt', 'nazwa obiektu', 'nazwa', 'wspolnota'],
@@ -160,11 +161,15 @@ async function analyse(buf) {
       return m ? { nazwa: m[1].trim().slice(0, 200), ilosc: Number(m[2].replace(',', '.')), jm: m[3] || 'szt.' } : { nazwa: s.slice(0, 200), ilosc: 1, jm: 'szt.' };
     });
     // Budynek: istniejący (nazwa albo adres + miasto) albo nowy (jeden na całą listę, nawet gdy występuje w kilku wierszach).
-    const b = bld.rows.find(x => row.name && norm(x.name) === norm(row.name)) || bld.rows.find(x => row.address && norm(x.address) === norm(row.address) && (!row.city || norm(x.city) === norm(row.city)));
+    // Nazwa sama nie wystarcza, gdy podano adres: spółdzielnia ma wiele budynków pod jedną nazwą.
+    const sameName = row.name ? bld.rows.filter(x => norm(x.name) === norm(row.name)) : [];
+    const sameAddr = x => addrKey(x.address) === addrKey(row.address) && (!row.city || !x.city || norm(x.city) === norm(row.city));
+    const b = row.address ? sameName.find(sameAddr) || bld.rows.find(sameAddr) : sameName.length === 1 ? sameName[0] : null;
     if (b) row.building = { mode: 'istniejacy', id: b.id, label: `${b.name}, ${b.address}` };
-    else if (!row.address) e.push('brak adresu nowego budynku');
+    else if (!row.address) e.push(sameName.length ? `w ewidencji jest ${sameName.length} budynków o tej nazwie – podaj adres` : 'brak adresu nowego budynku');
     else {
-      const key = norm(row.name || row.address) + '|' + norm(row.address) + '|' + norm(row.city);
+      if (sameName.length) w.push('w ewidencji jest budynek o tej nazwie pod innym adresem – zostanie dodany nowy');
+      const key = norm(row.name || row.address) + '|' + addrKey(row.address) + '|' + norm(row.city);
       row.building = { mode: 'nowy', key, label: `${row.name || row.address}, ${row.address}${row.city ? ', ' + row.city : ''}` };
     }
     const crewName = txt(r, 'crew', 100);
@@ -184,6 +189,12 @@ async function analyse(buf) {
   const seen = new Set(ex.rows.map(x => x.building_id + '|' + x.planned_date));
   for (const o of out) if (o.status === 'ok' && o.data.building.mode === 'istniejacy' && seen.has(o.data.building.id + '|' + o.data.planned_date)) {
     o.status = 'duplikat'; o.warnings.push('ten budynek ma już montaż w tym terminie – wiersz zostanie pominięty');
+  }
+  // Identyczny wiersz powtórzony w pliku – tylko raz.
+  const inFile = new Set();
+  for (const o of out) if (o.status === 'ok') {
+    const k = JSON.stringify(o.data);
+    if (inFile.has(k)) { o.status = 'duplikat'; o.warnings.push('taki sam wiersz jest już wyżej w pliku – zostanie pominięty'); } else inFile.add(k);
   }
   return { rows: out, columns: Object.keys(head.map).map(k => LABELS[k]), missing: Object.keys(COLS).filter(k => !(k in head.map)).map(k => LABELS[k]),
     summary: { wiersze: out.length, ok: out.filter(o => o.status === 'ok').length, bledy: out.filter(o => o.status === 'blad').length,

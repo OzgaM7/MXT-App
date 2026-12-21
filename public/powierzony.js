@@ -96,7 +96,7 @@
     box.innerHTML = `<div class="toolbar">${projSelect(projects, 'mp-p')}</div>
       <section class="rp-kpis">${kpi('Przyjęto', num(sum('przyjeto')), sum('korekty') ? `od zleceniodawcy · korekty ${num(sum('korekty'))}` : 'od zleceniodawcy')}${kpi('Na magazynie', num(sum('magazyn')), 'gotowe do wydania', 'pos')}
         ${kpi('U pracowników', num(sum('u_pracownikow')), 'wydane, niezamontowane', sum('u_pracownikow') > 0 ? 'mid' : '')}${kpi('Zużyto', num(sum('zuzyto')), 'zamontowane')}</section>
-      ${cards || `<section class="panel"><p class="empty-inline">${projects.length ? 'Brak ruchów materiału. Zacznij od „Przyjmij materiał” – przyjęcie od zleceniodawcy pod projekt.' : 'Ten zleceniodawca nie ma projektów w dziale. Dodaj projekt w zakładce Kontrakty.'}</p></section>`}`;
+      ${cards || `<section class="panel"><p class="empty-inline">${projects.length ? 'Brak ruchów materiału. Zacznij od „Przyjmij ręcznie” albo „Wczytaj dokument z towarem” – przyjęcie od zleceniodawcy pod projekt.' : 'Ten zleceniodawca nie ma projektów w dziale. Dodaj projekt w zakładce Kontrakty.'}</p></section>`}`;
     onProj(box, '#mp-p', reload);
   }
 

@@ -119,6 +119,16 @@ const pdfBuf = () => new Promise(res => { const d = new PDFDocument(); const c =
     r = await call('d1/import/excel', { plik: Buffer.from(csv).toString('base64'), nazwa: 'lista.csv' }, A);
     ok(r.s === 200 && r.j.summary.ok === 1 && r.j.rows[0].data.devices_planned === 24, 'CSV ze średnikiem');
 
+    // Jedna nazwa (spółdzielnia), różne adresy: każdy adres to osobny budynek, także gdy nazwa jest już w ewidencji.
+    const csv2 = `Budynek;Adres;Miasto;Termin od\n${T} Blok Stary;ul. Stara 2;Toruń;15.12.2026\n${T} Blok Stary;Stara 1;Toruń;16.12.2026\n${T} Blok Stary;ul. Stara 3;Toruń;15.12.2026\n${T} Blok Stary;ul. Stara 3;Toruń;15.12.2026\n`;
+    r = await call('d1/import/excel', { plik: Buffer.from(csv2).toString('base64'), nazwa: 'spoldzielnia.csv' }, A);
+    ok(r.j.rows[0].data.building.mode === 'nowy' && r.j.rows[2].data.building.mode === 'nowy' && r.j.summary.nowe_budynki === 2, 'ta sama nazwa i inny adres – nowy budynek');
+    ok(r.j.rows[1].data.building.id === bOld.id, 'adres bez „ul.” pasuje do budynku z ewidencji');
+    ok(r.j.rows[3].status === 'duplikat', 'powtórzony wiersz w pliku pominięty');
+
+    const prop = await require('../lib/docread').propose({ locations: [{ name: T + ' Blok Stary', address: 'ul. Stara 9', city: 'Toruń' }, { name: 'Inna nazwa', address: 'Stara 1', city: 'Toruń' }] });
+    ok(prop.obiekty[0].building_id === null && prop.obiekty[1].building_id === bOld.id, 'odczyt umowy: budynek dopasowany po adresie, nie po samej nazwie');
+
     // ---------- umowa / harmonogram: tryb ręczny (bez AI) ----------
     const pdf = await pdfBuf();
     eq((await call('d1/import/dokument', { plik: Buffer.from('to nie jest dokument').toString('base64'), nazwa: 'x.txt' }, A)).s, 400, 'tylko PDF, JPG, PNG');

@@ -539,6 +539,8 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       ok((await pool.query(`SELECT body FROM chat_messages WHERE room_id = $1`, [G.id])).rows.every(x => x.body.startsWith('enc1:')), 'wiadomości grupy zaszyfrowane w bazie');
       r = await call('czat/pokoje/' + G.id, null, KR.c); ok(r.j.members.length === 3 && r.j.messages.length === 2 && r.j.can_moderate === false, 'członek: wiadomości i lista członków');
       eq((await call('czat/grupy/' + G.id, { name: 'x' }, KR.c, 'PATCH')).s, 403, 'członek nie zarządza grupą');
+      r = await call('czat/grupy/' + G.id, { name: 'Nie zapisze się', remove: [KR.id, UZ.id] }, PR.c, 'PATCH'); eq(r.s, 400, 'nie można usunąć wszystkich');
+      r = await call('czat/pokoje/' + G.id, null, PR.c); ok(r.j.members.length === 3 && r.j.room.name === '[T-AUD] Ekipa Solec', 'odrzucona zmiana niczego nie zmienia');
       r = await call('czat/grupy/' + G.id, { name: '[T-AUD] Ekipa Solec Kujawski', add: [MG.id], remove: [UZ.id] }, PR.c, 'PATCH');
       ok(r.s === 200 && r.j.members.some(m => m.id === MG.id) && !r.j.members.some(m => m.id === UZ.id), 'właściciel: zmiana nazwy, dodanie i usunięcie osoby');
       eq((await call('czat/pokoje/' + G.id, null, UZ.c)).s, 404, 'usunięta osoba nie widzi już grupy');
@@ -553,6 +555,13 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq((await call('czat/grupy/' + G.id, null, owner.id === KR.id ? MG.c : KR.c, 'DELETE')).s, 403, 'zwykły członek nie usuwa grupy');
       eq((await call('czat/grupy/' + G.id, null, OC, 'DELETE')).s, 200, 'właściciel usuwa grupę');
       eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE room_id = $1', [G.id])).rows[0].n, 0, 'wiadomości grupy usunięte razem z nią');
+      // Kolejka: zadanie przerwane restartem wraca samo; e-mail, którego nie udało się wysłać, widać w Centrum firmy.
+      const jb = (await pool.query(`INSERT INTO jobs (kind, payload, status, locked_at, run_at) VALUES ('t-aud', '{}', 'w_toku', now() - interval '11 minutes', now() + interval '1 day'), ('t-aud', '{}', 'w_toku', now(), now() + interval '1 day'), ('mail', '{}', 'blad', now(), now()) RETURNING id`)).rows.map(x => x.id);
+      await require('../lib/jobs').recover();
+      const js = (await pool.query('SELECT status FROM jobs WHERE id = ANY($1) ORDER BY id', [jb])).rows.map(x => x.status).join();
+      eq(js, 'oczekuje,w_toku,blad', 'przerwane zadanie wraca do kolejki, bieżące zostaje');
+      ok((await call('command-center', null, AD.c)).j.alerts.some(a => /E-maile, których nie udało się wysłać/.test(a.text) && a.link === '/automatyzacje'), 'alert o niewysłanych e-mailach');
+      await pool.query('DELETE FROM jobs WHERE id = ANY($1)', [jb]);
       r = await call('czat/nieprzeczytane', null, KR.c); ok(Number.isInteger(r.j.pokoje), 'licznik nieprzeczytanych obejmuje grupy i kanał');
     }
 

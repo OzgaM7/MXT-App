@@ -267,13 +267,40 @@
 
   // ==================== serwisant: „Moje serwisy” ====================
   const my = { zakres: 'aktywne' };
+  // Bez internetu: lista i karty zleceń zapisane w telefonie (podgląd: adres, kontakt, opis). Zmiany wymagają zasięgu.
+  const T = () => window.MXT_TEREN, offKey = () => 'mxt-teren:serwis:' + T().who(), saved = () => T().store.get(offKey(), { d: {} });
+  const save = fn => { const c = saved(); fn(c); T().store.set(offKey(), c); };
+  let prefetching = false;
+  async function prefetch(list) {
+    if (prefetching) return;
+    prefetching = true;
+    const user = T().who();
+    try {
+      save(c => { for (const id of Object.keys(c.d)) if (!list.some(x => x.id === id)) delete c.d[id]; });
+      for (const o of list.slice(0, 15)) {
+        const c = saved().d[o.id]; if (c && Date.now() - c.at < 30 * 60000) continue;
+        const x = await T().net(12000, 'moje/serwisy/' + o.id);
+        if (T().who() !== user) return;
+        save(s => { s.d[o.id] = { at: Date.now(), x }; });
+      }
+    } catch (e) { /* słaby zasięg – następnym razem */ } finally { prefetching = false; }
+  }
+  const offNote = at => `<p class="notice notice-off" role="status"><b>Brak internetu.</b> Widzisz dane z ${esc(T().hm(at))}. Status, zdjęcia i protokół zapiszesz, gdy wróci zasięg.</p>`;
   async function myPage(root, path, alive) {
     const body = U().frame(root, path, 'Moje serwisy', 'Zlecenia przypisane do Ciebie: adres, kontakt, opis usterki, zdjęcia i protokół.');
     const reload = () => U().render(path, root);
-    const list = await api('moje/serwisy' + (my.zakres === 'zakonczone' ? '?zakres=zakonczone' : ''));
+    let list, offAt = null;
+    try {
+      list = await T().net(12000, 'moje/serwisy' + (my.zakres === 'zakonczone' ? '?zakres=zakonczone' : ''));
+      if (my.zakres === 'aktywne') { save(c => { c.at = Date.now(); c.list = list; }); prefetch(list); }
+    } catch (e) {
+      const c = saved();
+      if (!e.offline || !c.list) throw e;
+      my.zakres = 'aktywne'; list = c.list; offAt = c.at;
+    }
     if (!alive()) return;
     const when = o => o.planned_date ? 'wizyta ' + fd(o.planned_date) : o.due_date ? 'termin ' + fd(o.due_date) : 'bez terminu';
-    body.innerHTML = `
+    body.innerHTML = `${offAt ? offNote(offAt) : ''}
       <div class="seg" role="tablist" aria-label="Zakres">
         <button type="button" class="seg-b${my.zakres === 'aktywne' ? ' seg-on' : ''}" data-z="aktywne" role="tab" aria-selected="${my.zakres === 'aktywne'}">Do zrobienia</button>
         <button type="button" class="seg-b${my.zakres === 'zakonczone' ? ' seg-on' : ''}" data-z="zakonczone" role="tab" aria-selected="${my.zakres === 'zakonczone'}">Wykonane (60 dni)</button></div>
@@ -290,8 +317,11 @@
   }
   async function techCard(id, reload) {
     let o;
-    try { o = await api('moje/serwisy/' + encodeURIComponent(id)); }
-    catch (e) { toast(e.status === 404 ? 'To zlecenie nie jest przypisane do Ciebie.' : e.message); return; }
+    try { o = await T().net(12000, 'moje/serwisy/' + encodeURIComponent(id)); if (saved().d[id]) save(c => { c.d[id] = { at: Date.now(), x: o }; }); }
+    catch (e) {
+      const c = e.offline && saved().d[id];
+      if (c) { modal('Serwis ' + c.x.number, offNote(c.at) + cardHtml(c.x, 'moje/serwisy/' + c.x.id, { office: false }), { wide: true }); bindActions({}); return; }
+      toast(e.status === 404 ? 'To zlecenie nie jest przypisane do Ciebie.' : e.message); return; }
     const base = 'moje/serwisy/' + o.id, again = () => { reload(); techCard(id, reload); };
     modal('Serwis ' + o.number, cardHtml(o, base, { office: false }), { wide: true });
     const status = to => api(base + '/status', { status: to });

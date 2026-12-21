@@ -173,20 +173,22 @@ r.patch('/grupy/:id', use, wrap(async (req, res) => {
   const me = req.user.id, x = await room(req.params.id, me), b = req.body || {};
   if (x.kind !== 'grupa') throw bad(400, 'To nie jest czat grupowy.');
   if (x.my_role !== 'wlasciciel') throw bad(403, 'Grupą zarządza jej właściciel.');
-  if (b.name !== undefined) {
-    const name = String(b.name || '').trim().slice(0, 80);
-    if (!name) throw bad(400, 'Podaj nazwę grupy.');
-    await pool.query('UPDATE chat_rooms SET name = $2, updated_at = now() WHERE id = $1', [x.id, name]);
-  }
-  const add = await userIds(b.add, me);
-  if (add.length) {
-    const ins = await pool.query(`INSERT INTO chat_room_members (room_id, user_id, added_by) SELECT $1, unnest($2::uuid[]), $3 ON CONFLICT DO NOTHING RETURNING user_id`, [x.id, add, me]);
-    if (ins.rows.length) await notify(ins.rows.map(y => y.user_id), { kind: 'czat.grupa', title: `Dodano Cię do grupy „${b.name || x.name}”`, body: `Dodał(a): ${who(req.user)}`, link: '/komunikacja?r=' + x.id }).catch(() => {});
-  }
-  const rem = (Array.isArray(b.remove) ? b.remove : []).map(String).filter(id => UUID.test(id) && id !== String(me));
-  if (rem.length) await pool.query(`DELETE FROM chat_room_members WHERE room_id = $1 AND user_id = ANY($2::uuid[])`, [x.id, rem]);
-  if ((await pool.query('SELECT count(*)::int n FROM chat_room_members WHERE room_id = $1', [x.id])).rows[0].n < 2) throw bad(400, 'W grupie musi zostać co najmniej jedna osoba oprócz Ciebie.');
-  await audit(req, 'czat.grupa_zmiana', { resource: 'chat_rooms', resourceId: x.id, details: { nazwa: b.name !== undefined, dodano: add.length, usunieto: rem.length } });
+  const name = b.name === undefined ? null : String(b.name || '').trim().slice(0, 80);
+  if (name === '') throw bad(400, 'Podaj nazwę grupy.');
+  const add = await userIds(b.add, me), rem = (Array.isArray(b.remove) ? b.remove : []).map(String).filter(id => UUID.test(id) && id !== String(me));
+  let added = [];
+  const client = await pool.connect();   // wszystko albo nic: odrzucona zmiana nie może usunąć osób z grupy
+  try {
+    await client.query('BEGIN');
+    if (name) await client.query('UPDATE chat_rooms SET name = $2, updated_at = now() WHERE id = $1', [x.id, name]);
+    if (add.length) added = (await client.query(`INSERT INTO chat_room_members (room_id, user_id, added_by) SELECT $1, unnest($2::uuid[]), $3 ON CONFLICT DO NOTHING RETURNING user_id`, [x.id, add, me])).rows.map(y => y.user_id);
+    if (rem.length) await client.query(`DELETE FROM chat_room_members WHERE room_id = $1 AND user_id = ANY($2::uuid[])`, [x.id, rem]);
+    if ((await client.query('SELECT count(*)::int n FROM chat_room_members WHERE room_id = $1', [x.id])).rows[0].n < 2) throw bad(400, 'W grupie musi zostać co najmniej jedna osoba oprócz Ciebie.');
+    await audit(req, 'czat.grupa_zmiana', { resource: 'chat_rooms', resourceId: x.id, details: { nazwa: b.name !== undefined, dodano: add.length, usunieto: rem.length }, client });
+    await client.query('COMMIT');
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+  added = added.filter(id => !rem.includes(String(id)));
+  if (added.length) await notify(added, { kind: 'czat.grupa', title: `Dodano Cię do grupy „${name || x.name}”`, body: `Dodał(a): ${who(req.user)}`, link: '/komunikacja?r=' + x.id }).catch(() => {});
   res.json({ ok: true, members: await members(x.id) });
 }));
 

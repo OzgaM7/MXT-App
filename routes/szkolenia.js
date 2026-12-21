@@ -107,7 +107,7 @@ r.get('/kursy/:id/zaswiadczenie', idParam, use, wrap(async (req, res) => {
     } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
   }
   const best = (await pool.query(`SELECT q.title, max(r.score_pct)::int AS s FROM quizzes q JOIN quiz_results r ON r.quiz_id = q.id AND r.user_id = $1 WHERE q.course_id = $2 GROUP BY q.title`, [req.user.id, c.id])).rows;
-  const buf = await pdf.certificate({ number: cert.number, person: req.user.login, course: c.title, date: cert.issued_at, lessons: p.lessons, quizSummary: best.length ? best.map(x => `${x.title} ${x.s}%`).join(', ') : 'brak testów' });
+  const buf = await pdf.certificate({ number: cert.number, person: req.user.full_name || req.user.login, course: c.title, date: cert.issued_at, lessons: p.lessons, quizSummary: best.length ? best.map(x => `${x.title} ${x.s}%`).join(', ') : 'brak testów' });
   sendPdf(res, buf, `Zaswiadczenie_${cert.number}.pdf`, req.query.pobierz !== '1');
 }));
 

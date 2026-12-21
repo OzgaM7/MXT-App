@@ -30,6 +30,14 @@ założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN
 - **Telefon:** tabele jako karty, jednowierszowy nagłówek, „Wyloguj” w menu; okna nie gubią wpisanych danych po kliknięciu w tło albo Esc.
 - **Dla programisty:** `npm run test:szybko` (wszystkie zestawy równolegle, każdy na własnej kopii lokalnej bazy), `scripts/dane-pokazowe.js` (dane pokazowe, tylko lokalna baza).
 
+**Poprawki 21.12.2026 (wersja 56, bez zmian w bazie):**
+
+- **Import harmonogramu i odczyt umowy:** budynek jest dopasowywany po adresie, nie po samej nazwie (spółdzielnia ma wiele budynków pod jedną nazwą); „ul. Lipowa 3” = „Lipowa 3”;
+  identyczny wiersz powtórzony w pliku jest pomijany.
+- **Moje serwisy bez internetu:** lista i karty zleceń (adres, telefon, opis) do podglądu; status, zdjęcia i protokół wymagają zasięgu.
+- **Kolejka zadań:** zadanie przerwane restartem serwera wraca do kolejki po 10 minutach; w Centrum firmy jest alert o e-mailach, których nie udało się wysłać.
+- **Komunikator:** odrzucona zmiana grupy niczego nie zmienia. **Szkolenia:** zaświadczenie z imieniem i nazwiskiem zamiast loginu. **Agenci AI** używają polskich nazw modułów.
+
 **Uproszczenia 01.12.2026:** Approval Center = jedna zakładka dla wszystkich (wnioski z priorytetem normalny/pilny, odpowiedź pisemna,
 usuwanie przez administratora, bez reguł i poziomów w interfejsie); „Mój czas pracy” poza menu; jeden moduł **Finanse** zamiast Finance
 Intelligence i Finansów firmy; **Communication Hub** jako komunikator pracowników (wiadomości 1:1 widoczne tylko dla nadawcy i odbiorcy,

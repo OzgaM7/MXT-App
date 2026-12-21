@@ -228,5 +228,6 @@
     if (sel) sel.addEventListener('change', () => { other.hidden = !!sel.value; if (!sel.value) document.getElementById('mf-o').focus(); });
   }
 
+  window.MXT_TEREN = { net, store, who, hm };   // wspólne z „Moje serwisy”
   window.MXT_MODULES.register('/moje-montaze', { title: 'Moje montaże', perm: 'field.own', render: page }, { tab: true });
 })();
