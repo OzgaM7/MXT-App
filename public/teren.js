@@ -14,29 +14,121 @@
   const late = x => ['zaplanowany', 'w_toku'].includes(x.status) && String(x.planned_end || x.planned_date).slice(0, 10) < U().today();
   const tel = p => String(p || '').replace(/[^\d+]/g, '');
 
+  // ---------- praca bez internetu ----------
+  // Lista i karty najbliższych montaży zostają w telefonie. „Zakończ montaż na budynku” bez zasięgu trafia do kolejki i wysyła się
+  // samo, gdy wróci internet. Ponowne wysłanie jest bezpieczne: serwer nie przyjmie tego samego budynku drugi raz.
+  const who = () => (window.MXT.user() || {}).login || '';
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  };
+  const cacheKey = () => 'mxt-teren:' + who(), queueKey = () => 'mxt-teren-q:' + who();
+  const cached = () => store.get(cacheKey(), { d: {} });
+  const saveCache = fn => { const c = cached(); fn(c); store.set(cacheKey(), c); };
+  const queue = () => store.get(queueKey(), []);
+  const pendingFor = id => queue().filter(q => q.id === id && !q.error);
+  // Słaby zasięg: po czasie oczekiwania traktowany jak brak internetu.
+  const net = (ms, ...a) => {
+    let t;
+    return Promise.race([api(...a), new Promise((_, no) => { t = setTimeout(() => { const e = new Error('Brak odpowiedzi serwera – słaby zasięg.'); e.status = 0; e.offline = true; no(e); }, ms); })]).finally(() => clearTimeout(t));
+  };
+  const withPending = x => ({ ...x, progress: [...pendingFor(x.id).filter(q => !x.progress.some(p => p.building.toLowerCase() === q.body.building.toLowerCase()))
+    .map(q => ({ id: q.k, building: q.body.building, work_date: q.body.work_date, devices_count: q.body.devices_count === '' ? null : q.body.devices_count, notes: q.body.notes, pending: true })), ...x.progress] });
+  async function getDetail(id) {
+    try { const x = await net(12000, 'moje/montaze/' + encodeURIComponent(id)); saveCache(c => { c.d[id] = { at: Date.now(), x }; }); return withPending(x); }
+    catch (e) {
+      const c = e.offline && cached().d[id];
+      if (c) return { ...withPending(c.x), offline: true };
+      throw e.offline ? new Error('Brak internetu, a ten montaż nie był jeszcze zapisany w telefonie.') : e;
+    }
+  }
+  let prefetching = false;
+  async function prefetch(list) {   // karty zaległych i najbliższych montaży – w tle, najwyżej 15, nie częściej niż co 30 minut
+    if (prefetching) return;
+    prefetching = true;
+    try {
+      const soon = U().dayPlus(7), want = list.filter(x => x.planned_date <= soon).slice(0, 15);
+      saveCache(c => { for (const id of Object.keys(c.d)) if (!list.some(x => x.id === id)) delete c.d[id]; });
+      for (const x of want) { const c = cached().d[x.id]; if (!c || Date.now() - c.at > 30 * 60000) { const user = who(), d = await net(12000, 'moje/montaze/' + x.id); if (who() !== user) return; saveCache(o => { o.d[x.id] = { at: Date.now(), x: d }; }); } }
+    } catch (e) { /* słaby zasięg – następnym razem */ } finally { prefetching = false; }
+  }
+  let sending = false;
+  async function flush() {
+    if (sending || !who()) return;
+    const key = queueKey(), waiting = store.get(key, []).filter(q => !q.error);
+    if (!waiting.length) return;
+    sending = true;
+    let sent = 0;
+    const drop = k => store.set(key, store.get(key, []).filter(q => q.k !== k));
+    try {
+      for (const q of waiting) {
+        if (queueKey() !== key) break;
+        try { await net(20000, `moje/montaze/${q.id}/budynki`, q.body); drop(q.k); sent++; }
+        catch (e) {
+          if (e.offline || e.status === 401 || e.status >= 500 || e.status === 429) break;
+          // Odmowa: jeśli budynek jest już zapisany (wysłany wcześniej, urwało odpowiedź) – gotowe; inaczej pokazujemy powód.
+          const x = await net(12000, 'moje/montaze/' + q.id).catch(er => { if (er.offline) throw er; return null; });
+          if (x && x.progress.some(p => p.building.toLowerCase() === q.body.building.toLowerCase())) { drop(q.k); sent++; }
+          else store.set(key, store.get(key, []).map(o => o.k === q.k ? { ...o, error: e.message } : o));
+        }
+      }
+    } catch (e) { /* znów brak zasięgu – reszta poczeka */ } finally { sending = false; }
+    if (sent) U().toast(sent === 1 ? 'Wysłano zapisany w telefonie budynek.' : `Wysłano zapisane w telefonie budynki: ${sent}.`);
+    if (location.pathname === '/moje-montaze' && !document.querySelector('#modal:not([hidden])') && (sent || queue().some(q => q.error))) window.MXT.go('/moje-montaze');
+  }
+  window.addEventListener('online', flush);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') flush(); });
+  setInterval(() => { if (document.visibilityState === 'visible') flush(); }, 60000);
+  const hm = t => new Date(t).toLocaleString('pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  function offlineHtml(at) {
+    const q = queue(), ok = q.filter(x => !x.error), no = q.filter(x => x.error);
+    return `${at ? `<p class="notice notice-off" role="status"><b>Brak internetu.</b> Widzisz dane z ${esc(hm(at))}. Zakończone budynki zapiszą się w telefonie i wyślą same, gdy wróci zasięg.</p>` : ''}
+      ${ok.length ? `<p class="notice notice-off" role="status">Czeka na wysłanie: <b>${ok.map(x => esc(x.body.building)).join(', ')}</b></p>` : ''}
+      ${no.map(x => `<div class="notice notice-error mf-refused"><span><b>Nie przyjęto: ${esc(x.body.building)}</b> (${esc(x.number)}). ${esc(x.error)}</span><button type="button" class="btn btn-ghost btn-sm" data-drop="${esc(x.k)}">Usuń</button></div>`).join('')}`;
+  }
+
+  // Lista dnia: najpierw zaległe, potem dziś, jutro i później (na liście „Ostatnie 90 dni i plan” – bez grup).
+  function groups(list) {
+    if (st.zakres !== 'nadchodzace') return [['', list]];
+    const t = U().today(), t1 = U().dayPlus(1), g = { 'Po terminie': [], Dziś: [], Jutro: [], Później: [] };
+    for (const x of list) g[late(x) ? 'Po terminie' : x.planned_date <= t ? 'Dziś' : x.planned_date === t1 ? 'Jutro' : 'Później'].push(x);
+    return Object.entries(g).filter(([, xs]) => xs.length);
+  }
+
   async function page(root, path, alive) {
     const body = U().frame(root, path, 'Moje montaże', 'Montaże przydzielone Tobie: terminy, adresy, zakres prac i urządzenia.');
     const reload = () => U().render(path, root);
-    const [me, list] = await Promise.all([api('moje'), api('moje/montaze' + (st.zakres === 'wszystkie' ? '?zakres=wszystkie' : ''))]);
+    let me, list, offAt = null;
+    try {
+      [me, list] = await Promise.all([net(12000, 'moje'), net(12000, 'moje/montaze' + (st.zakres === 'wszystkie' ? '?zakres=wszystkie' : ''))]);
+      if (st.zakres === 'nadchodzace') { saveCache(c => { c.at = Date.now(); c.me = me; c.list = list; }); prefetch(list); }
+      flush();
+    } catch (e) {
+      const c = cached();
+      if (!e.offline || !c.me) throw e;
+      st.zakres = 'nadchodzace'; me = c.me; list = c.list; offAt = c.at;
+    }
     if (!alive()) return;
+    list = list.map(x => ({ ...x, buildings_done: Math.min(x.buildings_total, Number(x.buildings_done) + pendingFor(x.id).length) }));
     if (!me.installer) {
       body.innerHTML = `<section class="panel"><h2 class="panel-title">Konto nie jest powiązane z pracownikiem</h2>
         <p>Poproś administratora, aby w module „Konta i role” powiązał Twoje konto z pracownikiem z listy Pracownicy. Potem zobaczysz tu montaże, do których jesteś przydzielony.</p></section>`;
       return;
     }
-    body.innerHTML = `
+    body.innerHTML = `${offlineHtml(offAt)}
       <section class="panel field-me"><div>${me.installer.crew_name ? `<p class="label-sm">Ekipa</p><b>${esc(me.installer.crew_name)}</b>` : `<p class="label-sm">Pracownik</p><b>${esc(me.installer.name)}</b>`}
         ${me.installer.leader ? `<span class="muted small"> · brygadzista: ${esc(me.installer.leader)}</span>` : ''}</div>
         <div class="field-team">${me.team.map(t => t.phone ? `<a class="chip chip-link" href="tel:${esc(tel(t.phone))}">${esc(t.name)} ☎</a>` : `<span class="chip">${esc(t.name)}</span>`).join('')}</div></section>
       <div class="seg" role="tablist" aria-label="Zakres">
         <button type="button" class="seg-b${st.zakres === 'nadchodzace' ? ' seg-on' : ''}" data-z="nadchodzace" role="tab" aria-selected="${st.zakres === 'nadchodzace'}">Do zrobienia</button>
         <button type="button" class="seg-b${st.zakres === 'wszystkie' ? ' seg-on' : ''}" data-z="wszystkie" role="tab" aria-selected="${st.zakres === 'wszystkie'}">Ostatnie 90 dni i plan</button></div>
-      ${list.length ? `<ul class="job-list">${list.map(x => `<li><button type="button" class="job" data-id="${x.id}">
+      ${list.length ? groups(list).map(([g, xs]) => `${g ? `<h2 class="job-g${g === 'Po terminie' ? ' job-g-late' : ''}">${esc(g)} <span>${xs.length}</span></h2>` : ''}<ul class="job-list">${xs.map(x => `<li><button type="button" class="job" data-id="${x.id}">
           <span class="job-date">${esc(when(x))}</span>
           <span class="job-main"><b>${esc(x.building_name)}</b><span class="muted">${esc([x.address === x.building_name ? '' : x.address, x.city].filter(Boolean).join(', '))}</span>
             <span class="small">${esc(x.number)} · budynki: <b>${esc(x.buildings_done)}/${esc(x.buildings_total)}</b> zakończone</span></span>
-          ${late(x) ? chip('deny', 'Po terminie') : chip(ST_CLS[x.status] || 'off', ST[x.status] || x.status)}</button></li>`).join('')}</ul>`
+          ${late(x) ? chip('deny', 'Po terminie') : chip(ST_CLS[x.status] || 'off', ST[x.status] || x.status)}</button></li>`).join('')}</ul>`).join('')
         : `<section class="panel"><p class="empty-inline">${st.zakres === 'nadchodzace' ? 'Brak zaplanowanych montaży.' : 'Brak montaży w tym okresie.'}</p></section>`}`;
+    body.querySelectorAll('[data-drop]').forEach(b => b.addEventListener('click', () => { store.set(queueKey(), queue().filter(q => q.k !== b.dataset.drop)); reload(); }));
     body.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { st.zakres = b.dataset.z; reload(); }));
     body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => detail(b.dataset.id, reload)));
     // Link z powiadomienia: /moje-montaze?m=<id> otwiera od razu kartę montażu.
@@ -46,7 +138,7 @@
 
   async function detail(id, reload = () => {}) {
     let x;
-    try { x = await api('moje/montaze/' + encodeURIComponent(id)); }
+    try { x = await getDetail(id); }
     catch (e) { U().toast(e.status === 404 ? 'Ten montaż nie jest przypisany do Ciebie.' : e.message); return; }
     const mats = Array.isArray(x.materials) ? x.materials : [];
     U().modal(`Montaż ${x.number}`, `
@@ -67,6 +159,9 @@
     const box = document.getElementById('modal-box');
     const fin = box.querySelector('#mf-finish');
     if (fin) fin.addEventListener('click', () => finishForm(x, reload));
+    box.querySelectorAll('[data-unq]').forEach(b => b.addEventListener('click', () => {
+      store.set(queueKey(), queue().filter(q => q.k !== b.dataset.unq)); reload(); detail(x.id, reload);
+    }));
     box.querySelectorAll('[data-undo]').forEach(b => b.addEventListener('click', () => {
       const e = x.progress.find(p => p.id === b.dataset.undo);
       U().modal('Cofnąć zakończenie budynku?', `<p>Budynek <b>${esc(e.building)}</b> (${esc(fd(e.work_date))}) wróci do budynków do zrobienia. Użyj tego tylko przy pomyłce.</p>`,
@@ -83,9 +178,9 @@
     const done = x.progress.length, total = x.buildings_total, open = OPEN.includes(x.status);
     const pct = Math.min(100, Math.round(done / Math.max(1, total) * 100));
     const rows = x.progress.map(p => `<li class="mf-row"><span class="mf-main"><b>${esc(p.building)}</b>
-        <span class="muted small">${esc(day(p.work_date))} · ${esc(p.by_name || '–')}${p.devices_count != null ? ` · urządzenia: ${esc(p.devices_count)}` : ''}</span>
+        <span class="muted small">${esc(day(p.work_date))} · ${p.pending ? '<b>czeka na wysłanie</b>' : esc(p.by_name || '–')}${p.devices_count != null ? ` · urządzenia: ${esc(p.devices_count)}` : ''}</span>
         ${p.notes ? `<span class="small pre-wrap">${esc(p.notes)}</span>` : ''}</span>
-        ${p.mine && open && x.status !== 'odebrany' ? `<button type="button" class="btn btn-ghost btn-sm" data-undo="${esc(p.id)}">Cofnij</button>` : ''}</li>`).join('');
+        ${p.pending ? `<button type="button" class="btn btn-ghost btn-sm" data-unq="${esc(p.id)}">Usuń</button>` : ''}${p.mine && open && x.status !== 'odebrany' ? `<button type="button" class="btn btn-ghost btn-sm" data-undo="${esc(p.id)}">Cofnij</button>` : ''}</li>`).join('');
     const action = !open ? ''
       : done >= total ? `<p class="notice">${x.status === 'wykonany' ? 'Wszystkie budynki zakończone – montaż czeka na odbiór przez biuro.' : 'Wszystkie budynki zakończone.'}</p>`
       : `<button type="button" class="btn btn-primary mf-finish" id="mf-finish">Zakończ montaż na budynku</button>`;
@@ -114,7 +209,16 @@
     { submit: 'Zakończ budynek', onSubmit: async f => {
       const building = (U().val(f, 'pick') || U().val(f, 'other') || '').trim();
       if (!building) throw new Error('Wybierz budynek z listy albo wpisz jego adres.');
-      const r = await api(`moje/montaze/${x.id}/budynki`, { building, work_date: U().val(f, 'work_date'), devices_count: U().val(f, 'devices_count'), notes: U().val(f, 'notes') });
+      const data = { building, work_date: U().val(f, 'work_date'), devices_count: U().val(f, 'devices_count'), notes: U().val(f, 'notes') };
+      let r;
+      try { r = await net(15000, `moje/montaze/${x.id}/budynki`, data); }
+      catch (e) {
+        if (!e.offline) throw e;
+        const entry = { k: 'q' + Date.now() + Math.random().toString(36).slice(2, 7), id: x.id, number: x.number, body: data, at: Date.now() };
+        if (!store.set(queueKey(), [...queue(), entry])) throw e;   // telefon nie pozwala zapisywać – formularz zostaje otwarty
+        U().toast(`Zapisano w telefonie: ${building}. Wyśle się samo, gdy wróci internet.`);
+        reload(); detail(x.id, reload); return;
+      }
       U().toast(r.status === 'wykonany' && r.done >= r.total
         ? `Wszystkie budynki zakończone (${r.done}/${r.total}) – montaż wykonany. Biuro dostało powiadomienie.`
         : `Zakończono: ${building}. Budynki: ${r.done}/${r.total}.`);

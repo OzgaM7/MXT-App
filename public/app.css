@@ -1661,3 +1661,16 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 .td-wide { min-width: 240px; }
 #mp-view { display: flex; flex-direction: column; gap: 14px; }
 td a[href^="tel:"], td a[href^="mailto:"] { color: var(--ink); text-underline-offset: 3px; }
+.job-g { margin: 18px 0 8px; font-size: 15px; font-weight: 700; } .job-g span { font-weight: 600; font-size: 13px; color: var(--muted); } .job-g-late { color: var(--danger); }
+
+/* Moje montaże bez internetu: stan danych i kolejka zgłoszeń. */
+.notice-off { background: var(--gold-soft); border-left: 4px solid var(--gold-mark); margin-bottom: 12px; }
+.mf-refused { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+
+/* Długa nazwa zleceniodawcy nie rozpycha ekranu telefonu. */
+.mp-zl { min-width: 0; max-width: 100%; }
+@media (max-width: 899px) { .mp-zl.hs-chips { flex-wrap: wrap; overflow: visible; } }
+@media (max-width: 720px) { .mp-zl .hs-chip { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 40px; } }
+
+/* Laptop: ciaśniejsze kolumny, żeby szerokie zestawienia mieściły się bez przewijania w bok. */
+@media (min-width: 900px) and (max-width: 1439px) { .table th, .table td { padding-left: 6px; padding-right: 6px; } }

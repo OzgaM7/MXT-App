@@ -119,6 +119,25 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     ok(r.j.top.some(t => t.id === IT.id && t.qty === 3), 'najlepiej sprzedające się produkty (po zwrotach)');
     ok(Array.isArray(r.j.slow) && r.j.months.length >= 1 && r.j.customers.some(c => c.id === C.id), 'zalegające produkty, miesiące, klienci');
 
+    // ---------- zwrot przed fakturą: faktura i należność tylko za towar, który został u klienta ----------
+    const buyParts = async (n) => { const o = (await call('czesci/zamowienia', { customer_id: C.id, lines: [{ item_id: IT.id, qty: n }] }, SP.c)).j; T.orders.push(o.id);
+      await call('czesci/zamowienia/' + o.id + '/potwierdz', {}, SP.c); return (await call('czesci/zamowienia/' + o.id + '/wydaj', {}, SP.c)).j; };
+    const O5 = await buyParts(3); eq(O5.status, 'wydane', 'wydanie 3 szt.');
+    eq((await call('czesci/zamowienia/' + O5.id + '/anuluj', { powod: 'próba' }, SP.c)).s, 409, 'wydanego zamówienia bez zwrotu nie można anulować');
+    eq((await call('czesci/zamowienia/' + O5.id + '/zwrot', { powod: 'nie pasuje', lines: [{ line_id: O5.lines[0].id, qty: 1 }] }, SP.c)).s, 201, 'zwrot 1 szt. przed fakturą');
+    near((await call('czesci/zamowienia/' + O5.id, null, SP.c)).j.invoice_net, 360, 'karta: do faktury 360 zł');
+    eq((await call('czesci/zamowienia/' + O5.id + '/faktura', { invoice_no: 'FV/T7/5', invoice_date: today, due_date: today }, SP.c)).j.status, 'zafakturowane', 'faktura po zwrocie');
+    const f5 = (await pool.query('SELECT * FROM finance WHERE part_order_id = $1', [O5.id])).rows;
+    ok(f5.length === 1 && Number(f5[0].amount_pln) === 360, 'przychód 360 zł (2 × 180), bez korekty: ' + f5.map(x => x.kind + ' ' + x.amount_pln));
+    const s5 = (await pool.query('SELECT total_pln::float t, items FROM sales_history WHERE number = $1', [O5.number])).rows[0]; ok(s5.t === 360 && Number(s5.items[0].ilosc) === 2, 'historia sprzedaży: 2 szt., 360 zł');
+    r = await call(`czesci/analityka?od=${today}&do=${today}`, null, SP.c); near(r.j.przychod - AN0.przychod, 630 + 360, 'analityka: zwrot odliczony raz');
+    const O6 = await buyParts(1); await call('czesci/zamowienia/' + O6.id + '/zwrot', { powod: 'pomyłka', lines: [{ line_id: O6.lines[0].id, qty: 1 }] }, SP.c);
+    eq((await call('czesci/zamowienia/' + O6.id + '/faktura', { invoice_no: 'FV/T7/6' }, SP.c)).s, 409, 'całość zwrócona – nie ma czego fakturować');
+    eq((await call('czesci/zamowienia/' + O6.id + '/anuluj', { powod: 'zwrot całości' }, SP.c)).j.status, 'anulowane', 'zamówienie zwrócone w całości można zamknąć');
+    near((await call(`czesci/analityka?od=${today}&do=${today}`, null, SP.c)).j.przychod - AN0.przychod, 990, 'zwrot niezafakturowanego zamówienia nie obniża przychodu');
+
+    eq((await call('magazyn/dokumenty', { kind: 'PZ', warehouse_id: (await call('magazyn/magazyny', null, MG.c)).j.find(w => w.code === 'MAG').id, lines: [{ item_id: IT.id, qty: 2, unit_cost: 100 }] }, MG.c)).s, 201, 'uzupełnienie stanu po sprzedaży 2 szt.');
+
     // ---------- propozycje zamówień z minimów ----------
     await pool.query('UPDATE stock_items SET min_qty = 50 WHERE id = $1', [IT.id]);
     r = await call('zakupy/propozycje', {}, MG.c); ok(r.s === 201 && r.j.created.length >= 1, 'propozycja zamówienia dla pozycji poniżej minimum');

@@ -9,7 +9,7 @@ const url = new URL(process.env.DATABASE_URL || 'postgresql://postgres@localhost
 if (!['localhost', '127.0.0.1', '::1'].includes(url.hostname)) { console.error('Testy działają tylko na lokalnej bazie.'); process.exit(2); }
 const root = path.join(__dirname, '..'), pkg = require('../package.json');
 const only = process.argv.slice(2);
-const suites = [...pkg.scripts.test.matchAll(/test\/([\w-]+)\.js/g)].map(m => m[1]).concat('ui-erp').filter(n => !only.length || only.some(o => n.includes(o)));
+const suites = [...pkg.scripts.test.matchAll(/test\/([\w-]+)\.js/g)].map(m => m[1]).concat('ui-erp', 'ui-teren').filter(n => !only.length || only.some(o => n.includes(o)));
 const withDb = db => { const u = new URL(url); u.pathname = '/' + db; return u.toString(); };
 const LIMIT = Math.max(1, Number(process.env.TEST_JOBS) || Math.min(6, os.cpus().length));
 const TPL = 'mxt_test_szablon', run = (args, env) => new Promise(r => { let out = ''; const c = spawn(process.execPath, args, { cwd: root, env: { ...process.env, ...env } });

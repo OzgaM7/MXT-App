@@ -44,6 +44,11 @@ async function lines(c, list) {
 }
 const recalc = (c, id) => c.query(`UPDATE part_orders SET total_net = coalesce((SELECT sum(line_net) FROM part_order_lines WHERE order_id = $1), 0), updated_at = now() WHERE id = $1`, [id]);
 
+// Zwroty przyjęte przed fakturą (bez korekty w finansach): o tyle mniej wchodzi do faktury i należności.
+const beforeInvoice = async (c, id) => (await c.query(`SELECT coalesce(sum(refund_net), 0)::float AS net,
+    coalesce(sum((SELECT sum((l->>'qty')::numeric * coalesce((l->>'unit_cost')::numeric, 0)) FROM jsonb_array_elements(lines) l)) FILTER (WHERE restock), 0)::float AS cost
+  FROM part_returns WHERE order_id = $1 AND finance_id IS NULL`, [id])).rows[0];
+
 // ---------- lista, karta ----------
 r.get('/czesci/zamowienia', use, wrap(async (req, res) => {
   const p = [], w = [];
@@ -62,7 +67,8 @@ r.get('/czesci/zamowienia/:id', idParam, use, wrap(async (req, res) => {
     pool.query(`SELECT x.*, x.refund_net::float AS refund_net, u.login FROM part_returns x LEFT JOIN users u ON u.id = x.created_by WHERE x.order_id = $1 ORDER BY x.created_at`, [o.id]),
     pool.query(`SELECT id, number, title, status, reported_at FROM complaints WHERE part_order_id = $1 ORDER BY reported_at DESC`, [o.id])]);
   o.total_net = Number(o.total_net); o.total_cost = Number(o.total_cost);
-  res.json({ ...o, status_label: ST[o.status], margin: o.total_cost > 0 || ['wydane', 'zafakturowane'].includes(o.status) ? r2(Number(o.total_net) - Number(o.total_cost)) : null, returns: ret.rows, complaints: cpl.rows });
+  const back = await beforeInvoice(pool, o.id);
+  res.json({ ...o, status_label: ST[o.status], invoice_net: r2(o.total_net - back.net), all_returned: o.lines.length > 0 && o.lines.every(l => l.returned_qty >= l.qty - 1e-9), margin: o.total_cost > 0 || ['wydane', 'zafakturowane'].includes(o.status) ? r2(Number(o.total_net) - Number(o.total_cost)) : null, returns: ret.rows, complaints: cpl.rows });
 }));
 
 // ---------- tworzenie i edycja (tylko „nowe”) ----------
@@ -143,12 +149,16 @@ r.post('/czesci/zamowienia/:id/faktura', idParam, requirePerm('parts.sell'), wra
   const o = await tx(async c => {
     const x = await load(c, req.params.id, true);
     if (x.status !== 'wydane') throw bad(409, 'Fakturę wystawia się po wydaniu towaru.');
+    // Towar zwrócony przed fakturą nie jest sprzedany: kwota, koszt i pozycje faktury tylko z tego, co zostało u klienta.
+    const back = await beforeInvoice(c, x.id), net = r2(Number(x.total_net) - back.net), cost = r2(Number(x.total_cost) - back.cost);
+    const kept = x.lines.map(l => ({ ...l, left: S.r3(l.qty - l.returned_qty) })).filter(l => l.left > 0);
+    if (!kept.length) throw bad(409, 'Cały towar został zwrócony – nie ma czego fakturować. Anuluj zamówienie.');
     const fin = (await c.query(`INSERT INTO finance (department_id, kind, category, description, amount, currency, rate_pln, amount_pln, entry_date, invoice_no, due_date, customer_id, part_order_id, created_by)
       VALUES ($1, 'przychod', 'sprzedaz_czesci', $2, $3, 'PLN', 1, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-      [DEP, `Sprzedaż części – zamówienie ${x.number}`, x.total_net, date, invoice, due, x.customer_id, x.id, req.user.id])).rows[0];
+      [DEP, `Sprzedaż części – zamówienie ${x.number}`, net, date, invoice, due, x.customer_id, x.id, req.user.id])).rows[0];
     const sale = (await c.query(`INSERT INTO sales_history (number, customer_id, sale_date, currency, rate_pln, total, total_pln, cost_pln, items, status, created_by)
       VALUES ($1, $2, $3, 'PLN', 1, $4, $4, $5, $6, 'zrealizowana', $7) RETURNING id`,
-      [x.number, x.customer_id, date, x.total_net, x.total_cost, JSON.stringify(x.lines.map(l => ({ nazwa: l.name, indeks: l.sku, ilosc: l.qty, cena: l.unit_price, rabat: l.discount_pct, wartosc: l.line_net }))), req.user.id])).rows[0];
+      [x.number, x.customer_id, date, net, cost, JSON.stringify(kept.map(l => ({ nazwa: l.name, indeks: l.sku, ilosc: l.left, cena: l.unit_price, rabat: l.discount_pct, wartosc: r2(l.line_net * l.left / l.qty) }))), req.user.id])).rows[0];
     await c.query(`UPDATE part_orders SET status = 'zafakturowane', invoice_no = $2, invoice_date = $3, due_date = $4, finance_id = $5, sale_id = $6, updated_at = now() WHERE id = $1`,
       [x.id, invoice, date, due, fin.id, sale.id]);
     return load(c, x.id);
@@ -173,7 +183,8 @@ r.post('/czesci/zamowienia/:id/anuluj', idParam, use, wrap(async (req, res) => {
   const reason = V.str((req.body || {}).powod, 500, true, 'Powód anulowania');
   const o = await tx(async c => {
     const x = await load(c, req.params.id, true);
-    if (!['nowe', 'potwierdzone'].includes(x.status)) throw bad(409, 'Anulować można zamówienie przed wydaniem towaru (później – zwrot).');
+    const allBack = x.status === 'wydane' && x.lines.every(l => l.returned_qty >= l.qty - 1e-9);
+    if (!['nowe', 'potwierdzone'].includes(x.status) && !allBack) throw bad(409, 'Anulować można zamówienie przed wydaniem towaru albo po zwrocie całości (w pozostałych przypadkach – zwrot).');
     for (const l of x.lines) if (l.reservation_id) await S.release(c, l.reservation_id, 'anulowana').catch(() => {});
     await c.query(`UPDATE part_orders SET status = 'anulowane', cancel_reason = $2, updated_at = now() WHERE id = $1`, [x.id, reason]);
     return load(c, x.id);
@@ -242,11 +253,11 @@ r.get('/czesci/analityka', use, wrap(async (req, res) => {
         WHERE m.item_id = i.id AND m.qty < 0 AND d.kind IN ('WZ', 'RW') AND d.doc_date >= ${TODAY} - $2::int) ORDER BY value DESC LIMIT 50`, [DEP, stale]),
     pool.query(`SELECT c.id, c.name, count(*)::int n, sum(o.total_net)::float przychod, sum(o.total_net - o.total_cost)::float marza FROM part_orders o JOIN customers c ON c.id = o.customer_id
       WHERE o.status = 'zafakturowane' AND o.invoice_date BETWEEN $1 AND $2 GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 10`, [od, dd]),
-    pool.query(`SELECT count(*)::int n, coalesce(sum(total_net), 0)::float s, count(*) FILTER (WHERE due_date < ${TODAY})::int po_terminie,
-        coalesce(sum(total_net) FILTER (WHERE due_date < ${TODAY}), 0)::float s_po_terminie FROM part_orders WHERE status = 'zafakturowane' AND paid_at IS NULL`)
+    pool.query(`SELECT count(*)::int n, coalesce(sum(f.amount_pln), 0)::float s, count(*) FILTER (WHERE o.due_date < ${TODAY})::int po_terminie,
+        coalesce(sum(f.amount_pln) FILTER (WHERE o.due_date < ${TODAY}), 0)::float s_po_terminie FROM part_orders o JOIN finance f ON f.id = o.finance_id WHERE o.status = 'zafakturowane' AND o.paid_at IS NULL`)
   ]);
   const ret = (await pool.query(`SELECT coalesce(sum(x.refund_net), 0)::float s, coalesce(sum((SELECT sum((l->>'qty')::numeric * coalesce((l->>'unit_cost')::numeric, 0)) FROM jsonb_array_elements(x.lines) l) ) FILTER (WHERE x.restock), 0)::float koszt_zwrocony
-    FROM part_returns x WHERE x.return_date BETWEEN $1 AND $2`, [od, dd])).rows[0];
+    FROM part_returns x JOIN part_orders o ON o.id = x.order_id AND o.status = 'zafakturowane' WHERE x.return_date BETWEEN $1 AND $2`, [od, dd])).rows[0];
   const s = sum.rows[0], przychod = r2(s.przychod - ret.s), koszt = r2(s.koszt - ret.koszt_zwrocony);
   res.json({ od, do: dd, zamowienia: s.zamowienia, przychod, koszt, zwroty: ret.s, marza: r2(przychod - koszt), marza_pct: przychod > 0 ? r2((przychod - koszt) / przychod * 100) : null,
     months: months.rows, top: top.rows.map(t => ({ ...t, marza: r2(t.przychod - t.koszt), marza_pct: t.przychod > 0 ? r2((t.przychod - t.koszt) / t.przychod * 100) : null })),

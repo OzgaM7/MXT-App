@@ -165,6 +165,9 @@ r.patch('/projekty/:id', idParam, view, fresh('projects'), wrap(async (req, res)
   const x = await tx(async c => {
     const before = (await c.query('SELECT * FROM projects WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
     if (!before) throw bad(404, 'Nie znaleziono projektu.');
+    const m = { ...before, ...o };
+    if (m.start_date && m.end_date && String(m.end_date) < String(m.start_date)) throw bad(400, 'Koniec projektu nie może być przed początkiem.');
+    if (o.manager_id && !(await c.query('SELECT 1 FROM users WHERE id = $1 AND is_active', [o.manager_id])).rows[0]) throw bad(400, 'Kierownik projektu: wybierz aktywne konto.');
     const row = (await c.query(`UPDATE projects SET ${k.map((f, i) => `${f} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1 RETURNING *`, [req.params.id, ...k.map(f => o[f])])).rows[0];
     const changes = k.filter(f => String(before[f] ?? '') !== String(row[f] ?? '')).map(f => f === 'status' ? `status: ${before.status} → ${row.status}` : f === 'manager_id' ? 'zmiana kierownika projektu' : `${f}`);
     if (changes.length) await projEvent(c, row.id, 'zmiana', 'Zmiana danych projektu: ' + changes.join(', '), req.user.id);
@@ -176,7 +179,7 @@ r.patch('/projekty/:id', idParam, view, fresh('projects'), wrap(async (req, res)
 r.put('/projekty/:id/budzet', idParam, money, wrap(async (req, res) => {
   const lines = Array.isArray((req.body || {}).lines) ? req.body.lines.slice(0, 40) : null;
   if (!lines) throw bad(400, 'Brak pozycji budżetu.');
-  const clean = lines.map(l => ({ kind: V.oneOf(l.kind, ['przychod', 'koszt'], 'Rodzaj'), category: V.oneOf(l.category, BUDGET_CATS, 'Kategoria'), amount: r2(V.num(l.amount, 0, 1e10, 'Kwota')), note: V.str(l.note, 300) }));
+  const clean = lines.map(l => l || {}).map(l => ({ kind: V.oneOf(l.kind, ['przychod', 'koszt'], 'Rodzaj'), category: V.oneOf(l.category, BUDGET_CATS, 'Kategoria'), amount: r2(V.num(l.amount, 0, 1e10, 'Kwota')), note: V.str(l.note, 300) }));
   const seen = new Set(); for (const l of clean) { const k = l.kind + l.category; if (seen.has(k)) throw bad(400, 'Każda kategoria budżetu tylko raz.'); seen.add(k); }
   await tx(async c => {
     if (!(await c.query('SELECT 1 FROM projects WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0]) throw bad(404, 'Nie znaleziono projektu.');

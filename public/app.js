@@ -132,8 +132,16 @@
     return b;
   }
 
-  function setUser(u) {
+  // Kto jest zalogowany – zapamiętane w urządzeniu, żeby aplikacja otworzyła się też bez internetu (np. monter w piwnicy).
+  // To tylko dane do menu; każdy zapis i odczyt i tak sprawdza serwer. Wylogowanie usuwa je razem z zapisaną listą montaży.
+  const remembered = {
+    get() { try { return JSON.parse(localStorage.getItem('mxt-me')); } catch (e) { return null; } },
+    set(u) { try { localStorage.setItem('mxt-me', JSON.stringify(u)); } catch (e) { /* brak pamięci – aplikacja działa tylko z internetem */ } },
+    clear() { try { Object.keys(localStorage).filter(k => k === 'mxt-me' || k.startsWith('mxt-teren:')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* jw. */ } }
+  };
+  function setUser(u, { offline = false } = {}) {
     user = u;
+    if (u && !offline) remembered.set(u); else if (!u) remembered.clear();
     $('#userbar-name').textContent = u ? u.login : '';
     const rc = $('#userbar-role');
     rc.hidden = !u;
@@ -296,7 +304,12 @@
   (async () => {
     try { setUser(await api('me')); }
     catch (e) {
-      setUser(null);
+      const last = e.offline ? remembered.get() : null;
+      if (last && !last.mustChangePassword) {
+        setUser(last, { offline: true });
+        // Internet wrócił – sprawdzenie sesji i uprawnień na serwerze.
+        window.addEventListener('online', async () => { try { setUser(await api('me')); route(); } catch (x) { if (x.status === 401) { setUser(null); go('/', true); } } }, { once: true });
+      } else { if (!e.offline) setUser(null); else { user = null; } }
       if (e.status !== 401) toast('Brak połączenia z serwerem.');
     }
     if (user && location.pathname === '/witaj') history.replaceState({}, '', '/dzialy');

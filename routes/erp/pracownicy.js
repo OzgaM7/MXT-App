@@ -85,7 +85,7 @@ r.post('/czas', own, wrap(async (req, res) => {
   const b = req.body || {}, team = can(req.user, 'employees.manage');
   const uid = b.user_id && team ? V.uuid(b.user_id, 'Pracownik') : req.user.id;
   const date = V.date(b.work_date, 'Data', true), hours = r2(V.num(b.hours, 0.25, 24, 'Liczba godzin'));
-  if (date > plToday(1)) throw bad(400, 'Nie można wpisać czasu pracy w przyszłości.');
+  if (date > plToday()) throw bad(400, 'Nie można wpisać czasu pracy w przyszłości.');
   const relType = V.oneOf(b.related_type || 'inne', ['installation', 'service_order', 'reading', 'project', 'inne'], 'Czego dotyczy');
   const out = await tx(async c => {
     let relId = null, projectId = V.uuid(b.project_id, 'Projekt');

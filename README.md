@@ -14,6 +14,22 @@ Rozbudowa istniejącej aplikacji o pełne zarządzanie firmą: trzy obszary dzia
 założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN.md). Wdrożenie, kopie zapasowe i wycofanie:
 [`docs/WDROZENIE-ERP.md`](docs/WDROZENIE-ERP.md).
 
+**Usprawnienia 21.12.2026 (wersja 55, bez zmian w bazie):**
+
+- **Zbiorcze planowanie montaży:** Harmonogram → „Zaznacz” albo „Zaplanuj ponownie” przy zaległych. Wybór pracowników, podział na wszystkich razem albo po równo,
+  rozkład na dni robocze (`lib/dni.js`: weekendy i święta, Wigilia od 2025), podgląd przed zapisem, jedno powiadomienie na osobę. API: `POST /api/d1/montaze/zbiorczo`.
+- **Moje montaże bez internetu:** lista i karty najbliższych montaży zostają w telefonie; „Zakończ montaż na budynku” bez zasięgu czeka w kolejce i wysyła się samo
+  (serwer nie przyjmie budynku dwa razy, odmowa jest pokazana z powodem). Wylogowanie usuwa zapisane dane. Test: `test/ui-teren.js`.
+- **„Moje montaże” i „Moje serwisy”** ma każdy aktywny pracownik oznaczony jako Monter / Serwisant, także z kontem biurowym. Lista: Po terminie, Dziś, Jutro, Później.
+- **Przypomnienia montaży** (`lib/montaz.js`, co 5 minut z harmonogramu): plan na jutro od 16:00, montaż po terminie od 8:00, dla biura „jutro bez pracowników” od 9:00
+  i raz w tygodniu lista zaległych. Bez powtórek.
+- **Części:** faktura po zwrocie obejmuje tylko towar, który został u klienta; zamówienie zwrócone w całości przed fakturą można anulować.
+- **Rezerwacje materiału** zwalniają się po anulowaniu serwisu albo montażu.
+- **Polskie nazwy modułów:** Command Center → Centrum firmy, Approval Center → Wnioski, Security & Audit → Bezpieczeństwo, AI Board → Zarząd AI, AI Workforce → Agenci AI,
+  Communication Hub → Komunikator, Business Intelligence → Analizy, Knowledge Base → Baza wiedzy. Adresy się nie zmieniły; starsze części tego pliku używają dawnych nazw.
+- **Telefon:** tabele jako karty, jednowierszowy nagłówek, „Wyloguj” w menu; okna nie gubią wpisanych danych po kliknięciu w tło albo Esc.
+- **Dla programisty:** `npm run test:szybko` (wszystkie zestawy równolegle, każdy na własnej kopii lokalnej bazy), `scripts/dane-pokazowe.js` (dane pokazowe, tylko lokalna baza).
+
 **Uproszczenia 01.12.2026:** Approval Center = jedna zakładka dla wszystkich (wnioski z priorytetem normalny/pilny, odpowiedź pisemna,
 usuwanie przez administratora, bez reguł i poziomów w interfejsie); „Mój czas pracy” poza menu; jeden moduł **Finanse** zamiast Finance
 Intelligence i Finansów firmy; **Communication Hub** jako komunikator pracowników (wiadomości 1:1 widoczne tylko dla nadawcy i odbiorcy,
@@ -722,6 +738,8 @@ test/odczyty.js           testy odczytów (rola obsługi odczytów, wykonanie z 
 test/harmonogram.js       testy harmonogramu: import z Excela, wczytanie z umowy (tryb ręczny i atrapa API Claude)
 test/erp-*.js             testy ERP: fundamenty, dział operacyjny i magazyn, ubezpieczenia, części/zakupy/finanse/pulpit właściciela
 test/ui-erp.js            test interfejsu ERP w przeglądarce (npm run test:ui)
+test/ui-teren.js          „Moje montaże” bez internetu, test w przeglądarce (npm run test:ui)
+test/planowanie.js        zbiorcze planowanie, dni robocze, przypomnienia montaży
 public/erp-*.js           ERP w przeglądarce: operacje, magazyn, pracownicy, ubezpieczenia, części i zakupy, finanse firmy i pulpit właściciela
 ```
 

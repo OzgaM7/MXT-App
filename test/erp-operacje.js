@@ -83,6 +83,14 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     eq((await call('magazyn/dokumenty', { kind: 'MM', warehouse_id: W.id, to_warehouse_id: CAR.id, lines: [{ item_id: IT.id, qty: 40 }] }, MG.c)).s, 409, 'przesunięcie zarezerwowanego towaru odrzucone');
     eq((await call('magazyn/rezerwacje/' + RES.id + '/anuluj', {}, MG.c)).s, 200, 'anulowanie rezerwacji');
     r = await call('magazyn/dokumenty', { kind: 'MM', warehouse_id: W.id, to_warehouse_id: CAR.id, lines: [{ item_id: IT.id, qty: 40 }] }, MG.c); eq(r.s, 201, 'MM do samochodu');
+    // anulowane zlecenie nie blokuje materiału
+    const freeNow = async () => (await call('magazyn/pozycje/' + IT.id, null, MG.c)).j.free, free0 = await freeNow();
+    const SX = (await call('serwisy', { customer_id: C.id, building_id: B.id, client_name: '[T-ERP4] Lokator', address: 'ul. Testowa 7', description: '[T-ERP4] Do anulowania' }, BIU.c)).j; T.orders.push(SX.id);
+    const XX = (await call('d1/montaze', { building_id: B.id, planned_date: today, devices_planned: 1 }, BIU.c)).j; T.installations.push(XX.id);
+    for (const [t, id] of [['service_order', SX.id], ['installation', XX.id]]) eq((await call('magazyn/rezerwacje', { item_id: IT.id, warehouse_id: W.id, qty: 5, related_type: t, related_id: id }, MG.c)).s, 201, 'rezerwacja na zlecenie');
+    near(await freeNow(), free0 - 10, 'zarezerwowane 10');
+    eq((await call('serwisy/' + SX.id + '/anuluj', { powod: 'test' }, BIU.c)).s, 200, 'anulowanie serwisu'); eq((await call('d1/montaze/' + XX.id, { status: 'anulowany' }, BIU.c, 'PATCH')).s, 200, 'anulowanie montażu');
+    near(await freeNow(), free0, 'anulowanie zlecenia zwalnia rezerwacje');
     const levels = (await call('magazyn/pozycje/' + IT.id, null, MG.c)).j.levels;
     ok(levels.find(l => l.code === 'MAG').qty == 50 && levels.find(l => l.code === 'TERP4').qty == 40, 'stany po przesunięciu: 50 + 40');
     r = await call('magazyn/dokumenty', { kind: 'INW', warehouse_id: CAR.id, lines: [{ item_id: IT.id, counted: 38 }] }, MG.c); eq(r.s, 201, 'inwentaryzacja: korekta −2'); near(r.j.total_value, -22, 'wartość różnicy inwentaryzacyjnej');

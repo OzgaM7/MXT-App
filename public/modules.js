@@ -271,7 +271,7 @@
     // Jedna lista spraw: alerty pulpitu właściciela (kwoty, zlecenia) i alerty modułów – bez powtórek tego samego tematu.
     const urgent = own ? own.alerts.filter(a => a.level !== 'info') : [];
     const topics = urgent.map(a => a.text).join(' ').toLowerCase();
-    const al = [...urgent, ...d.alerts.filter(a => !(own && ((/^Zadania po terminie/.test(a.text) && /zadania po terminie/.test(topics)) || (/^Faktury po terminie/.test(a.text) && /należności po terminie/.test(topics)))))];
+    const al = [...urgent, ...d.alerts.filter(a => !(own && ((/^Zadania po terminie/.test(a.text) && /zadania po terminie/.test(topics)) || (/^Montaże po terminie/.test(a.text) && /zlecenia po terminie/.test(topics)) || (/^Faktury po terminie/.test(a.text) && /należności po terminie/.test(topics)))))];
     const alerts = al.length ? al.map(a => `<li class="alert alert-${esc(a.level)}">${a.link ? `<button type="button" class="linkish" data-go="${a.link}">${esc(a.text)}</button>` : esc(a.text)}</li>`).join('')
       : '<li class="alert alert-none">Nic pilnego. Wszystko pod kontrolą.</li>';
     const tasks = d.tasks.length ? d.tasks.map(taskRow).join('') : `<p class="empty-inline">Nie masz otwartych zadań. <button type="button" class="linkish" id="cc-task2">Dodaj zadanie</button></p>`;

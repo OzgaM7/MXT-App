@@ -270,6 +270,7 @@ office.post('/:id/anuluj', idParam, manage, wrap(async (req, res) => {
   res.json(await withOrder(req, req.params.id, null, async (client, o) => {
     if (['zatwierdzone', 'rozliczone', 'zamkniete', 'anulowane'].includes(o.status)) throw bad(409, 'Zlecenie jest już zamknięte.');
     const x = await S.setStatus(client, o, 'anulowane', { userId: req.user.id, note: reason, extra: { cancel_reason: reason } });
+    await require('../lib/erp/stock').releaseFor(client, 'service_order', o.id);
     await S.toTech(client, o, 'serwis.anulowanie', `Anulowano serwis ${o.number}`, `${S.where(o)} · ${reason}`);
     await audit(req, 'serwis.anulowanie', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, powod: reason }, client });
     return x;

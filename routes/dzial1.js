@@ -491,6 +491,7 @@ r.patch('/montaze/:id', idParam, use, wrap(async (req, res) => {
     }
     const wk = workersGiven ? await setWorkers(client, x, b.worker_ids, req.user.id) : null;
     await audit(req, 'montaz.zmiana', { resource: 'installations', resourceId: req.params.id, details: { ...f, ...(wk ? { pracownicy: wk.all.length } : {}) }, client });
+    if (x.status === 'anulowany' && old.status !== 'anulowany') await require('../lib/erp/stock').releaseFor(client, 'installation', x.id);
     // Pracownicy: nowi – przydział, usunięci – odwołanie; pozostali – zmiana terminu / anulowanie.
     const stay = (await client.query('SELECT installer_id FROM installation_workers WHERE installation_id = $1', [x.id])).rows.map(r => r.installer_id).filter(i => !(wk && wk.added.includes(i)));
     if (wk && wk.added.length && x.status !== 'anulowany') await notifyWorkers(client, wk.added, x, 'montaz.przydzial', `Nowy montaż ${x.number}`);
@@ -626,6 +627,7 @@ r.post('/kontrakty', use, wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (b.start_date && b.end_date && V.date(b.end_date) < V.date(b.start_date)) throw bad(400, 'Koniec kontraktu nie może być przed początkiem.');
     const number = await docs.nextNumber(client, 'KT');
     const q = await client.query(`INSERT INTO projects (number, department_id, customer_id, title, value_net, status, start_date, end_date, notes, created_by)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`, [number, DEP, V.uuid(b.customer_id, 'Klient', true), V.str(b.title, 200, true, 'Nazwa kontraktu'),
@@ -642,6 +644,7 @@ r.patch('/kontrakty/:id', idParam, use, fresh('projects'), wrap(async (req, res)
   if (b.value_net !== undefined) f.value_net = V.num(b.value_net, 0, 1e10, 'Wartość netto');
   if (b.end_date !== undefined) f.end_date = V.date(b.end_date);
   if (b.notes !== undefined) f.notes = V.str(b.notes, 4000);
+  if (f.end_date && (await pool.query('SELECT 1 FROM projects WHERE id = $1 AND start_date > $2::date', [req.params.id, f.end_date])).rows[0]) throw bad(400, 'Koniec kontraktu nie może być przed początkiem.');
   const { sql, params } = patchSql('projects', req.params.id, f);
   const q = await pool.query(sql, params);
   if (!q.rows[0]) throw bad(404, 'Nie znaleziono kontraktu.');

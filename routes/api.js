@@ -231,11 +231,15 @@ r.get('/command-center', requirePerm('command.view'), wrap(async (req, res) => {
       (SELECT count(*)::int FROM finance WHERE kind = 'przychod' AND invoice_no <> '' AND paid_at IS NULL AND due_date < current_date) AS faktury_po_terminie,
       (SELECT count(*)::int FROM complaints WHERE status NOT IN ('rozwiazana','odrzucona')) AS reklamacje,
       (SELECT count(*)::int FROM installations WHERE status = 'wykonany') AS do_odbioru,
-      (SELECT count(*)::int FROM installations WHERE status IN ('zaplanowany','w_toku') AND planned_date = current_date) AS montaze_dzis`).catch(() => ({ rows: [{}] }))).rows[0];
+      (SELECT count(*)::int FROM installations WHERE status IN ('zaplanowany','w_toku') AND current_date BETWEEN planned_date AND greatest(planned_date, coalesce(planned_end, planned_date))) AS montaze_dzis,
+      (SELECT count(*)::int FROM installations WHERE status IN ('zaplanowany','w_toku') AND greatest(planned_date, coalesce(planned_end, planned_date)) < current_date) AS montaze_po_terminie,
+      (SELECT count(*)::int FROM installations x WHERE status IN ('zaplanowany','w_toku') AND planned_date BETWEEN current_date AND current_date + 3 AND crew_id IS NULL AND NOT EXISTS (SELECT 1 FROM installation_workers w WHERE w.installation_id = x.id)) AS montaze_bez`).catch(() => ({ rows: [{}] }))).rows[0];
   if (d3.faktury_po_terminie) alerts.push({ level: 'ostrzezenie', text: `Faktury po terminie płatności: ${d3.faktury_po_terminie}.`, link: '/finanse' });
   if (d3.reklamacje) alerts.push({ level: 'info', text: `Otwarte reklamacje: ${d3.reklamacje}.`, link: '/dzial/podzielniki-i-montaze' });
-  if (d3.do_odbioru) alerts.push({ level: 'info', text: `Montaże wykonane, czekają na protokół odbioru: ${d3.do_odbioru}.`, link: '/dzial/podzielniki-i-montaze' });
-  if (d3.montaze_dzis) alerts.push({ level: 'info', text: `Montaże zaplanowane na dziś: ${d3.montaze_dzis}.`, link: '/dzial/podzielniki-i-montaze' });
+  if (d3.montaze_po_terminie) alerts.push({ level: 'ostrzezenie', text: `Montaże po terminie: ${d3.montaze_po_terminie} – zaplanuj ponownie.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
+  if (d3.montaze_bez) alerts.push({ level: 'ostrzezenie', text: `Montaże w ciągu 3 dni bez pracowników: ${d3.montaze_bez}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
+  if (d3.do_odbioru) alerts.push({ level: 'info', text: `Montaże wykonane, czekają na protokół odbioru: ${d3.do_odbioru}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
+  if (d3.montaze_dzis) alerts.push({ level: 'info', text: `Montaże zaplanowane na dziś: ${d3.montaze_dzis}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
   if (admin && denied.rows[0].n) alerts.push({ level: 'info', text: `Odmowy dostępu w ostatnich 24 godzinach: ${denied.rows[0].n}.`, link: '/bezpieczenstwo' });
   res.json({
     admin, kpi: { ...k, moje: mine.rows[0].n, oczekujace: pend.rows[0].n, decyzje_7d: decided.rows[0].n, odmowy_24h: denied.rows[0].n, agenci_zatrzymani: stopped },
