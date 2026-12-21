@@ -1,5 +1,5 @@
 'use strict';
-// Etap 3 – wspólne moduły: CRM, Finance Intelligence, Knowledge Base oraz komponenty używane w działach
+// Etap 3 – wspólne moduły: CRM, Finanse, Baza wiedzy oraz komponenty używane w działach
 // (oferty, reklamacje, wybór klienta, agenci działu).
 (() => {
   const U = () => window.MXT_UI;
@@ -125,8 +125,8 @@
         <label class="visually-hidden" for="crm-a">Archiwum</label><select id="crm-a" name="archiwum" class="select-sm"><option value="">Aktywni</option><option value="1"${crmFilter.archiwum ? ' selected' : ''}>Archiwum</option></select>
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${table(['Klient', 'Rodzaj', 'Kraj', 'Kontakt', { t: 'Budynki', num: 1 }, { t: 'Oferty', num: 1 }, 'Reklamacje', ''], list.map(c => `<tr>
-        <td><button type="button" class="linkish" data-cust="${c.id}">${esc(c.name)}</button>${c.departments.length ? `<div class="muted small">${c.departments.map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
-        <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${esc(c.email || c.phone || '–')}</td><td class="num">${esc(c.buildings)}</td><td class="num">${esc(c.offers)}</td>
+        <td><button type="button" class="linkish" data-cust="${c.id}" title="${esc(c.name)}">${esc(U().firm(c.name))}</button>${c.departments.length ? `<div class="muted small">${c.departments.map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
+        <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${[c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`].filter(Boolean).join('<br>') || '–'}</td><td class="num">${esc(c.buildings)}</td><td class="num">${esc(c.offers)}</td>
         <td>${c.open_complaints ? chip('warn', c.open_complaints + ' otwarte') : '<span class="muted">–</span>'}</td>
         <td class="nowrap">${c.anonymized_at ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-cedit="${c.id}">Edytuj</button>`}<button type="button" class="btn btn-ghost btn-sm" data-cust="${c.id}">Karta</button></td></tr>`),
       crmFilter.archiwum ? 'Archiwum jest puste.' : 'Brak klientów. Dodaj pierwszego klienta przyciskiem „Nowy klient”.')}</section>`;
@@ -136,7 +136,7 @@
     body.querySelectorAll('[data-cedit]').forEach(b => b.addEventListener('click', () => customerForm(list.find(x => x.id === b.dataset.cedit), reload)));
   }
 
-  // ---------- Finance Intelligence ----------
+  // ---------- Finanse ----------
   async function financeForm(defaults, after) {
     const [rates, M] = await Promise.all([api('kursy'), U().meta()]);
     const [projects, buildings] = await Promise.all([api('d1/kontrakty').catch(() => []), api('d1/budynki').catch(() => [])]);
@@ -187,7 +187,7 @@
     });
     return html;
   }
-  // ---------- Knowledge Base ----------
+  // ---------- Baza wiedzy ----------
   const kbFilter = { q: '' };
   async function kbForm(doc, after) {
     const admin = has('approvals.decide');
@@ -198,7 +198,7 @@
       ${field('k-content', 'Treść', `<textarea id="k-content" name="content" rows="10">${esc(doc && doc.versions[0] ? doc.versions[0].content : '')}</textarea>`)}
       ${field('k-file', 'Załącznik PDF (opcjonalnie, do 10 MB)', '<input id="k-file" name="file" type="file" accept="application/pdf">')}
       ${doc ? field('k-note', 'Opis zmiany', '<input id="k-note" name="note" maxlength="300">') : ''}
-      ${admin ? `<label class="toggle"><input type="checkbox" name="for_agents"${doc && doc.for_agents ? ' checked' : ''}> <span>Udostępnij agentom AI (Knowledge Base agentów)</span></label>` : '<p class="muted small">Dokumenty dla agentów AI publikuje administrator.</p>'}`,
+      ${admin ? `<label class="toggle"><input type="checkbox" name="for_agents"${doc && doc.for_agents ? ' checked' : ''}> <span>Udostępnij agentom AI (baza wiedzy agentów)</span></label>` : '<p class="muted small">Dokumenty dla agentów AI publikuje administrator.</p>'}`,
     { submit: doc ? 'Zapisz nową wersję' : 'Dodaj dokument', wide: true, onSubmit: async f => {
       const file = f.elements.file.files[0];
       if (file && file.size > 10 * 1024 * 1024) throw new Error('Plik jest większy niż 10 MB.');
@@ -218,7 +218,7 @@
     box.querySelector('#kb-ver').addEventListener('click', () => kbForm(d, after));
   }
   async function kbPage(root, path, alive) {
-    const body = U().frame(root, path, 'Knowledge Base', 'Dokumenty, procedury i wiedza firmowa – także dla agentów AI. Oddzielna od platformy szkoleniowej.', '<button type="button" class="btn btn-primary" id="kb-new">Nowy dokument</button>');
+    const body = U().frame(root, path, 'Baza wiedzy', 'Dokumenty, procedury i wiedza firmowa – także dla agentów AI. Oddzielna od platformy szkoleniowej.', '<button type="button" class="btn btn-primary" id="kb-new">Nowy dokument</button>');
     const reload = () => U().render(path, root);
     root.querySelector('#kb-new').addEventListener('click', () => kbForm(null, reload));
     const list = await api('wiedza?' + new URLSearchParams(kbFilter.q ? { q: kbFilter.q } : {}));
@@ -292,13 +292,13 @@
     if (o.status === 'do_akceptacji' && o.approval_status === 'zatwierdzona') acts.push('<button type="button" class="btn btn-primary btn-sm" data-oa="release">Wyślij do klienta</button>');
     if (['szkic', 'do_akceptacji', 'anulowana', 'odrzucona'].includes(o.status) && !o.sent_at) acts.push(U().delBtn('oferty/' + o.id, 'Oferta ' + o.number, 'Zmień status oferty na „Anulowana”.'));
     if (o.status === 'wyslana') acts.push('<button type="button" class="btn btn-primary btn-sm" data-oa="won">Klient przyjął ofertę</button><button type="button" class="btn btn-secondary btn-sm" data-oa="lost">Klient odrzucił</button>');
-    const box = modal(`Oferta ${o.number}`, `<p class="muted">${esc(o.customer_name)} · ${esc(DEP[o.department_id])} · wersja ${esc(o.version)} · ${chip(o.status, OFFER_ST[o.status])}${o.created_by_agent ? ' · przygotował agent AI' : ''}</p>
+    const box = modal(`Oferta ${o.number}`, `<p class="muted">${esc(window.MXT_UI.firm(o.customer_name))} · ${esc(DEP[o.department_id])} · wersja ${esc(o.version)} · ${chip(o.status, OFFER_ST[o.status])}${o.created_by_agent ? ' · przygotował agent AI' : ''}</p>
       <h3 class="ap-title">${esc(o.title)}</h3>
       ${table(['Pozycja', { t: 'Ilość', num: 1 }, { t: 'Cena', num: 1 }, { t: 'Wartość', num: 1 }, { t: 'Koszt PLN', num: 1 }], o.items.map(x => `<tr><td>${esc(x.nazwa)}${x.kod_hs ? `<div class="muted small">HS ${esc(x.kod_hs)}</div>` : ''}</td><td class="num">${esc(x.ilosc)} ${esc(x.jm)}</td><td class="num">${esc(money(x.cena, o.currency))}</td><td class="num">${esc(money(x.cena * x.ilosc, o.currency))}</td><td class="num">${esc(pln(x.koszt_pln * x.ilosc))}</td></tr>`), '')}
       <dl class="ap-meta"><div><dt>Razem${Number(o.discount_pct) ? ' (rabat ' + esc(o.discount_pct) + '%)' : ''}</dt><dd><b>${esc(money(o.total, o.currency))}</b></dd></div><div><dt>W PLN</dt><dd>${esc(pln(o.total_pln))}</dd></div>
         <div><dt>Marża</dt><dd>${esc(pln(o.margin_pln))}</dd></div><div><dt>Kurs</dt><dd>${o.currency === 'PLN' ? '–' : `${esc(o.rate_pln)} · ${esc(fd(o.rate_date))}<div class="small muted">${esc(o.rate_source)}</div>`}</dd></div>
         <div><dt>Ważna do</dt><dd>${esc(fd(o.valid_until))}</dd></div>${o.sent_at ? `<div><dt>Wysłana</dt><dd>${esc(fdt(o.sent_at))}</dd></div>` : ''}</dl>
-      ${o.status === 'do_akceptacji' ? `<p class="notice">${o.approval_status === 'zatwierdzona' ? 'Administrator zatwierdził wysyłkę wersji ' + esc(o.approval_version || o.version) + '. Możesz zwolnić ofertę do klienta.' : 'Wysyłka czeka na decyzję administratora w Approval Center.'}</p>` : ''}
+      ${o.status === 'do_akceptacji' ? `<p class="notice">${o.approval_status === 'zatwierdzona' ? 'Administrator zatwierdził wysyłkę wersji ' + esc(o.approval_version || o.version) + '. Możesz zwolnić ofertę do klienta.' : 'Wysyłka czeka na decyzję administratora we Wnioskach.'}</p>` : ''}
       <h3 class="panel-sub">Wersje</h3><ul class="tool-list">${o.versions.map(v => `<li>Wersja ${esc(v.version)} · ${esc(v.author)} · ${esc(fdt(v.created_at))} ${pdfLink(`/api/oferty/${o.id}/pdf?v=${v.version}`, 'PDF')}</li>`).join('')}</ul>
       ${acts.length ? `<div class="ap-actions">${acts.join('')}</div>` : ''}`, { wide: true });
     const act = async (fn, msg) => { try { await fn(); toast(msg); box.closest('.modal').hidden = true; if (after) after(); } catch (e) { toast(e.message); } };
@@ -306,7 +306,7 @@
       const a = b.dataset.oa;
       if (a === 'edit') return offerForm(o, o.department_id, after);
       if (a === 'send') return modal('Wysłać ofertę do akceptacji?', `<p>Administrator zatwierdzi wysyłkę wersji <b>${esc(o.version)}</b> oferty ${esc(o.number)} (${esc(money(o.total, o.currency))}). Do czasu decyzji oferty nie można zmienić.</p>`,
-        { submit: 'Wyślij do akceptacji', onSubmit: async () => { await api(`oferty/${o.id}/wyslij`, {}); toast('Wysłano do Approval Center.'); if (after) after(); } });
+        { submit: 'Wyślij do akceptacji', onSubmit: async () => { await api(`oferty/${o.id}/wyslij`, {}); toast('Wysłano do Wniosków.'); if (after) after(); } });
       if (a === 'withdraw') return act(() => api(`approvals/${o.approval_id}/wycofaj`, {}), 'Wniosek wycofany – oferta wróciła do szkicu.');
       if (a === 'release') return act(() => api(`approvals/${o.approval_id}/wykonaj`, {}), 'Oferta zwolniona do wysyłki i zapisana w historii klienta.');
       if (a === 'won') return act(() => api(`oferty/${o.id}/wynik`, { przyjeta: true }), 'Zapisano sprzedaż i przychód.');
@@ -317,7 +317,7 @@
     const list = await api('oferty?dzial=' + dep);
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="of-new">Nowa oferta</button><span class="muted small">Oferty liczone automatycznie z kosztu, marży i kursu NBP. Wysyłka po akceptacji administratora.</span></div>
       <section class="panel">${table(['Numer', 'Klient', 'Temat', 'Status', { t: 'Kwota', num: 1 }, { t: 'PLN', num: 1 }, 'Utworzona'], list.map(o => `<tr>
-        <td><button type="button" class="linkish" data-of="${o.id}">${esc(o.number)}</button> <span class="muted small">v${esc(o.version)}</span></td><td>${esc(o.customer_name)}</td><td>${esc(o.title)}${o.created_by_agent ? ' ' + chip('soon', 'agent AI') : ''}</td>
+        <td><button type="button" class="linkish" data-of="${o.id}">${esc(o.number)}</button> <span class="muted small">v${esc(o.version)}</span></td><td>${esc(window.MXT_UI.firm(o.customer_name))}</td><td>${esc(o.title)}${o.created_by_agent ? ' ' + chip('soon', 'agent AI') : ''}</td>
         <td>${chip(o.status, OFFER_ST[o.status])}${o.status === 'do_akceptacji' && o.approval_status === 'zatwierdzona' ? ' ' + chip('zatwierdzona', 'zgoda') : ''}</td><td class="num">${esc(money(o.total, o.currency))}</td><td class="num">${esc(pln(o.total_pln))}</td><td class="nowrap">${esc(fd(o.created_at))}</td></tr>`), 'Brak ofert. Przygotuj pierwszą ofertę przyciskiem „Nowa oferta”.')}</section>`;
     body.querySelector('#of-new').addEventListener('click', () => offerForm(null, dep, reload));
     body.querySelectorAll('[data-of]').forEach(b => b.addEventListener('click', () => offerView(b.dataset.of, reload)));
@@ -357,11 +357,11 @@
   // ---------- komponent: agenci działu ----------
   // where: 'afterbegin' (nad treścią) albo 'beforeend' (pod treścią – np. pod harmonogramem, który jest najważniejszy).
   async function agentsStrip(body, dep, where = 'afterbegin') {
-    if (!U().has('command.view')) return;   // agenci AI: tylko role z podglądem Command Center (bez zbędnych odmów 403)
+    if (!U().has('command.view')) return;   // agenci AI: tylko role z podglądem Centrum firmy (bez zbędnych odmów 403)
     let d; try { d = await api('ai/agenci'); } catch (e) { return; }
     const list = d.agents.filter(a => a.department_id === dep);
     if (!list.length) return;
-    body.insertAdjacentHTML(where, `<section class="panel agents-strip"><div class="panel-head"><h2 class="panel-title">Agenci AI działu</h2><button type="button" class="linkish" data-go-wf>AI Workforce →</button></div>
+    body.insertAdjacentHTML(where, `<section class="panel agents-strip"><div class="panel-head"><h2 class="panel-title">Agenci AI działu</h2><button type="button" class="linkish" data-go-wf>Agenci AI →</button></div>
       <div class="as-list">${list.map(a => `<div class="as-item">${U().avatar(a)}<div><b>${esc(a.display_name)}</b><span class="muted small">${esc(String(a.title).split(' – ')[0])}</span></div>
         <button type="button" class="btn btn-secondary btn-sm" data-task-agent="${esc(a.id)}"${a.status !== 'aktywny' ? ' disabled' : ''}>Zleć zadanie</button></div>`).join('')}</div>
       ${d.mode === 'test' ? '<p class="muted small">Tryb testowy – odpowiedzi agentów są symulowane.</p>' : ''}</section>`);
@@ -372,6 +372,6 @@
   window.MXT_BIZ = { offersPanel, complaintsPanel, agentsStrip, customerForm, customerCard, crmList, financeForm, financeRows, table, opts, pdfLink, fileToB64, DEP, OFFER_ST, CPL_ST, pln };
   const reg = window.MXT_MODULES.register;
   reg('/crm', { title: 'CRM', perm: 'tasks.use', render: crmPage }, { tab: true, after: '/ai-workforce' });
-  // Finanse (dawne Finance Intelligence + Finanse firmy) – public/erp-finanse.js.
-  reg('/wiedza', { title: 'Knowledge Base', perm: 'tasks.use', render: kbPage }, { tab: true, after: '/crm' });
+  // Finanse (dawne Finanse + Finanse firmy) – public/erp-finanse.js.
+  reg('/wiedza', { title: 'Baza wiedzy', perm: 'tasks.use', render: kbPage }, { tab: true, after: '/crm' });
 })();

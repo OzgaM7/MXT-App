@@ -29,10 +29,12 @@ r.get('/wlasciciel', requirePerm('owner.dashboard'), wrap(async (req, res) => {
         (SELECT count(*)::int FROM service_orders WHERE status IN ('nowe','oczekuje') AND assign_due < ${TODAY}) AS serwisy_po_terminie_przydzialu,
         (SELECT count(*)::int FROM part_orders WHERE status IN ('nowe','potwierdzone','wydane')) AS zamowienia_czesci_otwarte`),
     pool.query(`SELECT coalesce(nullif(u.full_name, ''), u.login) AS name,
-        (SELECT count(*)::int FROM work_orders wo WHERE wo.assignee_id = u.id AND wo.${OPEN}) AS zlecenia,
+        (SELECT count(*)::int FROM work_orders wo WHERE wo.assignee_id = u.id AND wo.${OPEN})
+          + (SELECT count(*)::int FROM installation_workers w JOIN installers i ON i.id = w.installer_id JOIN installations x ON x.id = w.installation_id WHERE i.user_id = u.id AND x.status IN ('zaplanowany','w_toku')) AS zlecenia,
         (SELECT coalesce(sum(hours), 0)::float FROM time_entries t WHERE t.user_id = u.id AND t.work_date BETWEEN $1 AND $2) AS godziny,
         EXISTS (SELECT 1 FROM absences a WHERE a.user_id = u.id AND ${TODAY} BETWEEN a.date_from AND a.date_to) AS nieobecny
-      FROM users u WHERE u.is_active AND (u.role IN ('serwisant','monter','odczyty','kierownik') OR u.extra_roles && '{serwisant,monter,odczyty}')
+      FROM users u WHERE u.is_active AND (u.role IN ('serwisant','monter','odczyty','pracownik') OR u.extra_roles && '{serwisant,monter,odczyty}'
+        OR EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND (i.is_monter OR i.is_serwisant)))
       ORDER BY 2 DESC, 3 DESC LIMIT 8`, [od, dd]),
     one(`SELECT coalesce(sum(l.qty * i.avg_cost), 0)::float AS wartosc, count(DISTINCT i.id) FILTER (WHERE l.qty > 0)::int AS pozycje,
         (SELECT count(*)::int FROM stock_items i2 LEFT JOIN (SELECT item_id, sum(qty - reserved) f FROM stock_levels GROUP BY 1) t ON t.item_id = i2.id

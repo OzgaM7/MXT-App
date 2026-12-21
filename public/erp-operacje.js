@@ -60,9 +60,9 @@
             : `<p class="empty-inline">Plan na ${esc(monthLabel(pst.miesiac))} nie jest ustalony.${has('employees.manage') ? ' Ustal go przyciskiem „Plan miesiąca”.' : ''}</p>`}</section>
       </div>
       <section class="panel"><h2 class="panel-title">Obciążenie pracowników terenowych</h2>
-        ${ctable(['Pracownik', { t: 'Otwarte serwisy', num: 1 }, { t: 'Odczyty do miesiąca', num: 1 }, { t: 'Godziny w miesiącu', num: 1 }, 'Dostępność'], d.load.map(x => `<tr>
-          ${td('Pracownik', `<b>${esc(x.name)}</b>`)}${td('Otwarte serwisy', esc(x.serwisy), 'num')}${td('Odczyty', esc(x.odczyty), 'num')}${td('Godziny', esc(String(x.godziny).replace('.', ',')), 'num')}
-          ${td('Dostępność', x.nieobecny ? chip('warn', 'nieobecny dziś') : chip('ok', 'dostępny'))}</tr>`), 'Brak pracowników terenowych (role: monter, serwisant, obsługa odczytów).')}</section>
+        ${ctable(['Pracownik', { t: 'Montaże', num: 1 }, { t: 'Otwarte serwisy', num: 1 }, { t: 'Odczyty do miesiąca', num: 1 }, { t: 'Godziny w miesiącu', num: 1 }, 'Dostępność'], d.load.map(x => `<tr>
+          ${td('Pracownik', `<b>${esc(x.name)}</b>`)}${td('Montaże', esc(x.montaze), 'num')}${td('Otwarte serwisy', esc(x.serwisy), 'num')}${td('Odczyty', esc(x.odczyty), 'num')}${td('Godziny', esc(String(x.godziny).replace('.', ',')), 'num')}
+          ${td('Dostępność', x.nieobecny ? chip('warn', 'nieobecny dziś') : chip('ok', 'dostępny'))}</tr>`), 'Brak pracowników z funkcją Monter lub Serwisant. Zaznacz funkcje w Ewidencja → Pracownicy.')}</section>
       <section class="panel"><h2 class="panel-title">Rentowność projektów</h2>
         ${ctable(['Projekt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }, { t: 'Budżet kosztów', num: 1 }], d.projects.map(p => `<tr>
           ${td('Projekt', `<button type="button" class="linkish" data-proj="${esc(p.id)}">${esc(p.number)}</button><div class="muted small">${esc(p.title)}</div>`)}
@@ -109,7 +109,7 @@
       <section class="panel">${ctable(['Typ', 'Numer', 'Obiekt', 'Status', 'Termin', 'Wykonawca', 'Projekt', 'Rozliczenie', ''], d.rows.map(x => `<tr class="${x.overdue ? 'row-deny' : ''}">
         ${td('Typ', chip(TYPE_CLS[x.type], TYPES[x.type]))}
         ${td('Numer', `<button type="button" class="linkish" data-open="${esc(x.id)}">${esc(x.number)}</button>`)}
-        ${td('Obiekt', `${esc(x.object_name || '–')}<div class="muted small">${esc(x.address || '')}</div>`)}
+        ${td('Obiekt', `${esc(x.object_name || '–')}<div class="muted small">${esc(String(x.address || '').replace((x.object_name || '') + ', ', ''))}</div>`)}
         ${td('Status', chip(ST_CLS[x.status], ST[x.status] || x.status))}
         ${td('Termin', `${esc(fd(x.due_date))}${x.overdue ? ' <b class="txt-danger small">po terminie</b>' : ''}`, 'nowrap')}
         ${td('Wykonawca', x.assignee_name ? esc(x.assignee_name) : '<span class="txt-warn">nieprzydzielone</span>')}
@@ -173,7 +173,7 @@
     const budRows = kind => keys(kind).map(c => { const plan = m.plan[kind + ':' + c], act = (kind === 'przychod' ? m.rev : m.cost)[c] || 0;
       return `<tr><td>${esc(CAT[c] || c)}</td><td class="num">${plan != null ? esc(pln(plan)) : '–'}</td><td class="num">${esc(pln(act))}</td><td class="num${plan != null && kind === 'koszt' && act > plan ? ' txt-danger' : ''}">${plan != null ? esc(pln(kind === 'koszt' ? plan - act : act - plan)) : '–'}</td></tr>`; });
     const sec = (t, html, extra = '') => `<div class="pc-sec"><div class="panel-head"><h3 class="panel-sub">${esc(t)}</h3>${extra}</div>${html}</div>`;
-    const box = modal(`${p.number} – ${p.title}`, `<p class="muted">${esc(p.customer_name || 'bez klienta')} · ${chip(p.status === 'w_realizacji' ? 'w_toku' : p.status === 'anulowany' ? 'off' : 'ok', PROJ_ST[p.status])} · rozliczanie: ${esc(BILL[p.billing] || p.billing)}
+    const box = modal(`${p.number} – ${p.title}`, `<p class="muted">${esc(window.MXT_UI.firm(p.customer_name) || 'bez klienta')} · ${chip(p.status === 'w_realizacji' ? 'w_toku' : p.status === 'anulowany' ? 'off' : 'ok', PROJ_ST[p.status])} · rozliczanie: ${esc(BILL[p.billing] || p.billing)}
         · kierownik: ${esc(p.manager_name || '–')}${p.start_date ? ' · ' + esc(fd(p.start_date)) + ' – ' + esc(fd(p.end_date)) : ''} · wartość umowy ${esc(pln(p.value_net))}</p>
       <div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(m.przychod))}</span><span class="kpi-l">Przychody${m.budzet_przychod ? ' (budżet ' + esc(pln(m.budzet_przychod)) + ')' : ''}</span></div>
         <div class="kpi ${m.budzet_koszt && m.koszt > m.budzet_koszt ? 'kpi-danger' : 'kpi-neutral'}"><span class="kpi-v">${esc(pln(m.koszt))}</span><span class="kpi-l">Koszty${m.budzet_koszt ? ' · ' + esc(pct(m.wykorzystanie_budzetu_pct)) + ' budżetu' : ''}</span></div>

@@ -84,7 +84,7 @@
   // ---------- lista polis ----------
   const row = (p, actions) => `<tr class="${p.status === 'konczy_sie' && p.days_left <= 7 ? 'row-deny' : ''}">
     ${td('Polisa', `<button type="button" class="linkish" data-p="${esc(p.id)}">${esc(p.number)}</button><div class="muted small">${esc(p.insurer)}</div>`)}
-    ${td('Klient', `${esc(p.customer_name)}${p.customer_phone ? `<div class="muted small">${esc(p.customer_phone)}</div>` : ''}`)}
+    ${td('Klient', `${esc(window.MXT_UI.firm(p.customer_name))}${p.customer_phone ? `<div class="muted small">${esc(p.customer_phone)}</div>` : ''}`)}
     ${td('Rodzaj', esc(p.insurance_type))}
     ${td('Ochrona', `${esc(fd(p.start_date))} – ${esc(fd(p.end_date))}${p.status === 'konczy_sie' ? `<div class="small txt-warn">zostało ${esc(days(p.days_left))}</div>` : p.status === 'zakonczona' && p.days_left < 0 && !p.closed_at ? `<div class="small txt-danger">${esc(days(-p.days_left))} po końcu</div>` : ''}`)}
     ${td('Kwota polisy', esc(pln(p.total_amount)), 'num')}${td('Marża', esc(pct(p.margin_pct)), 'num')}${td('Zysk', `<b>${esc(pln(p.profit))}</b>`, 'num')}
@@ -135,7 +135,7 @@
       <section class="panel">${ctable(['Wygenerowano', 'Polisa', 'Klient', 'Koniec ochrony', { t: 'Dni (w dniu przyp.)', num: 1 }, { t: 'Odbiorcy', num: 1 }, 'Stan', ''], list.map(r => `<tr class="${r.handled_at ? 'row-off' : ''}">
         ${td('Wygenerowano', esc(fdt(r.generated_at)) + (String(r.generated_on).slice(0, 10) > String(r.due_date).slice(0, 10) ? '<div class="small muted">nadrobione po przerwie</div>' : ''))}
         ${td('Polisa', `<button type="button" class="linkish" data-p="${esc(r.policy_id)}">${esc(r.number)}</button><div class="muted small">${esc(r.insurer)} · ${esc(r.insurance_type)}</div>`)}
-        ${td('Klient', esc(r.customer_name))}${td('Koniec ochrony', esc(fd(r.end_date)))}${td('Dni', esc(r.days_left), 'num')}${td('Odbiorcy', esc(r.recipients), 'num')}
+        ${td('Klient', esc(window.MXT_UI.firm(r.customer_name)))}${td('Koniec ochrony', esc(fd(r.end_date)))}${td('Dni', esc(r.days_left), 'num')}${td('Odbiorcy', esc(r.recipients), 'num')}
         ${td('Stan', r.handled_at ? `${chip('ok', 'obsłużone')}<div class="small muted">${esc(r.handled_by_name || 'automatycznie')} · ${esc(fdt(r.handled_at))}${r.handled_note ? ' · ' + esc(r.handled_note) : ''}</div>` : chip('warn', 'do obsłużenia'))}
         ${td('', r.handled_at ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-rem="${esc(r.id)}">Obsłużone</button>`, 'td-actions')}</tr>`), 'Brak przypomnień. Powstają automatycznie 30 dni przed końcem ochrony.')}</section>`;
     body.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => policyCard(b.dataset.p, reload)));
@@ -169,7 +169,7 @@
       <div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(p.total_amount))}</span><span class="kpi-l">Kwota polisy (nie przychód MXT)</span></div>
         <div class="kpi kpi-neutral"><span class="kpi-v">${esc(pct(p.margin_pct))}</span><span class="kpi-l">Marża</span></div>
         <div class="kpi kpi-ok"><span class="kpi-v">${esc(pln(p.profit))}</span><span class="kpi-l">Zysk MXT</span></div></div>
-      <dl class="kv"><dt>Klient</dt><dd><button type="button" class="linkish" id="pc-cust">${esc(p.customer_name)}</button>${p.customer_phone ? ' · ' + esc(p.customer_phone) : ''}${p.customer_email ? ' · ' + esc(p.customer_email) : ''}</dd>
+      <dl class="kv"><dt>Klient</dt><dd><button type="button" class="linkish" id="pc-cust">${esc(window.MXT_UI.firm(p.customer_name))}</button>${p.customer_phone ? ' · ' + esc(p.customer_phone) : ''}${p.customer_email ? ' · ' + esc(p.customer_email) : ''}</dd>
         <dt>Podpisana</dt><dd>${esc(fd(p.signed_at))}</dd><dt>Ochrona</dt><dd>${esc(fd(p.start_date))} – ${esc(fd(p.end_date))}</dd>
         ${p.description ? `<dt>Opis polisy</dt><dd class="pre-wrap">${esc(p.description)}</dd>` : ''}${p.notes ? `<dt>Uwagi</dt><dd class="pre-wrap">${esc(p.notes)}</dd>` : ''}
         ${p.previous_number ? `<dt>Zastępuje</dt><dd><button type="button" class="linkish" data-p="${esc(p.previous_id)}">${esc(p.previous_number)}</button></dd>` : ''}
@@ -218,7 +218,7 @@
     const start = src.start_date ? String(src.start_date).slice(0, 10) : today();
     const title = p ? 'Edytuj polisę ' + p.number : renewOf ? 'Odnowienie polisy ' + renewOf.number : 'Nowa polisa';
     modal(title, `
-      <div class="pf-cust" id="pf-cust">${p || renewOf ? `<p class="label-sm">Klient</p><p><b>${esc(src.customer_name)}</b>${p ? ' <button type="button" class="linkish" id="pf-chg">zmień klienta</button>' : ''}</p>` : ''}
+      <div class="pf-cust" id="pf-cust">${p || renewOf ? `<p class="label-sm">Klient</p><p><b>${esc(window.MXT_UI.firm(src.customer_name))}</b>${p ? ' <button type="button" class="linkish" id="pf-chg">zmień klienta</button>' : ''}</p>` : ''}
         <div id="pf-pick"${p || renewOf ? ' hidden' : ''}>
           ${field('pf-q', 'Klient – szukaj w kartotece (nazwisko, firma, telefon, e-mail)', '<input id="pf-q" autocomplete="off" placeholder="np. Kowalski, 600 123 456">')}
           <div class="pf-res" id="pf-res"></div>

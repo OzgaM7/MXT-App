@@ -46,7 +46,7 @@
       <p class="muted small">Przypomnienie przychodzi ${esc(days(sum.remind_days))} przed terminem (albo z wyprzedzeniem ustawionym przy obiekcie) do osoby odpowiedzialnej; po terminie także do kierownika.</p>
       <section class="panel">${list.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr><th>Obiekt</th><th>Zakres</th><th>Ostatni odczyt</th><th>Kolejny termin</th><th>Odpowiedzialny</th><th></th></tr></thead><tbody>
         ${list.map(s => `<tr class="${s.is_active ? '' : 'row-off'}">
-          <td data-label="Obiekt"><button type="button" class="linkish" data-open="${s.id}">${esc(s.building_name)}</button><div class="muted small">${esc(s.address)}${s.city ? ', ' + esc(s.city) : ''}${s.customer_name ? ' · ' + esc(s.customer_name) : ''}</div></td>
+          <td data-label="Obiekt"><button type="button" class="linkish" data-open="${s.id}">${esc(s.building_name)}</button><div class="muted small">${esc(s.address)}${s.city ? ', ' + esc(s.city) : ''}${s.customer_name ? ' · ' + esc(window.MXT_UI.firm(s.customer_name)) : ''}</div></td>
           <td data-label="Zakres">${esc(SCOPE[s.scope])}<div class="muted small">${esc(METHOD[s.method])} · co ${esc(s.cycle_months)} mies.</div></td>
           <td data-label="Ostatni odczyt">${s.last_done ? esc(fd(s.last_done)) : '<span class="muted">–</span>'}${s.last_reading && s.last_reading.result === 'czesciowy' ? `<div>${chip('warn', 'częściowy: ' + s.last_reading.missing_units + ' lok.')}</div>` : ''}</td>
           <td data-label="Kolejny termin">${due(s)}</td>
@@ -156,7 +156,7 @@
     modal(s.building_name + ' – ' + SCOPE[s.scope].toLowerCase(), `
       <p class="card-chips">${s.is_active ? (s.po_terminie ? chip('deny', 'po terminie') : s.wkrotce ? chip('warn', 'termin wkrótce') : chip('ok', 'zaplanowany')) : chip('off', 'nieaktywny')}</p>
       <div class="job-addr"><b>${esc(s.building_name)}</b><span>${esc(s.address)}${s.city ? ', ' + esc(s.postal_code ? s.postal_code + ' ' : '') + esc(s.city) : ''}</span>
-        ${s.customer_name ? `<span class="muted small">Klient: ${esc(s.customer_name)}</span>` : ''}
+        ${s.customer_name ? `<span class="muted small">Klient: ${esc(window.MXT_UI.firm(s.customer_name))}</span>` : ''}
         <a class="btn btn-secondary btn-sm" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.address, s.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Nawiguj (mapy)</a></div>
       <dl class="kv"><dt>Kolejny termin</dt><dd>${esc(fd(s.next_due))}${s.is_active ? ` · ${s.dni_do_terminu < 0 ? '<b class="txt-danger">po terminie ' + days(s.dni_do_terminu) + '</b>' : 'za ' + days(s.dni_do_terminu)}` : ''}</dd>
         <dt>Ostatni odczyt</dt><dd>${esc(s.last_done ? fd(s.last_done) : '–')}</dd><dt>Zakres i sposób</dt><dd>${esc(SCOPE[s.scope])} · ${esc(METHOD[s.method])} · co ${esc(s.cycle_months)} mies.</dd>

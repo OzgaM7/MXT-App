@@ -378,21 +378,21 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
       await p.click('#rp-back'); await p.waitForSelector('#rp-q');
     }
 
-    // ---------- Approval Center (wniosek pracownika → odpowiedź → usunięcie), komunikator, Finanse, Agenci AI ----------
+    // ---------- Wnioski (wniosek pracownika → odpowiedź → usunięcie), komunikator, Finanse, Agenci AI ----------
     await mk('tui.wn' + tag, 'pracownik'); const WN_ID = users[users.length - 1], AD_ID = users[0];
     const w = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(w, 'pracownik');
     await login(w, 'tui.wn' + tag);
     await w.click('#menu-toggle'); await w.waitForSelector('#menu:not([hidden])');
     const wm = await w.textContent('#menu');
-    ok(wm.includes('Approval Center') && wm.includes('Communication Hub') && !wm.includes('Mój czas pracy') && !wm.includes('Moje wnioski'), 'menu pracownika: Approval Center i Communication Hub, bez „Mój czas pracy”');
+    ok(wm.includes('Wnioski') && wm.includes('Komunikator') && !wm.includes('Mój czas pracy') && !wm.includes('Moje wnioski'), 'menu pracownika: Wnioski i Komunikator, bez „Mój czas pracy”');
     await w.goto(BASE + '/akceptacje'); await w.waitForSelector('#ac-new');
     await w.click('#ac-new'); await w.waitForSelector('#f-title');
     await w.fill('#f-title', '[T-UI] Urlop ' + tag); await w.fill('#f-desc', 'Proszę o urlop 10–14.12'); await w.click('.ap-prio label:has-text("Pilny")');
     await w.click('#modal-box [type=submit]'); await w.waitForSelector('#modal', { state: 'hidden' });
     await w.waitForSelector(`.ap-card:has-text("[T-UI] Urlop ${tag}") .chip-pilny`);
-    ok(true, 'pracownik: wniosek „Pilny” wysłany z Approval Center');
+    ok(true, 'pracownik: wniosek „Pilny” wysłany z Wniosków');
     await p.goto(BASE + '/akceptacje'); const card = `.ap-card:has-text("[T-UI] Urlop ${tag}")`; await p.waitForSelector(card);
-    ok(!(await p.$('text=Reguły poziomu 3')) && !(await p.$('text=Poziomy uprawnień')) && !(await p.$(card + ' .chip-lvl2')), 'Approval Center bez reguł i poziomów');
+    ok(!(await p.$('text=Reguły poziomu 3')) && !(await p.$('text=Poziomy uprawnień')) && !(await p.$(card + ' .chip-lvl2')), 'Wnioski bez reguł i poziomów');
     await p.click(card + ' [data-act="ok"]'); await p.waitForSelector('#f-note'); await p.fill('#f-note', 'Zgoda – udanego wypoczynku.');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
     await w.reload(); await w.waitForSelector(`${card} .ap-note:has-text("udanego wypoczynku")`);
@@ -416,11 +416,11 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     // menu administratora: połączone moduły
     await p.goto(BASE + '/command-center'); await p.click('#menu-toggle'); await p.waitForSelector('#menu:not([hidden])');
     const am = await p.textContent('#menu');
-    ok(['Agenci AI', 'Ustawienia AI', 'Finanse', 'Approval Center', 'Communication Hub'].every(x => am.includes(x))
-      && !['AI Board', 'AI Workforce', 'Karta wyników agentów', 'Automatyzacje', 'Finance Intelligence', 'Finanse firmy', 'Moje wnioski', 'Mój czas pracy'].some(x => am.includes(x)), 'menu administratora: moduły połączone');
+    ok(['Agenci AI', 'Ustawienia AI', 'Finanse', 'Wnioski', 'Komunikator'].every(x => am.includes(x))
+      && !['Zarząd AI', 'AI Workforce', 'Karta wyników agentów', 'Automatyzacje', 'Finance Intelligence', 'Finanse firmy', 'Moje wnioski', 'Mój czas pracy'].some(x => am.includes(x)), 'menu administratora: moduły połączone');
     await p.keyboard.press('Escape');
     await p.goto(BASE + '/ai-board'); await p.waitForSelector('.combo-tabs');
-    ok(new URL(p.url()).pathname === '/ai-workforce' && (await p.textContent('.combo-tabs .seg-on')) === 'Zarząd AI' && (await p.$$('.combo-tabs [data-combo]')).length === 3, 'Agenci AI: dawny adres AI Board → zakładka „Zarząd AI”');
+    ok(new URL(p.url()).pathname === '/ai-workforce' && (await p.textContent('.combo-tabs .seg-on')) === 'Zarząd AI' && (await p.$$('.combo-tabs [data-combo]')).length === 3, 'Agenci AI: dawny adres Zarząd AI → zakładka „Zarząd AI”');
     await p.click('[data-combo="wyniki"]'); await p.waitForSelector('.combo-tabs [data-combo="wyniki"].seg-on'); await p.waitForLoadState('networkidle');
     await p.goto(BASE + '/automatyzacje'); await p.waitForSelector('.combo-tabs [data-combo="automatyzacje"].seg-on');
     ok(new URL(p.url()).pathname === '/ustawienia-ai', 'Ustawienia AI: zakładka Automatyzacje');

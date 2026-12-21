@@ -1,6 +1,6 @@
 'use strict';
 // Magazyn (materiał powierzony) – zakładka działu Ciepłomierze i podzielniki.
-// Zleceniodawca (np. Mertona, Apator Powogaz) → podmagazyny projektów → wydania pracownikom, zwroty, zużycie.
+// Zleceniodawca (np. Metrona, Apator Powogaz) → podmagazyny projektów → wydania pracownikom, zwroty, zużycie.
 // Pozycje mają oznaczenia zleceniodawcy i nie przechodzą do innego zleceniodawcy ani projektu (pilnuje serwer i baza).
 // Widoki: Stany | Wydania i dokumenty | Pozycje | Raport tygodniowy (PDF). Dokumenty: dodawanie ręczne, edycja, usuwanie,
 // wczytanie dokumentu z towarem (WZ, protokół przekazania – PDF/skan przez AI, Excel/CSV) – osobno od harmonogramu montaży.
@@ -29,12 +29,12 @@
     if (!alive()) return;
     if (!zl.length) {
       body.innerHTML = `<p data-ws-sub>Materiał przekazany przez zleceniodawców pod projekty</p>
-        <section class="panel"><p class="empty-inline">Brak zleceniodawców magazynu. Dodaj klienta, który przekazuje materiał (np. Mertona, Apator Powogaz). Jego projekty w dziale będą osobnymi podmagazynami.</p>
+        <section class="panel"><p class="empty-inline">Brak zleceniodawców magazynu. Dodaj klienta, który przekazuje materiał (np. Metrona, Apator Powogaz). Jego projekty w dziale będą osobnymi podmagazynami.</p>
         ${has('stock.manage') ? '<button type="button" class="btn btn-primary btn-sm" id="mp-addk">Dodaj zleceniodawcę</button>' : ''}</section>`;
       const a = body.querySelector('#mp-addk'); if (a) a.addEventListener('click', () => addClient(reload));
       return;
     }
-    if (!zl.some(z => z.id === st.k)) { st.k = zl[0].id; st.p = ''; }
+    if (!zl.some(z => z.id === st.k)) { st.k = (zl.find(z => z.projekty > 0) || zl[0]).id; st.p = ''; }
     const K = zl.find(z => z.id === st.k), manage = has('stock.manage');
     const projects = await api('d1/mp/projekty?klient=' + st.k);
     if (!alive()) return;
@@ -42,7 +42,7 @@
     body.innerHTML = `<p data-ws-sub>Materiał przekazany przez zleceniodawców – osobny podmagazyn dla każdego projektu</p>
       ${manage ? `<div data-ws-actions hidden><button type="button" class="btn btn-primary btn-sm" data-new="WYD">Wydaj pracownikowi</button><button type="button" class="btn btn-secondary btn-sm" data-new="PRZ">Przyjmij ręcznie</button><button type="button" class="btn btn-secondary btn-sm" id="mp-imp">Wczytaj dokument z towarem</button><button type="button" class="btn btn-secondary btn-sm" id="mp-more">Inne ruchy</button></div>` : ''}
       <div class="mp-head">
-        <div class="hs-chips mp-zl" role="group" aria-label="Zleceniodawca">${zl.map(z => `<button type="button" class="hs-chip${z.id === st.k ? ' hs-on' : ''}" data-k="${esc(z.id)}" aria-pressed="${z.id === st.k}">${esc(z.name)} <span class="mp-cnt" title="projekty">${z.projekty}</span></button>`).join('')}${manage ? '<button type="button" class="hs-chip mp-addk" id="mp-addk">+ Zleceniodawca</button>' : ''}</div>
+        <div class="hs-chips mp-zl" role="group" aria-label="Zleceniodawca">${zl.map(z => `<button type="button" class="hs-chip${z.id === st.k ? ' hs-on' : ''}" data-k="${esc(z.id)}" aria-pressed="${z.id === st.k}" title="${esc(z.name)}">${esc(window.MXT_UI.firm(z.name))} <span class="mp-cnt" title="projekty">${z.projekty}</span></button>`).join('')}${manage ? '<button type="button" class="hs-chip mp-addk" id="mp-addk">+ Zleceniodawca</button>' : ''}</div>
         <div class="seg mp-views" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.v === k ? ' seg-on' : ''}" role="tab" aria-selected="${st.v === k}" data-v="${k}">${v}</button>`).join('')}</div>
       </div>
       <div id="mp-view"></div>`;
@@ -120,7 +120,7 @@
   async function docCard(id, reload, ctx) {
     const d = await api('d1/mp/dokumenty/' + id);
     const can = has('stock.manage');
-    const box = modal(`${d.number} – ${KIND[d.kind]}`, `<p class="muted">${esc(fd(d.doc_date))} · ${esc(d.customer_name)} · projekt ${esc(d.project_number)} ${esc(d.project_title)}${d.installer_name ? ' · pracownik ' + esc(d.installer_name) : ''}${d.ext_no ? ' · dok. zleceniodawcy ' + esc(d.ext_no) : ''}</p>
+    const box = modal(`${d.number} – ${KIND[d.kind]}`, `<p class="muted">${esc(fd(d.doc_date))} · ${esc(window.MXT_UI.firm(d.customer_name))} · projekt ${esc(d.project_number)} ${esc(d.project_title)}${d.installer_name ? ' · pracownik ' + esc(d.installer_name) : ''}${d.ext_no ? ' · dok. zleceniodawcy ' + esc(d.ext_no) : ''}</p>
       ${ctable(['Oznaczenie', 'Nazwa', { t: 'Ilość', num: 1 }], d.lines.map(l => `<tr>${td('Oznaczenie', `<b>${esc(l.symbol)}</b>`)}${td('Nazwa', esc(l.name))}${td('Ilość', `${l.qty > 0 && d.kind === 'KOR' ? '+' : ''}${esc(num(l.qty))} ${esc(l.unit)}`, 'num')}</tr>`), 'Brak pozycji.')}
       ${d.note ? `<p class="muted">${esc(d.note)}</p>` : ''}<p class="muted small">Wystawił: ${esc(d.created_by_name || '–')}${d.updated_at ? ' · zmieniony ' + esc(fd(d.updated_at)) : ''}</p>
       ${d.status === 'anulowany' ? `<p class="notice">Dokument anulowany ${esc(fd(d.cancelled_at))}${d.cancel_reason ? ' – ' + esc(d.cancel_reason) : ''}. Nie liczy się do stanów.</p>` : ''}

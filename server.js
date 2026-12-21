@@ -60,7 +60,10 @@ async function currentUser(req) {
   const token = req.cookies[COOKIE];
   if (!token || typeof token !== 'string' || token.length > 100) return null;
   const r = await pool.query(
-    `SELECT u.id, u.login, u.role, u.extra_roles, u.full_name, u.must_change_password FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.login, u.role, u.extra_roles, u.full_name, u.must_change_password,
+       EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_monter) AS is_monter,
+       EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_serwisant) AS is_serwisant
+     FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active`, [sha(token)]);
   return r.rows[0] || null;
 }

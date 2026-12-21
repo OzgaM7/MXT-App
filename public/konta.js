@@ -22,7 +22,7 @@
         <td><b>${esc(a.login)}</b><div class="muted small">${esc(a.full_name || '–')}</div></td>
         <td>${a.role === 'administrator' ? chip('admin', roleTxt(a)) : esc(roleTxt(a))}</td>
         <td class="small">${a.installer_name ? esc(a.installer_name) : '<span class="muted">–</span>'}</td>
-        <td class="small">${esc(a.email || '–')}${a.phone ? '<div class="muted">' + esc(a.phone) + '</div>' : ''}</td>
+        <td class="small">${[a.email && esc(a.email), a.phone && `<span class="muted">${esc(a.phone)}</span>`].filter(Boolean).join('<br>') || '–'}</td>
         <td>${!a.is_active ? chip('off', 'wyłączone') : a.must_change_password ? chip('warn', 'hasło tymczasowe') : chip('ok', 'aktywne')}</td>
         <td class="small">${esc(fdt(a.last_login))}${a.push_devices ? '<div class="muted">push: ' + esc(a.push_devices) + ' urz.</div>' : ''}</td>
         <td class="nowrap"><button type="button" class="btn btn-ghost btn-sm" data-edit="${a.id}">Edytuj</button>${a.id === U().me().id ? '' : a.is_active
@@ -32,7 +32,7 @@
         <tbody>${rows(active)}${rows(off)}</tbody></table></div>
         <p class="muted small">Po odejściu pracownika wyłącz konto (Edytuj → odznacz „Konto aktywne”) – jego wpisy zostają w historii. Usunąć można tylko konto bez historii, np. założone przez pomyłkę. Nowe konto dostaje hasło tymczasowe; pracownik ustawia własne przy pierwszym logowaniu.</p></section>
       <section class="panel"><h2 class="panel-title">Role</h2><ul class="role-help">${(M.roleKeys || Object.keys(M.roles)).map(k => [k, M.roles[k]]).map(([k, v]) => `<li><b>${esc(v)}</b> – ${esc((M.roleHelp || {})[k] || ROLE_HELP[k] || '')}</li>`).join('')}</ul>
-        <p class="muted small">Konto ma jedną rolę. Do czego pracownika można przydzielić (Monter, Serwisant), ustawiasz w Ewidencja → Pracownicy. Pełna tabela uprawnień: Security &amp; Audit.</p></section>`;
+        <p class="muted small">Konto ma jedną rolę. Do czego pracownika można przydzielić (Monter, Serwisant), ustawiasz w Ewidencja → Pracownicy. Pełna tabela uprawnień: Bezpieczeństwo.</p></section>`;
     body.parentElement.querySelector('#acc-new').addEventListener('click', () => accountForm(null, M, inst, reload));
     body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => accountForm(list.find(a => a.id === b.dataset.edit), M, inst, reload)));
     body.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', () => {

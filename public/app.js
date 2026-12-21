@@ -183,6 +183,9 @@
   function renderMenu() {
     const m = $('#menu'); m.replaceChildren();
     if (!user || !window.MXT_MODULES) return;
+    // Telefon: kto jest zalogowany i „Wyloguj” są w menu (górny pasek ma tylko szukanie, powiadomienia i menu).
+    const who = document.createElement('p'); who.className = 'menu-who'; who.textContent = (user.fullName || user.login) + (user.fullName ? ' · ' + user.login : '');
+    m.append(who);
     for (const it of window.MXT_MODULES.menu(user)) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'menu-item' + (it.admin ? ' menu-admin' : '');
@@ -190,6 +193,10 @@
       b.addEventListener('click', () => { closeMenu(); go(it.path); });
       m.append(b);
     }
+    const out = document.createElement('button');
+    out.type = 'button'; out.className = 'menu-item menu-out'; out.textContent = 'Wyloguj';
+    out.addEventListener('click', () => { closeMenu(); $('#logout').click(); });
+    m.append(out);
   }
   function closeMenu() { $('#menu').hidden = true; $('#menu-toggle').setAttribute('aria-expanded', 'false'); }
   $('#menu-toggle').addEventListener('click', e => {

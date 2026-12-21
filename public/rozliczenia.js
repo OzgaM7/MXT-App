@@ -43,7 +43,7 @@
       body.querySelector('#rp-list').innerHTML = rows.length ? rows.map(x => { const m = x.money;
         return `<button type="button" class="rp-row" data-p="${esc(x.id)}" role="listitem">
           <span class="rp-name"><b>${esc(x.number)}</b> <span class="rp-title">${esc(x.title)}</span>
-            <span class="rp-sub">${esc(x.customer_name || 'bez klienta')} · ${chip(ST_CLS[x.status], ST[x.status] || x.status)}${x.value_net ? ` · umowa ${esc(pln(x.value_net))}` : ''}</span></span>
+            <span class="rp-sub">${esc(window.MXT_UI.firm(x.customer_name) || 'bez klienta')} · ${chip(ST_CLS[x.status], ST[x.status] || x.status)}${x.value_net ? ` · umowa ${esc(pln(x.value_net))}` : ''}</span></span>
           <span class="rp-num"><span class="rp-l">Przychód</span>${esc(pln(m.przychod))}</span>
           <span class="rp-num"><span class="rp-l">Koszty</span>${esc(pln(m.koszt))}</span>
           <span class="rp-num rp-z ${m.marza < 0 ? 'neg' : 'pos'}"><span class="rp-l">Zysk</span>${esc(pln(m.marza))}</span>
@@ -90,7 +90,7 @@
     body.innerHTML = `<div class="rp-head">
         <button type="button" class="btn btn-ghost btn-sm" id="rp-back">← Wszystkie projekty</button>
         <div class="rp-ht"><h2>${esc(d.number)} · ${esc(d.title)}</h2>
-          <p class="muted">${esc(d.customer_name || 'bez klienta')} · ${chip(ST_CLS[d.status], ST[d.status] || d.status)}${d.start_date ? ` · ${esc(fd(d.start_date))} – ${esc(fd(d.end_date))}` : ''}${d.manager_name ? ' · kierownik: ' + esc(d.manager_name) : ''}${d.value_net ? ` · wartość umowy <b>${esc(pln(d.value_net))}</b>` : ''}</p></div>
+          <p class="muted">${esc(window.MXT_UI.firm(d.customer_name) || 'bez klienta')} · ${chip(ST_CLS[d.status], ST[d.status] || d.status)}${d.start_date ? ` · ${esc(fd(d.start_date))} – ${esc(fd(d.end_date))}` : ''}${d.manager_name ? ' · kierownik: ' + esc(d.manager_name) : ''}${d.value_net ? ` · wartość umowy <b>${esc(pln(d.value_net))}</b>` : ''}</p></div>
         <div class="rp-acts"><button type="button" class="btn btn-primary btn-sm" id="rp-add">Dodaj przychód / koszt</button><button type="button" class="btn btn-secondary btn-sm" id="rp-imp">Importuj faktury</button>
           <a class="btn btn-secondary btn-sm" href="/api/d1/rozliczenie-projektow/${esc(d.id)}/xlsx" download>Eksport do Excela</a><button type="button" class="btn btn-ghost btn-sm" id="rp-card">Karta projektu</button></div>
       </div>

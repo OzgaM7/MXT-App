@@ -34,13 +34,13 @@ r.get('/', field, wrap(async (req, res) => {
   res.json({ installer: me, team });
 }));
 
-// Lista: nadchodzące i trwające (domyślnie) albo ostatnie 90 dni + przyszłe (zakres=wszystkie).
+// Lista: wszystko, co jest do zrobienia, także po terminie (domyślnie) albo ostatnie 90 dni + przyszłe (zakres=wszystkie).
 r.get('/montaze', field, wrap(async (req, res) => {
   const crews = await crewsOfUser(req.user.id);
   const all = req.query.zakres === 'wszystkie';
   const q = await pool.query(`SELECT ${FIELDS} ${FROM} WHERE ${MINE('$1', '$2')} AND ${all
-      ? `x.planned_date >= current_date - 90`
-      : `x.status IN ('zaplanowany', 'w_toku') AND coalesce(x.planned_end, x.planned_date) >= current_date - 7`}
+      ? `(x.planned_date >= current_date - 90 OR x.status IN ('zaplanowany', 'w_toku'))`
+      : `x.status IN ('zaplanowany', 'w_toku')`}
     ORDER BY x.planned_date ${all ? 'DESC' : 'ASC'}, x.number LIMIT 200`, [crews, req.user.id]);
   res.json(q.rows.map(x => ({ ...x, buildings_total: M.totalOf(x) })));
 }));

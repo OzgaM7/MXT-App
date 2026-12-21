@@ -1,5 +1,5 @@
 'use strict';
-// Communication Hub – komunikator pracowników: kanał publiczny „Ogólny”, czaty grupowe, wiadomości prywatne 1:1
+// Komunikator pracowników: kanał publiczny „Ogólny”, czaty grupowe, wiadomości prywatne 1:1
 // i komunikaty administratora do wszystkich. Dla biura dodatkowo zakładka „Poczta od klientów”.
 // Treść wiadomości jest w bazie zaszyfrowana (serwer – lib/czat-szyfr.js); powiadomienia nie zawierają treści.
 (() => {
@@ -194,7 +194,7 @@
     if (location.search) history.replaceState({}, '', PATH);
     const mail = has('tasks.use') && window.MXT_ETAP4;
     if (!mail) tab = 'wiadomosci';
-    const body = U().frame(root, path, 'Communication Hub', 'Kanał ogólny, czaty grupowe, wiadomości prywatne i komunikaty do całego zespołu.', '');
+    const body = U().frame(root, path, 'Komunikator', 'Kanał ogólny, czaty grupowe, wiadomości prywatne i komunikaty do całego zespołu.', '');
     const rerender = () => U().render(PATH, root);
     const head = mail ? `<div class="seg" role="tablist">${[['wiadomosci', 'Wiadomości'], ['poczta', 'Poczta od klientów']].map(([k, v]) => `<button type="button" role="tab" class="seg-b${tab === k ? ' seg-on' : ''}" aria-selected="${tab === k}" data-cht="${k}">${v}</button>`).join('')}</div>` : '';
     body.innerHTML = head;
@@ -204,5 +204,5 @@
     else await messenger(inner, alive, rerender);
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Communication Hub', perm: 'chat.use', render: hubPage }, { tab: true, after: '/wiedza' });
+  window.MXT_MODULES.register(PATH, { title: 'Komunikator', perm: 'chat.use', render: hubPage }, { tab: true, after: '/wiedza' });
 })();

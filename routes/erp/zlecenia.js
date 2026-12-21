@@ -277,7 +277,7 @@ async function actuals(month) {
   return q.rows[0];
 }
 r.get('/plany', view, wrap(async (req, res) => {
-  const month = monthOf(req.query.miesiac || new Date().toISOString().slice(0, 7));
+  const month = monthOf(req.query.miesiac || require('../../lib/dzis').plToday().slice(0, 7));
   const [t, a] = await Promise.all([pool.query('SELECT metric, target::float AS target FROM monthly_plans WHERE month = $1', [month]), actuals(month)]);
   const targets = Object.fromEntries(t.rows.map(x => [x.metric, x.target]));
   res.json({ month, metrics: Object.entries(METRICS).map(([k, label]) => ({ key: k, label, target: targets[k] ?? null, actual: a[k],
@@ -299,7 +299,7 @@ r.put('/plany', requirePerm('plans.manage'), wrap(async (req, res) => {
 
 // ---------- pulpit działu: wartości wyłącznie z danych systemu ----------
 r.get('/pulpit', view, wrap(async (req, res) => {
-  const month = monthOf(req.query.miesiac || new Date().toISOString().slice(0, 7));
+  const month = monthOf(req.query.miesiac || require('../../lib/dzis').plToday().slice(0, 7));
   const [k, load, mat, fin, top, plan] = await Promise.all([
     pool.query(`SELECT
         (SELECT count(*)::int FROM projects WHERE department_id = '${DEP}' AND status = 'w_realizacji') AS projekty_aktywne,
@@ -312,10 +312,12 @@ r.get('/pulpit', view, wrap(async (req, res) => {
         (SELECT count(*)::int FROM work_orders WHERE status = 'wykonane') AS do_rozliczenia`, [month]),
     pool.query(`SELECT coalesce(nullif(u.full_name, ''), u.login) AS name, u.id,
         (SELECT count(*)::int FROM service_orders o WHERE o.assigned_to = u.id AND o.status IN ('przypisane','zaplanowane','w_realizacji','ponowna_wizyta')) AS serwisy,
+        (SELECT count(*)::int FROM installation_workers w JOIN installers i ON i.id = w.installer_id JOIN installations x ON x.id = w.installation_id WHERE i.user_id = u.id AND x.status IN ('zaplanowany','w_toku')) AS montaze,
         (SELECT count(*)::int FROM reading_schedules s WHERE s.assigned_to = u.id AND s.is_active AND s.next_due < $1::date + interval '1 month') AS odczyty,
         (SELECT coalesce(sum(hours), 0)::float FROM time_entries t WHERE t.user_id = u.id AND t.work_date >= $1::date AND t.work_date < $1::date + interval '1 month') AS godziny,
         EXISTS (SELECT 1 FROM absences a WHERE a.user_id = u.id AND ${TODAY} BETWEEN a.date_from AND a.date_to) AS nieobecny
-      FROM users u WHERE u.is_active AND (u.role IN ('serwisant','monter','odczyty','kierownik') OR u.extra_roles && '{serwisant,monter,odczyty}') ORDER BY 3 DESC, 4 DESC, 1 LIMIT 30`, [month]),
+      FROM users u WHERE u.is_active AND (u.role IN ('serwisant','monter','odczyty','pracownik') OR u.extra_roles && '{serwisant,monter,odczyty}'
+        OR EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND (i.is_monter OR i.is_serwisant))) ORDER BY montaze DESC, serwisy DESC, odczyty DESC, 1 LIMIT 30`, [month]),
     pool.query(`SELECT coalesce(sum(-m.value) FILTER (WHERE d.kind IN ('RW','ZW')), 0)::float AS zuzycie, count(DISTINCT d.id) FILTER (WHERE d.kind = 'RW')::int AS wydania
       FROM stock_moves m JOIN stock_docs d ON d.id = m.doc_id WHERE d.status = 'zatwierdzony' AND d.doc_date >= $1::date AND d.doc_date < $1::date + interval '1 month'`, [month]),
     pool.query(`SELECT (SELECT coalesce(sum(amount_pln), 0)::float FROM finance WHERE department_id = '${DEP}' AND kind = 'przychod' AND entry_date >= $1::date AND entry_date < $1::date + interval '1 month') AS przychod,

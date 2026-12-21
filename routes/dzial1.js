@@ -22,6 +22,7 @@ const INST_ST = ['zaplanowany', 'w_toku', 'wykonany', 'odebrany', 'anulowany'];
 // rentowność: przychody − koszty (PLN) z Finance Intelligence
 const { PROFIT } = require('../lib/erp/profit');   // przychody z finansów, koszty z księgi kosztów (materiały, robocizna)
 const { plToday } = require('../lib/dzis');
+const dni = require('../lib/dni');
 const usun = require('../lib/usun');
 
 // ---------- budynki ----------
@@ -345,6 +346,99 @@ r.post('/montaze', use, wrap(async (req, res) => {
     if (wk.added.length) await notifyWorkers(client, wk.added, q.rows[0], 'montaz.przydzial', `Nowy montaż ${number}`);
     await client.query('COMMIT');
     res.status(201).json(q.rows[0]);
+  } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
+}));
+// ---------- zbiorcze planowanie: wielu montażom naraz przydziela pracowników i rozkłada terminy po dniach roboczych ----------
+// podglad: true – sam plan (bez zapisu). Terminy: kolejka od dnia startu, `dziennie` montaży na dzień, z pominięciem niedziel, świąt
+// i (domyślnie) sobót; montaż wielodniowy zachowuje liczbę dni roboczych. Podział „rowno”: każdy pracownik dostaje sąsiadujące adresy
+// i własną kolejkę. Kolizje z innymi montażami pracownika są pokazywane w podglądzie, ale nie blokują zapisu.
+const byAddress = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
+r.post('/montaze/zbiorczo', use, wrap(async (req, res) => {
+  const b = req.body || {};
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(v => V.uuid(v, 'Montaż', true)))];
+  if (!ids.length) throw bad(400, 'Zaznacz co najmniej jeden montaż.');
+  if (ids.length > 300) throw bad(400, 'Jednorazowo można zaplanować do 300 montaży.');
+  const mode = V.oneOf(b.pracownicy, ['bez_zmian', 'zastap', 'dodaj'], 'Pracownicy', 'bez_zmian');
+  const split = V.oneOf(b.podzial, ['razem', 'rowno'], 'Podział', 'razem');
+  const wids = mode === 'bez_zmian' ? [] : [...new Set((Array.isArray(b.worker_ids) ? b.worker_ids : []).map(v => V.uuid(v, 'Pracownik', true)))];
+  if (mode === 'dodaj' && !wids.length) throw bad(400, 'Wybierz pracowników do dodania.');
+  const start = V.date(b.start, 'Początek');
+  if (!start && mode === 'bez_zmian') throw bad(400, 'Wybierz pracowników albo podaj dzień rozpoczęcia.');
+  if (start && start < plToday()) throw bad(400, 'Dzień rozpoczęcia nie może być w przeszłości.');
+  const perDay = Math.round(V.num(b.dziennie, 1, 50, 'Montaży dziennie', 1)), sat = !!b.soboty;
+  const order = V.oneOf(b.kolejnosc, ['adres', 'termin'], 'Kolejność', 'adres');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = (await client.query(`SELECT x.*, coalesce(nullif(x.site_name, ''), b.name) AS building_name, coalesce(nullif(split_part(x.addresses, E'\n', 1), ''), b.address, x.site_name) AS sort_address,
+        coalesce((SELECT array_agg(w.installer_id) FROM installation_workers w WHERE w.installation_id = x.id), '{}') AS had
+      FROM installations x LEFT JOIN buildings b ON b.id = x.building_id WHERE x.id = ANY($1::uuid[]) ORDER BY x.id FOR UPDATE OF x`, [ids])).rows;
+    if (rows.length !== ids.length) throw bad(404, 'Części montaży już nie ma. Odśwież listę.');
+    const closed = rows.filter(x => !['zaplanowany', 'w_toku'].includes(x.status));
+    if (closed.length) throw bad(409, `Nie można planować montaży zakończonych lub anulowanych (${closed.slice(0, 5).map(x => x.number).join(', ')}).`);
+    for (const x of rows) checkFresh(x.updated_at, (b.wersje || {})[x.id]);
+    const people = new Map((await client.query('SELECT id, name, is_active, user_id FROM installers')).rows.map(i => [i.id, i]));
+    for (const w of wids) if (!people.has(w) || !people.get(w).is_active) throw bad(400, 'Nie znaleziono aktywnego pracownika.');
+
+    rows.sort(order === 'adres' ? (x, y) => byAddress.compare(x.sort_address, y.sort_address) || x.planned_date.localeCompare(y.planned_date)
+      : (x, y) => x.planned_date.localeCompare(y.planned_date) || byAddress.compare(x.sort_address, y.sort_address));
+    // Kolejki: jedna wspólna albo po jednej na pracownika (sąsiednie adresy razem).
+    const byWorker = split === 'rowno' && wids.length > 1;
+    const queues = byWorker ? wids.map((w, i) => ({ workers: [w], xs: rows.slice(Math.round(i * rows.length / wids.length), Math.round((i + 1) * rows.length / wids.length)) })) : [{ workers: wids, xs: rows }];
+    const plan = [];
+    for (const q of queues) {
+      let day = start ? dni.nextWorkday(start, sat) : null, used = 0;
+      for (const x of q.xs) {
+        const end0 = x.planned_end && x.planned_end > x.planned_date ? x.planned_end : x.planned_date;
+        const p = { x, date: x.planned_date, end: x.planned_end, workers: mode === 'bez_zmian' ? x.had : mode === 'dodaj' ? [...new Set([...x.had, ...q.workers])] : q.workers };
+        if (start) {
+          const len = end0 === x.planned_date ? 1 : Math.max(1, dni.workdaysBetween(x.planned_date, end0, sat));
+          const next = d => dni.nextWorkday(dni.addDays(d, 1), sat);
+          if (used && (len > 1 || used >= perDay)) { day = next(day); used = 0; }
+          p.date = day; p.end = len > 1 ? dni.addWorkdays(day, len, sat) : null;
+          if (len > 1) { day = next(p.end); used = 0; } else used++;
+        }
+        plan.push(p);
+      }
+    }
+    const all = [...new Set(plan.flatMap(p => p.workers))];
+    const other = all.length ? (await client.query(`SELECT w.installer_id, x.number, x.planned_date AS a, greatest(x.planned_date, coalesce(x.planned_end, x.planned_date)) AS z FROM installation_workers w JOIN installations x ON x.id = w.installation_id
+      WHERE w.installer_id = ANY($1::uuid[]) AND x.status IN ('zaplanowany','w_toku') AND NOT (x.id = ANY($2::uuid[]))`, [all, ids])).rows : [];
+    const clash = p => other.filter(o => p.workers.includes(o.installer_id) && o.a <= (p.end || p.date) && o.z >= p.date).map(o => `${people.get(o.installer_id).name} – ${o.number}`);
+    const nm = i => (people.get(i) || {}).name || '';
+    const out = plan.map(p => ({ id: p.x.id, number: p.x.number, name: p.x.building_name, old_date: p.x.planned_date, old_end: p.x.planned_end, date: p.date, end: p.end, workers: p.workers.map(nm).sort(byAddress.compare), kolizje: clash(p) }));
+    const summary = { razem: out.length, od: out.map(p => p.date).sort()[0], do: out.map(p => p.end || p.date).sort().pop(), kolizje: out.filter(p => p.kolizje.length).length };
+    if (b.podglad) { await client.query('ROLLBACK'); return res.json({ plan: out, ...summary }); }
+
+    const N = { add: new Map(), del: new Map(), move: new Map() }, put = (m, k, p) => m.set(k, [...(m.get(k) || []), p]);
+    let changed = 0;
+    for (const p of plan) {
+      const x = p.x, moved = x.planned_date !== p.date || (x.planned_end || x.planned_date) !== (p.end || p.date);
+      if (moved) await client.query('UPDATE installations SET planned_date = $2, planned_end = $3, updated_at = now() WHERE id = $1', [x.id, p.date, p.end]);
+      const wk = mode === 'bez_zmian' ? { added: [], removed: [] } : await setWorkers(client, x, p.workers, req.user.id);
+      if (!moved && !wk.added.length && !wk.removed.length) continue;
+      changed++;
+      if (!moved) await client.query('UPDATE installations SET updated_at = now() WHERE id = $1', [x.id]);
+      wk.added.forEach(i => put(N.add, i, p)); wk.removed.forEach(i => put(N.del, i, p));
+      if (moved) p.workers.filter(i => !wk.added.includes(i)).forEach(i => put(N.move, i, p));
+      if (moved && x.crew_id) await notifyCrew(client, x.crew_id, { ...x, planned_date: p.date, planned_end: p.end }, 'montaz.zmiana_terminu', `Zmiana terminu montażu ${x.number}`);
+      await audit(req, 'montaz.zmiana', { resource: 'installations', resourceId: x.id, client, details: { zbiorczo: true, numer: x.number, ...(moved ? { planned_date: p.date, planned_end: p.end, poprzednio: x.planned_date } : {}), ...(mode === 'bez_zmian' ? {} : { pracownicy: p.workers.length }) } });
+    }
+    // Jedno powiadomienie na osobę zamiast osobnego dla każdego montażu.
+    const pl = s => s.split('-').reverse().join('.'), cnt = n => n + ' ' + (n === 1 ? 'montaż' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'montaże' : 'montaży');
+    const send = async (m, kind, title) => {
+      for (const [i, ps] of m) {
+        const u = people.get(i); if (!u || !u.user_id) continue;
+        const od = ps.map(p => p.date).sort()[0], dd = ps.map(p => p.end || p.date).sort().pop();
+        await notify([u.user_id], { kind, title: title(cnt(ps.length)), body: `${kind === 'montaz.odwolanie' ? '' : (od === dd ? pl(od) : pl(od) + ' – ' + pl(dd)) + ': '}${ps.slice(0, 6).map(p => p.x.building_name).join(', ')}${ps.length > 6 ? ' i ' + (ps.length - 6) + ' kolejnych' : ''}`,
+          link: ps.length === 1 && kind !== 'montaz.odwolanie' ? '/moje-montaze?m=' + ps[0].x.id : '/moje-montaze' }, { client });
+      }
+    };
+    await send(N.add, 'montaz.przydzial', c => `Przydzielono Ci ${c}`);
+    await send(N.del, 'montaz.odwolanie', c => `Odwołano przydział: ${c}`);
+    await send(N.move, 'montaz.zmiana_terminu', c => `Nowe terminy: ${c}`);
+    await client.query('COMMIT');
+    res.json({ zmieniono: changed, ...summary });
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 r.get('/montaze/:id', idParam, use, wrap(async (req, res) => {

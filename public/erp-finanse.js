@@ -42,7 +42,7 @@
     `<tfoot><tr class="tr-total">${td('Dział', '<b>Razem firma</b>')}${td('Przychody', `<b>${esc(pln(r.total.przychod))}</b>`, 'num')}${td('Koszty', `<b>${esc(pln(r.total.koszt))}</b>`, 'num')}${td('Wynik', `<b>${esc(pln(r.total.wynik))}</b>`, 'num')}<td></td></tr></tfoot>`);
   const policyNote = p => `<p class="fin-note">${U().icon('polisy', 'ic ic-sm')}<span>Polisy podpisane w okresie: <b>${p.n}</b> · zysk MXT <b>${esc(pln(p.zysk))}</b> (wliczony do przychodów) · kwota polis <b>${esc(pln(p.kwota))}</b> – wartość u towarzystw, <b>nie jest przychodem MXT</b>.</span></p>`;
 
-  // ======================= Finanse (jeden moduł: dawne Finance Intelligence + Finanse firmy) =======================
+  // ======================= Finanse (jeden moduł: dawne Finanse + Finanse firmy) =======================
   // Podsumowanie (wyniki działów), Przychody i koszty (wpisy, faktury), Należności, Zobowiązania, plik dla księgowości.
   const FTABS = [['wyniki', 'Podsumowanie', '', 'Wyniki'], ['wpisy', 'Przychody i koszty', '', 'Wpisy'], ['naleznosci', 'Należności', '', 'Należności'],
     ['zobowiazania', 'Zobowiązania', '', 'Zobow.'], ['eksport', 'Dla księgowości', '', 'Eksport']];
@@ -101,7 +101,7 @@
       <section class="fin-kpis">${tile('Bieżące', pln(B.biezace), 'przed terminem')}${tile('1–30 dni', pln(B.d1_30), 'po terminie', B.d1_30 ? 'warn' : '')}${tile('31–60 dni', pln(B.d31_60), '', B.d31_60 ? 'warn' : '')}
         ${tile('61–90 dni', pln(B.d61_90), '', B.d61_90 ? 'danger' : '')}${tile('Ponad 90 dni', pln(B.d90), '', B.d90 ? 'danger' : '')}</section>
       <section class="panel">${ctable(['Faktura', 'Klient', 'Dział', 'Termin', { t: 'Kwota', num: 1 }, ''], d.rows.map(x => `<tr class="${x.days_overdue > 0 ? 'row-deny' : ''}">
-        ${td('Faktura', `<b>${esc(x.invoice_no)}</b><div class="muted small">${esc(fd(x.entry_date))} · ${esc(x.description || '')}</div>`)}${td('Klient', esc(x.customer_name || '–'))}${td('Dział', esc(DEPT[x.department_id || ''] || x.department_id))}
+        ${td('Faktura', `<b>${esc(x.invoice_no)}</b><div class="muted small">${esc(fd(x.entry_date))} · ${esc(x.description || '')}</div>`)}${td('Klient', esc(window.MXT_UI.firm(x.customer_name) || '–'))}${td('Dział', esc(DEPT[x.department_id || ''] || x.department_id))}
         ${td('Termin', x.due_date ? `${esc(fd(x.due_date))}${x.days_overdue > 0 ? `<div class="small txt-danger">${x.days_overdue} dni po terminie</div>` : ''}` : '–')}${td('Kwota', esc(pln(x.amount)), 'num')}
         ${td('', `<button type="button" class="btn btn-secondary btn-sm" data-pay="${esc(x.id)}">Zapłacono</button>`)}</tr>`), 'Brak nieopłaconych faktur sprzedaży.')}</section>`;
     body.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => payForm('finanse', b.dataset.pay, d.rows.find(x => x.id === b.dataset.pay), reload)));

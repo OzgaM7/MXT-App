@@ -94,7 +94,7 @@
   }
   async function buildingCard(id, reload) {
     const b = await api('d1/budynki/' + id), finOk = U().has('finance.view');
-    const box = modal(b.name, `<p class="muted">${esc(b.address)}${b.city ? ', ' + esc(b.city) : ''} · ${esc(b.customer_name || 'bez przypisanej wspólnoty')} · ${esc(b.units_count)} lokali${b.heating_type ? ' · ' + esc(b.heating_type) : ''}</p>
+    const box = modal(b.name, `<p class="muted">${esc(b.address)}${b.city ? ', ' + esc(b.city) : ''} · ${esc(window.MXT_UI.firm(b.customer_name) || 'bez przypisanej wspólnoty')} · ${esc(b.units_count)} lokali${b.heating_type ? ' · ' + esc(b.heating_type) : ''}</p>
       ${b.archived_at ? `<p class="notice">Budynek w archiwum od ${esc(fd(b.archived_at))} – nie pojawia się na listach, w wyszukiwarce ani przy planowaniu montaży.</p>` : ''}
       ${finOk ? `<div class="kpis kpis-3"><div class="kpi kpi-blue"><span class="kpi-v">${esc(pln(b.przychod))}</span><span class="kpi-l">Przychody</span></div><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(b.koszt))}</span><span class="kpi-l">Koszty</span></div>
         <div class="kpi ${b.przychod - b.koszt >= 0 ? 'kpi-ok' : 'kpi-danger'}"><span class="kpi-v">${esc(pln(b.przychod - b.koszt))}</span><span class="kpi-l">Marża budynku</span></div></div>` : ''}
@@ -299,7 +299,7 @@
   }
   // Harmonogram (widok uproszczony): lista montaży po dniach albo kalendarz miesiąca; nad listą cztery filtry
   // (Nadchodzące, Bez pracowników, Do protokołu, Wszystkie). Szczegóły, status i usuwanie – w oknie montażu.
-  const hst = { widok: 'lista', filtr: 'nadchodzace', kursor: '' };
+  const hst = { widok: 'lista', filtr: 'nadchodzace', kursor: '', zazn: null };   // zazn: Set zaznaczonych montaży (tryb zaznaczania) albo null
   let H = null;   // { list, workers } – ostatnio pobrane montaże i pracownicy
   const ACTIVE = ['zaplanowany', 'w_toku'];
   const pad = n => String(n).padStart(2, '0');
@@ -375,16 +375,25 @@
       : late ? chip('deny', 'Po terminie') : chip(tone, label);
     // Postęp z telefonu montera: „zakończone 3/14 bud.”, przed pierwszym zgłoszeniem – sama liczba budynków.
     const bTxt = x.buildings_done ? `zakończone ${x.buildings_done}/${x.buildings_total} bud.` : x.buildings_count ? x.buildings_count + ' ' + plural(x.buildings_count, 'budynek', 'budynki', 'budynków') : '';
-    const line2 = [x.address, bTxt, durText(x)].filter(Boolean).join(' · ');
-    return `<article class="hs-row hs-${esc(x.status)}${late ? ' hs-late' : ''}">
-      <button type="button" class="hs-main" data-ie="${x.id}" aria-label="Otwórz montaż ${esc(x.number)}">
-        <span class="hs-name">${esc(x.building_name)}${x.customer_name ? `<span class="hs-firm">${esc(x.customer_name)}</span>` : ''}</span>
+    // Adres równy nazwie (budynek nazwany adresem) nie jest powtarzany; przy montażu po terminie – kiedy miał się odbyć.
+    const addr = String(x.address || '').trim().toLowerCase() === String(x.building_name || '').trim().toLowerCase() ? x.city || '' : x.address;
+    const line2 = [late ? 'termin ' + rel(span(x)[1]) : '', addr, bTxt, durText(x)].filter(Boolean).join(' · ');
+    const sel = hst.zazn, on = sel && sel.has(x.id);
+    return `<article class="hs-row hs-${esc(x.status)}${late ? ' hs-late' : ''}${sel ? ' hs-pick' : ''}${on ? ' hs-sel' : ''}">
+      ${sel ? `<input type="checkbox" class="hs-cb" data-sel="${x.id}" aria-label="Zaznacz ${esc(x.building_name)}"${on ? ' checked' : ''}${canAssign ? '' : ' disabled'}>` : ''}
+      <button type="button" class="hs-main" ${sel ? `data-seli="${x.id}"${canAssign ? '' : ' disabled'} aria-pressed="${!!on}" aria-label="Zaznacz montaż ${esc(x.number)}"` : `data-ie="${x.id}" aria-label="Otwórz montaż ${esc(x.number)}"`}>
+        <span class="hs-name">${esc(x.building_name)}${x.customer_name ? `<span class="hs-firm">${esc(window.MXT_UI.firm(x.customer_name))}</span>` : ''}</span>
         <span class="hs-sub">${esc(line2)}</span></button>
       <div class="hs-who">${who}</div>
       <div class="hs-st">${st}</div>
     </article>`;
   }
-  const dayGroup = (label, xs, cls = '') => `<section class="hs-day ${cls}"><h3 class="hs-dh">${esc(label)}<span>${esc(nMont(xs.length))}</span></h3>${xs.map(row).join('')}</section>`;
+  const dayGroup = (label, xs, cls = '') => {
+    const open = xs.filter(x => ACTIVE.includes(x.status)), all = hst.zazn && open.length && open.every(x => hst.zazn.has(x.id));
+    const act = hst.zazn && open.length ? `<button type="button" class="linkish hs-ga" data-selg="${open.map(x => x.id).join(',')}">${all ? 'Odznacz' : 'Zaznacz wszystkie'}</button>`
+      : cls === 'hs-day-late' ? `<button type="button" class="btn btn-secondary btn-sm hs-ga" data-replan="${open.map(x => x.id).join(',')}">Zaplanuj ponownie</button>` : '';
+    return `<section class="hs-day ${cls}"><h3 class="hs-dh"><b>${esc(label)}</b><span>${esc(nMont(xs.length))}</span>${act}</h3>${xs.map(row).join('')}</section>`;
+  };
   // Lista po dniach. Montaż trwający dziś – pod „Dziś”; nadchodzące rosnąco; „Wszystkie” – od najnowszych.
   function listHtml(xs) {
     if (!xs.length) return `<p class="hs-empty">${{ nadchodzace: 'Brak zaplanowanych montaży. Dodaj pierwszy przyciskiem „Dodaj montaż”.', bez: 'Wszystkie montaże mają przydzielonych pracowników.',
@@ -417,6 +426,61 @@
       <div class="hm-month"><div class="hm-mh" aria-hidden="true">${WD3.map(w => `<span>${w}</span>`).join('')}</div><div class="hm-mg">${cells}</div></div>`;
   }
 
+  // Zbiorcze planowanie: pracownicy i terminy dla wielu montaży naraz. Podgląd planu liczy serwer (dni robocze, święta, kolizje).
+  function planForm(ids, reload) {
+    const xs = H.list.filter(x => ids.includes(x.id) && ACTIVE.includes(x.status));
+    if (!xs.length) { toast('Zaznacz montaże do zaplanowania.'); return; }
+    const t = todayL(), lateN = xs.filter(x => span(x)[1] < t).length, withW = xs.filter(assigned).length;
+    let seq = 0;
+    const box = modal(`Zaplanuj ${nMont(xs.length)}`, `
+      <fieldset class="checks"><legend class="flabel">Pracownicy</legend>
+        ${workersBox(H.workers, [])}
+        <p class="muted small" id="pl-none">Nikogo nie wybrano: przydział pracowników zostaje bez zmian.</p>
+        <div id="pl-wopt" class="pl-opts" hidden>
+          <div id="pl-split" hidden><span class="flabel">Kilka osób</span><div class="seg" role="radiogroup" aria-label="Podział pracy">
+            <label class="seg-b seg-on"><input type="radio" name="podzial" value="razem" checked> Razem na każdym</label><label class="seg-b"><input type="radio" name="podzial" value="rowno"> Podziel po równo</label></div></div>
+          ${withW ? `<div>${field('pl-mode', `Dotychczasowi pracownicy (${nMont(withW)})`, '<select id="pl-mode" name="tryb"><option value="zastap">Zastąp wybranymi</option><option value="dodaj">Zostaw i dodaj wybranych</option></select>')}</div>` : ''}
+        </div></fieldset>
+      <label class="toggle"><input type="checkbox" name="terminy"${lateN ? ' checked' : ''}> <span><b>Ustaw nowe terminy</b>${lateN ? ` <small class="muted">– ${lateN} po terminie</small>` : ''}</span></label>
+      <div id="pl-dates" class="pl-grid"${lateN ? '' : ' hidden'}>
+        ${field('pl-s', 'Zacznij od', `<input id="pl-s" name="start" type="date" min="${t}" value="${addDays(t, 1)}">`)}
+        ${field('pl-n', 'Montaży dziennie', '<input id="pl-n" name="dziennie" type="number" min="1" max="50" step="1" inputmode="numeric" value="2">')}
+        ${field('pl-o', 'Kolejność', '<select id="pl-o" name="kolejnosc"><option value="adres">Po ulicach (sąsiednie razem)</option><option value="termin">Wg dotychczasowego terminu</option></select>')}
+        <label class="toggle pl-sat"><input type="checkbox" name="soboty"> Także soboty</label></div>
+      <section class="pl-prev" aria-live="polite"><p class="label-sm">Plan</p><div id="pl-out"></div></section>`,
+    { submit: 'Zapisz plan', wide: true, onSubmit: async f => {
+      const r = await api('d1/montaze/zbiorczo', { ...read(f), wersje: Object.fromEntries(xs.map(x => [x.id, x.updated_at])) });
+      hst.zazn = null;
+      toast(r.zmieniono ? `Zaplanowano ${nMont(r.zmieniono)}. Pracownicy dostaną jedno zbiorcze powiadomienie.` : 'Plan bez zmian.'); reload();
+    } });
+    const f = box.querySelector('form'), out = box.querySelector('#pl-out'), btn = f.querySelector('[type=submit]');
+    const read = () => {
+      const w = pickedWorkers(f), dates = f.elements.terminy.checked;
+      return { ids: xs.map(x => x.id), pracownicy: !w.length ? 'bez_zmian' : val(f, 'tryb') === 'dodaj' ? 'dodaj' : 'zastap', worker_ids: w, podzial: w.length > 1 ? f.elements.podzial.value : 'razem',
+        ...(dates ? { start: val(f, 'start'), dziennie: val(f, 'dziennie'), kolejnosc: val(f, 'kolejnosc'), soboty: f.elements.soboty.checked } : {}) };
+    };
+    const show = async () => {
+      const d = read(), my = ++seq, n = d.worker_ids.length;
+      box.querySelector('#pl-wopt').hidden = !n; box.querySelector('#pl-split').hidden = n < 2; box.querySelector('#pl-none').hidden = !!n;
+      box.querySelector('#pl-dates').hidden = !f.elements.terminy.checked;
+      box.querySelector('label[for="pl-n"]').textContent = d.podzial === 'rowno' ? 'Montaży dziennie na osobę' : 'Montaży dziennie';
+      f.querySelectorAll('[name=podzial]').forEach(i => i.closest('.seg-b').classList.toggle('seg-on', i.checked));
+      const stop = m => { out.innerHTML = `<p class="muted small">${esc(m)}</p>`; btn.disabled = true; };
+      if (d.pracownicy === 'bez_zmian' && !d.start) return stop('Wybierz pracowników albo ustaw nowe terminy.');
+      try {
+        const r = await api('d1/montaze/zbiorczo', { ...d, podglad: true });
+        if (my !== seq || !f.isConnected) return;
+        const by = new Map(); r.plan.forEach(p => { const k = p.date + (p.end ? '|' + p.end : ''); by.set(k, [...(by.get(k) || []), p]); });
+        out.innerHTML = `<p class="pl-sum"><b>${esc(nMont(r.razem))}</b>, ${r.od === r.do ? esc(dm(r.od)) : esc(dm(r.od)) + ' – ' + esc(dm(r.do))}${r.kolizje ? ` · <span class="txt-warn">nakładanie z innymi montażami: ${esc(r.kolizje)}</span>` : ''}</p>
+          <ol class="pl-days">${[...by.keys()].sort().map(k => { const [a, z] = k.split('|'); return `<li><span class="pl-d">${esc(cap(WD3[(D(a).getDay() + 6) % 7]))} ${esc(ddmm(a))}${z ? '–' + esc(ddmm(z)) : ''}</span><span class="pl-x">${by.get(k).map(p =>
+            `<span>${esc(p.name)}${p.workers.length ? ` <small class="muted">${esc(p.workers.join(', '))}</small>` : ' <small class="txt-warn">bez pracowników</small>'}${p.kolizje.length ? ` <small class="txt-warn" title="${esc(p.kolizje.join(', '))}">nakłada się: ${esc(p.kolizje.join(', '))}</small>` : ''}</span>`).join('')}</span></li>`; }).join('')}</ol>`;
+        btn.disabled = false;
+      } catch (e) { if (my === seq && f.isConnected) stop(e.message); }
+    };
+    let tm; f.addEventListener('input', () => { clearTimeout(tm); btn.disabled = true; tm = setTimeout(show, 250); });
+    show();
+  }
+
   async function harmonogram(body, reload, alive) {
     const cal = hst.widok === 'kalendarz', k = cursor();
     const q = cal ? '?od=' + addDays(weekStart(monthStart(k)), -62) + '&do=' + addDays(weekStart(monthEnd(k)), 6)
@@ -424,6 +488,7 @@
     const [list, workers] = await Promise.all([api('d1/montaze' + q), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
     H = { list, workers: workers.filter(w => w.is_active && w.is_monter) };
+    if (cal) hst.zazn = null;
     const cnt = Object.fromEntries(FILTERS.map(([f]) => [f, list.filter(pick[f]).length]));
     const xs = cal ? list.filter(x => x.status !== 'anulowany') : list.filter(pick[hst.filtr]);
     const xlOn = U().has('export.xlsx');
@@ -434,20 +499,39 @@
           <div class="pop dd-menu" hidden><button type="button" class="pop-i" id="i-xls"><b>Import z Excela</b><span>lista montaży z szablonu .xlsx</span></button>
             <button type="button" class="pop-i" id="i-doc"><b>Wczytaj z umowy</b><span>PDF albo skan – odczyt przez AI</span></button>
             ${xlOn ? `<a class="pop-i" id="hm-xl" href="/api/eksport/d1/montaze" download><b>Eksport do Excela</b><span>wszystkie montaże</span></a>` : ''}</div></div>
-        <button type="button" class="btn btn-primary ws-fab" id="i-new">${ic('plus')}Dodaj montaż</button>
+        ${!cal && xs.some(x => ACTIVE.includes(x.status)) ? `<button type="button" class="btn btn-secondary" id="i-sel" aria-pressed="${!!hst.zazn}" title="Zaznacz kilka montaży i zaplanuj je razem">${hst.zazn ? 'Zakończ zaznaczanie' : 'Zaznacz'}</button>` : ''}
+        ${hst.zazn ? '' : `<button type="button" class="btn btn-primary ws-fab" id="i-new">${ic('plus')}Dodaj montaż</button>`}
       </div>
       ${cal ? '' : `<nav class="hs-chips" aria-label="Filtr montaży">${FILTERS.map(([f, l]) => `<button type="button" class="hs-chip${hst.filtr === f ? ' hs-on' : ''}${(f === 'bez' || f === 'protokol') && cnt[f] ? ' hs-warn' : ''}" data-fl="${f}" aria-pressed="${hst.filtr === f}">${l}${f === 'wszystkie' ? '' : `<span class="hs-n">${cnt[f]}</span>`}</button>`).join('')}</nav>`}
-      <section class="panel hs-panel">${cal ? monthHtml(xs) : listHtml(xs)}</section>`;
+      <section class="panel hs-panel" id="hs-list">${cal ? monthHtml(xs) : listHtml(xs)}</section>
+      ${hst.zazn ? '<div class="sel-bar" role="region" aria-label="Zaznaczone montaże"><b id="sel-n"></b><button type="button" class="btn btn-ghost btn-sm" id="sel-all">Zaznacz wszystkie</button><button type="button" class="btn btn-primary" id="sel-plan">Zaplanuj</button></div>' : ''}`;
+    const selUi = () => {
+      if (!hst.zazn) return;
+      const n = hst.zazn.size, can = xs.filter(x => ACTIVE.includes(x.status));
+      body.querySelector('#sel-n').textContent = n ? 'Zaznaczono: ' + n : 'Zaznacz montaże z listy';
+      body.querySelector('#sel-plan').disabled = !n; body.querySelector('#sel-all').textContent = n && n === can.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie';
+    };
+    const redraw = () => { body.querySelector('#hs-list').innerHTML = listHtml(xs); selUi(); };
+    if (hst.zazn) {
+      const okIds = new Set(xs.filter(x => ACTIVE.includes(x.status)).map(x => x.id)); hst.zazn = new Set([...hst.zazn].filter(i => okIds.has(i)));
+      redraw();
+      body.querySelector('#sel-all').addEventListener('click', () => { hst.zazn = new Set(hst.zazn.size === okIds.size ? [] : okIds); redraw(); });
+      body.querySelector('#sel-plan').addEventListener('click', () => planForm([...hst.zazn], reload));
+    }
+    const selB = body.querySelector('#i-sel'); if (selB) selB.addEventListener('click', () => { hst.zazn = hst.zazn ? null : new Set(); reload(); });
     const sub = body.querySelector('[data-ws-sub]');
     sub.textContent = cal ? monthLabel(k) : cnt.nadchodzace ? `${nMont(cnt.nadchodzace)} w planie` + (cnt.bez ? ` · ${cnt.bez} bez pracowników` : '') : 'Brak montaży w planie';
-    body.querySelector('#i-new').addEventListener('click', () => installationForm(null, reload));
+    const newB = body.querySelector('#i-new'); if (newB) newB.addEventListener('click', () => installationForm(null, reload));
     // Przełącznik Lista / Kalendarz jest przenoszony do nagłówka strony – własne obsługi kliknięć.
     body.querySelectorAll('[data-v]').forEach(v => v.addEventListener('click', () => { hst.widok = v.dataset.v; reload(); }));
     body.querySelector('#i-xls').addEventListener('click', () => window.MXT_IMPORT.excel(reload));
     body.querySelector('#i-doc').addEventListener('click', () => window.MXT_IMPORT.document(reload));
     body.addEventListener('click', async e => {
-      const el = e.target.closest('[data-ie],[data-iw],[data-ip],[data-nav],[data-day],[data-fl]'); if (!el || el.disabled) return;
+      const el = e.target.closest('[data-ie],[data-iw],[data-ip],[data-nav],[data-day],[data-fl],[data-sel],[data-seli],[data-selg],[data-replan]'); if (!el || el.disabled) return;
       const ds = el.dataset;
+      if (ds.replan) return planForm(ds.replan.split(','), reload);
+      if (ds.sel || ds.seli) { const i = ds.sel || ds.seli; if (hst.zazn.has(i)) hst.zazn.delete(i); else hst.zazn.add(i); redraw(); const cb = body.querySelector(`[data-sel="${i}"]`); if (cb) cb.focus({ preventScroll: true }); return; }
+      if (ds.selg) { const g = ds.selg.split(','), all = g.every(i => hst.zazn.has(i)); g.forEach(i => all ? hst.zazn.delete(i) : hst.zazn.add(i)); redraw(); return; }
       if (ds.iw) return assignWorkers(list.find(x => x.id === ds.iw) || await api('d1/montaze/' + ds.iw), reload).catch(err => toast(err.message));
       if (ds.ie) return installationForm(await api('d1/montaze/' + ds.ie), reload);
       if (ds.ip) return protocolForm(list.find(x => x.id === ds.ip), reload);
@@ -539,7 +623,7 @@
     if (!alive()) return;
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="k-new">Nowy kontrakt</button>${xl('kontrakty')}</div>
       <section class="panel"><h2 class="panel-title">Kontrakty</h2>${table(['Kontrakt', 'Klient', 'Status', { t: 'Wartość', num: 1 }, { t: 'Zafakturowano', num: 1 }, { t: 'Zapłacono', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, 'Montaże'], kt.map(k => `<tr>
-        <td><button type="button" class="linkish" data-proj="${k.id}"><b>${esc(k.number)}</b></button><div class="small">${esc(k.title)}</div>${k.document_id ? B().pdfLink('/api/dokumenty/' + k.document_id + '/plik', 'Umowa / harmonogram') : ''}</td><td>${esc(k.customer_name || '–')}</td>
+        <td class="td-wide"><button type="button" class="linkish" data-proj="${k.id}"><b>${esc(k.number)}</b></button><div class="small">${esc(k.title)}</div>${k.document_id ? B().pdfLink('/api/dokumenty/' + k.document_id + '/plik', 'Umowa / harmonogram') : ''}</td><td>${esc(window.MXT_UI.firm(k.customer_name) || '–')}</td>
         <td><label class="visually-hidden" for="ks-${k.id}">Status</label><select class="status-select" id="ks-${k.id}" data-ks="${k.id}">${Object.entries(KT_ST).map(([s, v]) => `<option value="${s}"${s === k.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
         <td class="num">${esc(pln(k.value_net))}</td><td class="num">${esc(pln(k.zafakturowano))}${k.do_zafakturowania ? `<div class="small muted">zostało ${esc(pln(k.do_zafakturowania))}</div>` : ''}</td><td class="num">${esc(pln(k.zaplacono))}</td>
         <td class="num">${esc(pln(k.koszt))}</td><td class="num"><b>${esc(pln(k.marza))}</b></td><td class="num">${esc(k.installations_done)}/${esc(k.installations)}</td></tr>`), 'Brak kontraktów.')}</section>
@@ -557,13 +641,14 @@
 
   // ---------- rentowność (część zakładki Kontrakty) ----------
   function rentHtml(r) {
+    const withMoney = xs => xs.filter(x => x.przychod || x.koszt);   // same zera nic nie mówią – pełna lista jest w eksporcie do Excela
     const max = Math.max(1, ...r.buildings.map(b => Math.abs(b.marza)));
     const row = (name, sub, x) => `<tr><td>${name}${sub ? `<div class="muted small">${sub}</div>` : ''}</td><td class="num">${esc(pln(x.przychod))}</td><td class="num">${esc(pln(x.koszt))}</td>
       <td class="num"><b class="${x.marza < 0 ? 'txt-danger' : ''}">${esc(pln(x.marza))}</b></td><td class="num">${x.marza_pct == null ? '–' : esc(x.marza_pct) + '%'}</td></tr>`;
     return `<h2 class="panel-sub hs-sec">Rentowność</h2>${xl('rentownosc') ? `<div class="toolbar">${xl('rentownosc')}</div>` : ''}<section class="panel"><h2 class="panel-title">Rentowność budynków</h2>
         <div class="hbars">${r.buildings.filter(b => b.przychod || b.koszt).map(b => `<div class="hb"><span class="hb-l">${esc(b.name)}</span><span class="hb-bar"><i class="${b.marza < 0 ? 'neg' : ''}" data-w="${Math.round(Math.abs(b.marza) / max * 100)}"></i></span><span class="hb-v">${esc(pln(b.marza))}</span></div>`).join('') || '<p class="empty-inline">Brak przychodów i kosztów przypisanych do budynków.</p>'}</div>
-        ${table(['Budynek', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.buildings.map(b => row(esc(b.name), esc(b.address), b)), '')}</section>
-      <section class="panel"><h2 class="panel-title">Rentowność zleceń montażowych</h2>${table(['Zlecenie', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.installations.map(i => row(esc(i.number), esc(i.building_name) + ' · ' + esc(fd(i.planned_date)), i)), 'Brak zleceń.')}</section>
+        ${withMoney(r.buildings).length ? table(['Budynek', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], withMoney(r.buildings).map(b => row(esc(b.name), b.address === b.name ? '' : esc(b.address), b)), '') : ''}</section>
+      <section class="panel"><h2 class="panel-title">Rentowność zleceń montażowych</h2>${table(['Zlecenie', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], withMoney(r.installations).map(i => row(esc(i.number), esc(i.building_name) + ' · ' + esc(fd(i.planned_date)), i)), 'Brak przychodów i kosztów przypisanych do zleceń.')}</section>
       <section class="panel"><h2 class="panel-title">Rentowność kontraktów</h2>${table(['Kontrakt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.projects.map(k => row(esc(k.number), esc(k.title), k)), 'Brak kontraktów.')}</section>
       <p class="muted small">Przychody i koszty pochodzą z faktur i kosztów działu przypisanych do budynku, zlecenia lub kontraktu.</p>`;
   }

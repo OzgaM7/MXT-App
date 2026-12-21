@@ -1,5 +1,5 @@
 'use strict';
-// Communication Hub – komunikator pracowników:
+// Komunikator – komunikator pracowników:
 // - wiadomości prywatne 1:1 (widzą je wyłącznie nadawca i odbiorca – także administrator nie czyta cudzych rozmów),
 // - czaty grupowe (tworzy każdy pracownik; widzą je tylko członkowie, zarządza właściciel grupy),
 // - kanał publiczny „Ogólny” (wszyscy pracownicy; administrator może usuwać wiadomości),
@@ -110,7 +110,7 @@ r.post('/z/:id', use, wrap(async (req, res) => {
   const earlier = (await pool.query('SELECT count(*)::int n FROM chat_messages WHERE recipient_id = $1 AND sender_id = $2 AND read_at IS NULL', [p.id, me])).rows[0].n;
   const m = (await pool.query('INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES ($1, $2, $3) RETURNING id, sender_id, recipient_id, created_at', [me, p.id, await S.enc(body)])).rows[0];
   // Jedno powiadomienie na serię nieprzeczytanych wiadomości od tej samej osoby (bez treści – treść tylko w aplikacji).
-  if (!earlier) await notify([p.id], { kind: 'czat.wiadomosc', title: `Wiadomość od: ${who(req.user)}`, body: 'Otwórz Communication Hub, aby przeczytać.', link: '/komunikacja?z=' + me })
+  if (!earlier) await notify([p.id], { kind: 'czat.wiadomosc', title: `Wiadomość od: ${who(req.user)}`, body: 'Otwórz Komunikator, aby przeczytać.', link: '/komunikacja?z=' + me })
     .catch(e => console.error('czat – powiadomienie:', e.message));
   res.status(201).json({ ...m, body });
 }));
@@ -268,7 +268,7 @@ r.delete('/komunikaty/:id', use, broadcast, wrap(async (req, res) => {
 }));
 
 // Szyfrowanie wiadomości zapisanych przed włączeniem szyfrowania – raz, w tle, po starcie serwera.
-setTimeout(() => S.encryptLegacy().then(n => { if (n) console.log(`Communication Hub: zaszyfrowano ${n} starszych wiadomości.`); })
+setTimeout(() => S.encryptLegacy().then(n => { if (n) console.log(`Komunikator: zaszyfrowano ${n} starszych wiadomości.`); })
   .catch(e => console.error('czat – szyfrowanie starszych wiadomości:', e.message)), 3000).unref();
 
 module.exports = r;

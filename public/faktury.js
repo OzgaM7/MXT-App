@@ -55,7 +55,7 @@
       <div class="field-row">
         ${inp('counterparty', p.kind === 'przychod' ? 'Nabywca' : 'Sprzedawca', 'maxlength="200"')}
         ${inp('counterparty_tax_id', 'NIP', 'maxlength="20" inputmode="numeric"')}</div>
-      ${p.customer_name ? `<p class="muted small">Klient w CRM: <b>${esc(p.customer_name)}</b> (dopasowany po NIP)</p>` : ''}
+      ${p.customer_name ? `<p class="muted small">Klient w CRM: <b>${esc(window.MXT_UI.firm(p.customer_name))}</b> (dopasowany po NIP)</p>` : ''}
       <div class="field-row">
         ${inp('amount', 'Kwota netto', 'type="number" min="0.01" step="0.01" required inputmode="decimal"')}
         ${inp('amount_gross', 'Brutto', 'type="number" min="0" step="0.01" inputmode="decimal"')}

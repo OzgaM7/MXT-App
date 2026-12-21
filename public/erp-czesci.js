@@ -32,7 +32,7 @@
         <label class="toggle"><input type="checkbox" name="naleznosci"${st.naleznosci ? ' checked' : ''}> Tylko nieopłacone</label><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${ctable(['Zamówienie', 'Klient', 'Pojazd', { t: 'Wartość', num: 1 }, 'Status', 'Faktura'], list.map(o => `<tr class="${o.overdue ? 'row-deny' : ''}">
         ${td('Zamówienie', `<button type="button" class="linkish" data-o="${esc(o.id)}">${esc(o.number)}</button><div class="muted small">${esc(fd(o.order_date))} · ${o.lines} poz.</div>`)}
-        ${td('Klient', esc(o.customer_name))}${td('Pojazd', esc(o.vehicle || '–'))}${td('Wartość', esc(pln(o.total_net)), 'num')}${td('Status', chip(OST_CLS[o.status], o.status === 'zafakturowane' && o.paid_at ? 'Zapłacone' : OST[o.status]))}
+        ${td('Klient', esc(window.MXT_UI.firm(o.customer_name)))}${td('Pojazd', esc(o.vehicle || '–'))}${td('Wartość', esc(pln(o.total_net)), 'num')}${td('Status', chip(OST_CLS[o.status], o.status === 'zafakturowane' && o.paid_at ? 'Zapłacone' : OST[o.status]))}
         ${td('Faktura', o.invoice_no ? `${esc(o.invoice_no)}<div class="small ${o.overdue ? 'txt-danger' : 'muted'}">${o.paid_at ? 'zapłacona ' + esc(fd(o.paid_at)) : 'termin ' + esc(fd(o.due_date))}</div>` : '–')}</tr>`),
       'Brak zamówień. Dodaj zamówienie przyciskiem „Nowe zamówienie”.')}</section>`;
     body.querySelector('#zf').addEventListener('submit', e => { e.preventDefault(); const f = e.target; st.q = val(f, 'q').trim(); st.status = val(f, 'status'); st.naleznosci = f.elements.naleznosci.checked ? '1' : ''; st.limit = ''; reload(); });
@@ -47,7 +47,7 @@
       ${field('ol-p' + i, 'Cena netto', `<input id="ol-p${i}" name="price${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${l ? l.unit_price : ''}">`)}
       ${field('ol-d' + i, 'Rabat %', `<input id="ol-d${i}" name="disc${i}" type="number" min="0" max="100" step="0.5" value="${l ? l.discount_pct : 0}">`)}</div>`;
     modal(o ? 'Edytuj zamówienie ' + o.number : 'Nowe zamówienie części', `
-      ${o ? `<p><b>${esc(o.customer_name)}</b></p>` : `${field('oc-q', 'Klient – szukaj (nazwa, telefon, NIP)', '<input id="oc-q" autocomplete="off" placeholder="np. warsztat, 600 100 200">')}<div class="pf-res" id="oc-res"></div><input type="hidden" name="customer_id">`}
+      ${o ? `<p><b>${esc(window.MXT_UI.firm(o.customer_name))}</b></p>` : `${field('oc-q', 'Klient – szukaj (nazwa, telefon, NIP)', '<input id="oc-q" autocomplete="off" placeholder="np. warsztat, 600 100 200">')}<div class="pf-res" id="oc-res"></div><input type="hidden" name="customer_id">`}
       ${field('oc-v', 'Pojazd (marka, model, VIN)', `<input id="oc-v" name="vehicle" maxlength="300" value="${esc(o ? o.vehicle : '')}">`)}
       ${Array.from({ length: N }, (_, i) => line(i, o && o.lines[i])).join('')}
       <p class="oc-total">Razem netto: <b id="oc-sum">–</b></p>
@@ -83,7 +83,7 @@
     const o = await api('czesci/zamowienia/' + id);
     const refresh = () => { orderCard(id, after); if (after) after(); };
     const act = (cls, key, label) => `<button type="button" class="btn ${cls} btn-sm" data-a="${key}">${esc(label)}</button>`;
-    const box = modal(`Zamówienie ${o.number}`, `<p class="muted">${esc(o.customer_name)} · ${esc(fd(o.order_date))} · magazyn ${esc(o.warehouse)}${o.vehicle ? ' · ' + esc(o.vehicle) : ''} · ${chip(OST_CLS[o.status], o.status === 'zafakturowane' && o.paid_at ? 'Zapłacone' : OST[o.status])}</p>
+    const box = modal(`Zamówienie ${o.number}`, `<p class="muted">${esc(window.MXT_UI.firm(o.customer_name))} · ${esc(fd(o.order_date))} · magazyn ${esc(o.warehouse)}${o.vehicle ? ' · ' + esc(o.vehicle) : ''} · ${chip(OST_CLS[o.status], o.status === 'zafakturowane' && o.paid_at ? 'Zapłacone' : OST[o.status])}</p>
       ${ctable(['Część', { t: 'Ilość', num: 1 }, { t: 'Cena netto', num: 1 }, { t: 'Rabat', num: 1 }, { t: 'Wartość', num: 1 }, { t: 'Koszt', num: 1 }, { t: 'Zwrócono', num: 1 }], o.lines.map(l => `<tr>
         ${td('Część', `${esc(l.sku)} · ${esc(l.name)}<div class="muted small">${esc([l.manufacturer, l.catalog_no].filter(Boolean).join(' · '))}</div>`)}${td('Ilość', esc(num(l.qty)) + ' ' + esc(l.unit), 'num')}
         ${td('Cena', esc(pln(l.unit_price)), 'num')}${td('Rabat', esc(pct(l.discount_pct)), 'num')}${td('Wartość', esc(pln(l.line_net)), 'num')}${td('Koszt', l.unit_cost != null ? esc(pln(l.unit_cost * l.qty)) : '–', 'num')}${td('Zwrócono', l.returned_qty ? esc(num(l.returned_qty)) : '–', 'num')}</tr>`), '')}

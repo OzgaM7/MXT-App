@@ -1,5 +1,5 @@
 'use strict';
-// Etap 4 – Business Intelligence, Communication Hub, Automatyzacje (dzienny raport zarządu, reguły, integracje n8n i poczty),
+// Etap 4 – Analizy, Komunikator, Automatyzacje (dzienny raport zarządu, reguły, integracje n8n i poczty),
 // karta wyników agentów i oceny wyników pracy agentów.
 (() => {
   const U = () => window.MXT_UI, B = () => window.MXT_BIZ;
@@ -41,9 +41,9 @@
   const kpi = (v, l, tone = 'neutral') => `<div class="kpi kpi-${tone}"><span class="kpi-v">${esc(v)}</span><span class="kpi-l">${esc(l)}</span></div>`;
   const pctv = v => v == null ? '–' : v + '%';
 
-  // ---------- Business Intelligence ----------
+  // ---------- Analizy ----------
   async function biPage(root, path, alive) {
-    const body = U().frame(root, path, 'Business Intelligence', 'Analizy, trendy i wskaźniki z całej firmy – 12 ostatnich miesięcy.');
+    const body = U().frame(root, path, 'Analizy', 'Analizy, trendy i wskaźniki z całej firmy – 12 ostatnich miesięcy.');
     const d = await api('bi');
     if (!alive()) return;
     const M = d.months, sec = (title, chart, extra = '') => `<section class="panel"><h2 class="panel-title">${esc(title)}</h2>${chart}${extra}</section>`;
@@ -66,13 +66,13 @@
         ${sec('Agenci AI – uruchomienia', trend(M, [{ label: 'Uruchomienia', values: d.agenci.uruchomienia }]), `<p class="small muted">Koszt w 12 mies.: ${esc(new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'USD' }).format(sumL(d.agenci.koszt_usd)))}</p>`)}
       </div>
       <div class="cols cols-even">
-        ${sec('Najwięksi klienci (przychody, 12 mies.)', table(['Klient', { t: 'Przychód', num: 1 }], d.klienci_top.map(x => `<tr><td>${esc(x.klient)}</td><td class="num">${esc(pln(x.przychod))}</td></tr>`), 'Brak przychodów przypisanych do klientów.'))}
+        ${sec('Najwięksi klienci (przychody, 12 mies.)', table(['Klient', { t: 'Przychód', num: 1 }], d.klienci_top.map(x => `<tr><td>${esc(U().firm(x.klient))}</td><td class="num">${esc(pln(x.przychod))}</td></tr>`), 'Brak przychodów przypisanych do klientów.'))}
         ${sec('Sprzedaż według krajów', table(['Kraj', { t: 'Transakcje', num: 1 }, { t: 'Sprzedaż PLN', num: 1 }], d.sprzedaz_kraje.map(x => `<tr><td>${esc(x.kraj)}</td><td class="num">${esc(x.transakcje)}</td><td class="num">${esc(pln(x.sprzedaz))}</td></tr>`), 'Brak sprzedaży.'))}
       </div>
       ${sec('Szkolenia', `<p>Opublikowane kursy: <b>${esc(d.szkolenia.kursy)}</b> · wydane zaświadczenia: <b>${esc(d.szkolenia.zaswiadczenia)}</b> · podejścia do testów: ${esc(d.szkolenia.podejscia)} · średni wynik: ${esc(d.szkolenia.sredni_wynik == null ? '–' : d.szkolenia.sredni_wynik + '%')}</p>`)}`;
   }
 
-  // ---------- Communication Hub ----------
+  // ---------- Komunikator ----------
   const DIR = { przychodzaca: 'Przychodząca', wychodzaca: 'Wychodząca', wewnetrzna: 'Wewnętrzna' };
   const CH = { email: 'E-mail', telefon: 'Telefon', spotkanie: 'Spotkanie', notatka: 'Notatka', system: 'System' };
   const MAIL_ST = { do_wyslania: 'W kolejce', wyslany: 'Wysłany', symulowany: 'Tryb testowy', blad: 'Błąd' };
@@ -85,14 +85,14 @@
         ${field('m-to', 'Adres (pusty = e-mail klienta z CRM)', `<input id="m-to" name="to" type="email" maxlength="200" value="${esc(pre && pre.to || '')}">`)}</div>
       ${field('m-s', 'Temat', `<input id="m-s" name="subject" required maxlength="300" value="${esc(pre && pre.subject || '')}">`)}
       ${field('m-b', 'Treść', `<textarea id="m-b" name="body" rows="10" required>${esc(pre && pre.draft || '')}</textarea>`)}
-      ${field('m-d', 'Załącznik z Knowledge Base (PDF, opcjonalnie)', `<select id="m-d" name="document_id">${opts(kb.filter(x => x.file_name), null, x => x.title, x => x.id, '– bez załącznika –')}</select>`)}
+      ${field('m-d', 'Załącznik z Bazy wiedzy (PDF, opcjonalnie)', `<select id="m-d" name="document_id">${opts(kb.filter(x => x.file_name), null, x => x.title, x => x.id, '– bez załącznika –')}</select>`)}
       <p class="muted small">Oferty wysyła się z modułu Oferty – po akceptacji administratora.</p>`,
     { submit: 'Wyślij', wide: true, onSubmit: async f => {
       const r = await api('komunikacja/email', { customer_id: val(f, 'customer_id'), to: val(f, 'to') || undefined, subject: val(f, 'subject'), body: val(f, 'body'), document_id: val(f, 'document_id') || null, reply_to: pre && pre.reply_to || null });
       toast(r.configured ? 'Wiadomość w kolejce wysyłki.' : 'Zapisano (tryb testowy poczty – bez konfiguracji SMTP).'); if (after) after();
     } });
   }
-  // Poczta od klientów (dawna „Skrzynka” Communication Hub) – część Communication Hub dla biura (public/czat.js).
+  // Poczta od klientów (dawna „Skrzynka”) – część Komunikatora dla biura (public/czat.js).
   async function customerMail(body, reload, alive) {
       const list = await api('komunikacja?' + new URLSearchParams(Object.entries(chFilter).filter(([, v]) => v)));
       if (!alive()) return;
@@ -100,7 +100,7 @@
         <label class="toggle small"><input type="checkbox" name="nieprzypisane"${chFilter.nieprzypisane ? ' checked' : ''}> <span>Tylko nieprzypisane do klienta</span></label><button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
         <section class="panel">${list.length ? `<ol class="inbox">${list.map(m => `<li class="msg msg-${esc(m.direction)}">
           <div class="msg-head"><b>${esc(m.subject || '(bez tematu)')}</b>${m.mail_status ? chip(m.mail_status === 'wyslany' ? 'ok' : m.mail_status === 'blad' ? 'deny' : 'soon', MAIL_ST[m.mail_status]) : ''}</div>
-          <div class="muted small">${esc(DIR[m.direction])} · ${esc(CH[m.channel])} · ${esc(fdt(m.created_at))} · ${m.customer_name ? esc(m.customer_name) : '<b class="txt-warn">nieprzypisana</b>'}${m.email_from ? ' · od ' + esc(m.email_from) : ''}${m.email_to ? ' · do ' + esc(m.email_to) : ''}${m.created_by_login ? ' · ' + esc(m.created_by_login) : ''}</div>
+          <div class="muted small">${esc(DIR[m.direction])} · ${esc(CH[m.channel])} · ${esc(fdt(m.created_at))} · ${m.customer_name ? esc(window.MXT_UI.firm(m.customer_name)) : '<b class="txt-warn">nieprzypisana</b>'}${m.email_from ? ' · od ' + esc(m.email_from) : ''}${m.email_to ? ' · do ' + esc(m.email_to) : ''}${m.created_by_login ? ' · ' + esc(m.created_by_login) : ''}</div>
           ${m.body ? `<div class="small pre-wrap msg-body">${esc(m.body.slice(0, 1200))}</div>` : ''}
           <div class="ap-actions">${m.direction === 'przychodzaca' ? `<button type="button" class="btn btn-secondary btn-sm" data-draft="${m.id}">Szkic odpowiedzi (agent AI)</button><button type="button" class="btn btn-ghost btn-sm" data-reply="${m.id}">Odpowiedz</button>` : ''}
             ${!m.customer_id ? `<button type="button" class="btn btn-ghost btn-sm" data-assign="${m.id}">Przypisz do klienta</button>` : ''}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Brak wiadomości. E-maile od klientów trafiają tu przez integrację skrzynki (Automatyzacje → Integracje).</p>'}</section>`;
@@ -128,7 +128,7 @@
         toast('Dziękujemy – ocena trafi do karty wyników agenta.'); } catch (e) { toast(e.message); }
     })));
   }
-  // ---------- karta wyników agentów (w AI Workforce) ----------
+  // ---------- karta wyników agentów (w Agenci AI) ----------
   async function scorecardPage(root, path, alive) {
     const body = U().frame(root, path, 'Karta wyników agentów', 'Skuteczność, decyzje administratorów, oceny pracowników i koszty – ostatnie 30 dni.');
     const d = await api('ai/karta-wynikow?dni=30');
@@ -157,7 +157,7 @@
     const dr = d.daily;
     body.innerHTML = `
       <section class="panel"><div class="panel-head"><h2 class="panel-title">Dzienny raport Zarządu AI</h2>${dr.enabled ? chip('ok', 'Włączony') : chip('off', 'Wyłączony')}</div>
-        <form class="ae" id="drf"><p class="muted small">CEO przygotowuje raport z danych firmy (z wskaźnikami Business Intelligence) codziennie o wskazanej godzinie i wysyła go e-mailem do odbiorców. Teraz w strefie raportu: ${esc(d.now.date)} ${esc(d.now.time)}.</p>
+        <form class="ae" id="drf"><p class="muted small">CEO przygotowuje raport z danych firmy (ze wskaźnikami firmy) codziennie o wskazanej godzinie i wysyła go e-mailem do odbiorców. Teraz w strefie raportu: ${esc(d.now.date)} ${esc(d.now.time)}.</p>
           <label class="toggle"><input type="checkbox" name="enabled"${dr.enabled ? ' checked' : ''}> <span>Wysyłaj codziennie</span></label>
           <div class="field-row">${field('dr-t', 'Godzina', `<input id="dr-t" name="time" type="time" required value="${esc(dr.time)}">`)}${field('dr-z', 'Strefa czasowa', `<input id="dr-z" name="timezone" value="${esc(dr.timezone)}">`)}</div>
           ${field('dr-r', 'Odbiorcy (adresy e-mail, oddzielone przecinkiem)', `<input id="dr-r" name="recipients" value="${esc((dr.recipients || []).join(', '))}">`)}
@@ -179,7 +179,7 @@
           <p class="small muted">Wysłane: ${esc(d.mail.wyslane)} · tryb testowy: ${esc(d.mail.symulowane)} · w kolejce: ${esc(d.mail.w_kolejce)} · błędy: ${esc(d.mail.bledy)}</p>
           <form class="toolbar" id="mt"><label class="visually-hidden" for="mt-to">Adres testowy</label><input id="mt-to" name="to" type="email" class="select-sm" placeholder="adres do testu" required><button type="submit" class="btn btn-secondary btn-sm">Wyślij test</button></form></section>
         <section class="panel"><h2 class="panel-title">Monitoring AI</h2><p>${d.langfuse ? chip('ok', 'Eksport do Langfuse włączony') : chip('off', 'Langfuse nieskonfigurowany')}</p>
-          <p class="small muted">Każde uruchomienie agenta jest zapisane w systemie (tokeny, koszt, wersja promptu, czas, narzędzia) – AI Workforce i karta wyników. Langfuse jest opcjonalny (LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY); domyślnie bez treści zapytań.</p></section>
+          <p class="small muted">Każde uruchomienie agenta jest zapisane w systemie (tokeny, koszt, wersja promptu, czas, narzędzia) – Agenci AI i karta wyników. Langfuse jest opcjonalny (LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY); domyślnie bez treści zapytań.</p></section>
       </div>
       <section class="panel"><h2 class="panel-title">Kolejka zadań w tle</h2>${table(['#', 'Rodzaj', 'Status', 'Próby', 'Utworzono', ''], d.queue.map(j => `<tr><td class="num">${esc(j.id)}</td><td>${esc(JOB[j.kind] || j.kind)}</td>
         <td>${chip(j.status === 'ok' ? 'ok' : j.status === 'blad' ? 'deny' : 'oczekuje', JST[j.status])}${j.last_error ? `<div class="small txt-danger">${esc(j.last_error)}</div>` : ''}</td><td class="num">${esc(j.attempts)}/${esc(j.max_attempts)}</td><td class="nowrap">${esc(fdt(j.created_at))}</td>
@@ -189,7 +189,7 @@
       try { await api('automatyzacje/raport-dzienny', { enabled: f.elements.enabled.checked, time: val(f, 'time'), timezone: val(f, 'timezone'), recipients: val(f, 'recipients') }, 'PUT'); toast('Harmonogram zapisany.'); reload(); } catch (x) { toast(x.message); } });
     const now = body.querySelector('#dr-now');
     now.addEventListener('click', async () => { now.disabled = true; now.textContent = 'CEO przygotowuje raport…';
-      try { await api('automatyzacje/raport-dzienny/uruchom', {}); toast('Raport gotowy – zobacz w AI Board.'); reload(); } catch (x) { toast(x.message); now.disabled = false; now.textContent = 'Uruchom teraz'; } });
+      try { await api('automatyzacje/raport-dzienny/uruchom', {}); toast('Raport gotowy – zobacz w zakładce Zarząd AI.'); reload(); } catch (x) { toast(x.message); now.disabled = false; now.textContent = 'Uruchom teraz'; } });
     body.querySelector('#mt').addEventListener('submit', async e => { e.preventDefault(); const r = await api('automatyzacje/test-poczty', { to: val(e.target, 'to') }); toast(r.status === 'wyslany' ? 'Wysłano wiadomość testową.' : r.status === 'symulowany' ? 'Tryb testowy: wiadomość zapisana, nie wysłana.' : 'Błąd: ' + (r.error || '')); reload(); });
     body.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', async () => { const x = d.rules.find(y => y.id === b.dataset.rt); await api('automatyzacje/reguly/' + x.id, { is_active: !x.is_active }, 'PATCH'); reload(); }));
     body.querySelectorAll('[data-rd]').forEach(b => b.addEventListener('click', () => modal('Usunąć regułę?', '<p>Reguła przestanie działać. Utworzone przez nią zadania zostaną.</p>', { submit: 'Usuń', danger: true, onSubmit: async () => { await api('automatyzacje/reguly/' + b.dataset.rd, null, 'DELETE'); toast('Usunięto.'); reload(); } })));
@@ -227,8 +227,8 @@
 
   window.MXT_ETAP4 = { rateBar, bindRate, customerMail, composeForm };
   const reg = window.MXT_MODULES.register;
-  // Communication Hub – public/czat.js (komunikator pracowników, komunikaty, poczta od klientów).
-  reg('/bi', { title: 'Business Intelligence', perm: 'finance.view', render: biPage }, { tab: true, after: '/wiedza' });
+  // Komunikator – public/czat.js (komunikator pracowników, komunikaty, poczta od klientów).
+  reg('/bi', { title: 'Analizy', perm: 'finance.view', render: biPage }, { tab: true, after: '/wiedza' });
   reg('/karta-wynikow', { title: 'Karta wyników agentów', perm: 'command.view', render: scorecardPage }, { tab: true, after: '/ai-workforce' });
   reg('/automatyzacje', { title: 'Automatyzacje', perm: 'automations.manage', render: autoPage, admin: true }, { tab: true });
   // Agenci AI – 2 moduły zamiast 5: „Agenci AI” (zespół, zarząd, karta wyników) i „Ustawienia AI” (ustawienia, automatyzacje).

@@ -84,7 +84,7 @@
     const [docs, sales, offers] = await Promise.all([api('eksport'), api('sprzedaz'), api('oferty?dzial=' + DEP)]);
     if (!alive()) return;
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="e-new">Nowy dokument</button><span class="muted small">Dokumenty powstają z danych sprzedaży lub oferty i są przechowywane w wersjach.</span></div>
-      <section class="panel">${table(['Numer', 'Rodzaj', 'Klient', 'Kraj', 'Incoterms', 'Źródło', 'Utworzono', ''], docs.map(d => `<tr><td class="nowrap"><b>${esc(d.number)}</b></td><td>${esc(EXP[d.kind])}</td><td>${esc(d.customer_name)}</td>
+      <section class="panel">${table(['Numer', 'Rodzaj', 'Klient', 'Kraj', 'Incoterms', 'Źródło', 'Utworzono', ''], docs.map(d => `<tr><td class="nowrap"><b>${esc(d.number)}</b></td><td>${esc(EXP[d.kind])}</td><td>${esc(window.MXT_UI.firm(d.customer_name))}</td>
         <td>${esc(d.destination_country || '–')}</td><td>${esc(d.incoterms)}</td><td class="small">${esc(d.sale_number || d.offer_number || '–')}</td><td class="nowrap">${esc(fdt(d.created_at))} · ${esc(d.created_by_login || '')}</td>
         <td>${B().pdfLink('/api/dokumenty/' + d.document_id + '/plik', 'PDF')}</td></tr>`), 'Brak dokumentów eksportowych.')}</section>`;
     body.querySelector('#e-new').addEventListener('click', () => modal('Nowy dokument eksportowy', `
@@ -109,7 +109,7 @@
     body.innerHTML = `<section class="kpis kpis-3"><div class="kpi kpi-blue"><span class="kpi-v">${esc(sales.length)}</span><span class="kpi-l">Transakcje</span></div>
         <div class="kpi kpi-teal"><span class="kpi-v">${esc(pln(total))}</span><span class="kpi-l">Sprzedaż (PLN)</span></div><div class="kpi kpi-ok"><span class="kpi-v">${esc(pln(total - cost))}</span><span class="kpi-l">Marża (PLN)</span></div></section>
       <section class="panel"><h2 class="panel-title">Historia sprzedaży</h2>${table(['Numer', 'Data', 'Klient', { t: 'Kwota', num: 1 }, { t: 'PLN', num: 1 }, { t: 'Marża', num: 1 }, 'Oferta', 'Dok. eksp.', 'Reklamacje', 'Status'], sales.map(s => `<tr>
-        <td class="nowrap"><b>${esc(s.number)}</b></td><td class="nowrap">${esc(fd(s.sale_date))}</td><td>${esc(s.customer_name)} <span class="muted small">${esc(s.country)}</span></td>
+        <td class="nowrap"><b>${esc(s.number)}</b></td><td class="nowrap">${esc(fd(s.sale_date))}</td><td>${esc(window.MXT_UI.firm(s.customer_name))} <span class="muted small">${esc(s.country)}</span></td>
         <td class="num">${esc(money(s.total, s.currency))}</td><td class="num">${esc(pln(s.total_pln))}</td><td class="num">${esc(pln(s.total_pln - s.cost_pln))}</td><td class="small">${esc(s.offer_number || '–')}</td>
         <td class="num">${esc(s.export_docs)}</td><td>${s.complaints ? chip('warn', s.complaints) : '<span class="muted">–</span>'}</td>
         <td><label class="visually-hidden" for="ss-${s.id}">Status</label><select class="status-select" id="ss-${s.id}" data-ss="${s.id}">${Object.entries(SALE_ST).map(([k, v]) => `<option value="${k}"${k === s.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td></tr>`),

@@ -116,7 +116,7 @@
       <div><b>${esc(e.kind === 'status' ? ST[e.to_status] || e.to_status : EV[e.kind] || e.kind)}</b> · ${esc(e.full_name || e.login || 'system')} · ${esc(fdt(e.created_at))}${e.note ? `<div class="tl-note">${esc(e.note)}</div>` : ''}</div></li>`).join('');
     return `
       <p class="card-chips">${office ? gChip(o) : chip(ST_CLS[o.status], ST[o.status])} ${o.priority !== 'normalny' && o.priority !== 'pilny' ? chip(o.priority === 'pilny' ? 'deny' : 'warn', 'priorytet: ' + PRIO[o.priority]) : ''} ${flags(o)}</p>
-      ${o.customer_name ? `<p class="small">Zleceniodawca: <b>${esc(o.customer_name)}</b></p>` : ''}
+      ${o.customer_name ? `<p class="small">Zleceniodawca: <b>${esc(window.MXT_UI.firm(o.customer_name))}</b></p>` : ''}
       <div class="job-addr"><b>${esc(o.client_name || o.contact_name || '–')}</b><span>${esc(addr(o))}</span>
         ${o.contact_phone || (o.contact_name && o.contact_name !== o.client_name) ? `<span>${o.contact_name && o.contact_name !== o.client_name ? esc(o.contact_name) + ' · ' : ''}${o.contact_phone ? `<a href="tel:${esc(tel(o.contact_phone))}">${esc(o.contact_phone)}</a>` : ''}</span>` : ''}
         <a class="btn btn-secondary btn-sm" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Nawiguj (mapy)</a></div>
@@ -163,7 +163,7 @@
       ${techs.length ? '' : '<p class="notice">Brak serwisantów. Zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
       <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Miejsce serwisu</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr><td class="nowrap"><button type="button" class="linkish" data-open="${o.id}"><b>${esc(o.number)}</b></button><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
-          <td>${esc(o.client_name || o.contact_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div>${o.customer_name ? `<div class="muted small">zleceniodawca: <b>${esc(o.customer_name)}</b></div>` : ''}</td>
+          <td>${esc(o.client_name || o.contact_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div>${o.customer_name ? `<div class="muted small">zleceniodawca: <b>${esc(window.MXT_UI.firm(o.customer_name))}</b></div>` : ''}</td>
           <td>${gChip(o)}<div class="flags">${flags(o)}</div></td>
           <td class="small">${assignInfo(o)}</td>
           <td><button type="button" class="btn btn-ghost btn-sm" data-open="${o.id}">Otwórz</button></td></tr>`).join('')}</tbody></table></div>`

@@ -1,5 +1,5 @@
 'use strict';
-// Moduły MXT Business OS – etap 1: Command Center, Zadania, Moje wnioski, Approval Center, Security & Audit, Ustawienia AI.
+// Moduły MXT – etap 1: Centrum firmy, Zadania, Moje wnioski, Wnioski, Bezpieczeństwo, Ustawienia AI.
 // Widoczność w interfejsie wynika z uprawnień z backendu; o dostępie zawsze decyduje serwer (403 + wpis w audycie).
 (() => {
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,13 +28,13 @@
 
   // ---------- nawigacja modułów ----------
   const ROUTES = {
-    '/command-center': { title: 'Command Center', perm: 'command.view', render: commandCenter },
+    '/command-center': { title: 'Centrum firmy', perm: 'command.view', render: commandCenter },
     '/zadania': { title: 'Zadania', perm: 'tasks.use', render: tasksPage },
-    '/ai-board': { title: 'AI Board', perm: 'command.view', render: aiBoard },
-    '/ai-workforce': { title: 'AI Workforce', perm: 'command.view', render: aiWorkforce },
-    '/wnioski': { title: 'Approval Center', perm: 'approvals.request', render: approvalCenter },   // dawny adres „Moje wnioski”
-    '/akceptacje': { title: 'Approval Center', perm: 'approvals.request', render: approvalCenter },
-    '/bezpieczenstwo': { title: 'Security & Audit', perm: 'security.audit', render: securityPage, admin: true },
+    '/ai-board': { title: 'Zarząd AI', perm: 'command.view', render: aiBoard },
+    '/ai-workforce': { title: 'Agenci AI', perm: 'command.view', render: aiWorkforce },
+    '/wnioski': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },   // dawny adres „Moje wnioski”
+    '/akceptacje': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },
+    '/bezpieczenstwo': { title: 'Bezpieczeństwo', perm: 'security.audit', render: securityPage, admin: true },
     '/ustawienia-ai': { title: 'Ustawienia AI', perm: 'ai.settings', render: aiSettings, admin: true }
   };
   const TABS = ['/command-center', '/zadania', '/ai-board', '/ai-workforce', '/akceptacje', '/bezpieczenstwo', '/ustawienia-ai'];
@@ -51,35 +51,35 @@
     return items;
   }
 
-  // Grupy modułów MXT Business OS w menu bocznym. Ekrany pracowników terenowych (odczyty, moje serwisy, moje montaże)
-  // pokazują się tylko kontom bez dostępu do działów – biuro ma te funkcje w dziale Ciepłomierze i podzielniki.
+  // Grupy modułów MXT w menu bocznym. Odczyty pokazują się tu tylko kontom bez dostępu do działów
+  // (biuro ma je w dziale); „Moje montaże” i „Moje serwisy” – każdemu, kto jest pracownikiem z funkcją Monter / Serwisant, także właścicielowi.
   const GROUP = { '/command-center': 'Zarządzanie', '/zadania': 'Zarządzanie', '/wnioski': 'Zarządzanie', '/akceptacje': 'Zarządzanie',
     '/crm': 'Firma', '/finanse': 'Firma', '/wiedza': 'Firma', '/komunikacja': 'Firma', '/bi': 'Firma',
     '/ai-board': 'Agenci AI', '/ai-workforce': 'Agenci AI', '/karta-wynikow': 'Agenci AI', '/ustawienia-ai': 'Agenci AI', '/automatyzacje': 'Agenci AI',
     '/bezpieczenstwo': 'Administracja', '/konta': 'Administracja' };
-  const FIELD = ['/odczyty', '/moje-serwisy', '/moje-montaze'];
+  const FIELD = ['/odczyty'];
   // Moduły ERP (własne strony z zakładkami) dostępne z tego samego menu bocznego.
   const ERP_NAV = { '/pulpit-wlasciciela': 'Zarządzanie', '/finanse': 'Firma', '/magazyn': 'Firma', '/pracownicy': 'Firma', '/szkolenia': 'Firma' };
   const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/akceptacje', '/finanse', '/crm', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/komunikacja', '/bi'];
   function navTabs(u) {
     const office = (u.permissions || []).includes('departments.view');
     const list = [...TABS, ...Object.keys(ERP_NAV)].filter((p, i, a) => a.indexOf(p) === i && ROUTES[p] && allowed(u, ROUTES[p]) && !(office && FIELD.includes(p)));
-    const order = ['', 'Zarządzanie', 'Firma', 'Agenci AI', 'Administracja'];
+    const order = ['', 'Zarządzanie', 'Moja praca', 'Firma', 'Agenci AI', 'Administracja'];
     const pos = p => { const i = NAV_ORDER.indexOf(p); return i < 0 ? 999 + TABS.indexOf(p) : i; };
     // Krótkie nazwy do menu dolnego na telefonie (pełne nazwy się tam nie mieszczą, np. „Communication …”).
     const SHORT = { '/komunikacja': 'Czat', '/akceptacje': 'Wnioski', '/wnioski': 'Wnioski', '/moje-montaze': 'Montaże', '/moje-serwisy': 'Serwisy',
       '/powiadomienia': 'Powiadom.', '/pulpit-wlasciciela': 'Pulpit', '/command-center': 'Start', '/ai-workforce': 'Agenci AI', '/ustawienia-ai': 'AI',
       '/bezpieczenstwo': 'Audyt', '/karta-wynikow': 'Wyniki', '/szkolenia': 'Szkolenia', '/moj-czas': 'Mój czas' };
-    return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || '', SHORT[p]])
+    return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || (office && p.startsWith('/moje-') ? 'Moja praca' : ''), SHORT[p]])
       .sort((a, b) => order.indexOf(a[2]) - order.indexOf(b[2]) || pos(a[0]) - pos(b[0]));
   }
-  // Ramka modułów MXT Business OS – ten sam układ co działy i moduły ERP (menu boczne, ścieżka, nagłówek, menu dolne na telefonie).
+  // Ramka modułów MXT – ten sam układ co działy i moduły ERP (menu boczne, ścieżka, nagłówek, menu dolne na telefonie).
   function frame(root, path, title, lead, actions) {
     document.body.classList.add('ws-mode');
     const scr = root.closest('.screen'); if (scr) scr.classList.add('screen-ws');
     const tabs = navTabs(me());
     if (!tabs.some(t => t[0] === path) && ROUTES[path]) tabs.unshift([path, ROUTES[path].title, '']);
-    const body = deptFrame(root, 'MXT Business OS', tabs, path, p => go(p));
+    const body = deptFrame(root, 'MXT', tabs, path, p => go(p));
     const h = root.querySelector('.ws-title'); if (h) h.textContent = title;
     const sub = root.querySelector('.ws-sub'); if (sub && lead) { sub.textContent = lead; sub.hidden = false; }
     const act = root.querySelector('.ws-actions'); if (act) act.innerHTML = actions || '';
@@ -110,6 +110,7 @@
   // ---------- okno dialogowe ----------
   function modal(title, bodyHtml, { submit = 'Zapisz', danger = false, onSubmit, wide = false, cancel = '' } = {}) {
     const m = document.getElementById('modal'), box = document.getElementById('modal-box');
+    const opener = m.hidden ? document.activeElement : modal.opener; modal.opener = opener;
     box.classList.toggle('modal-wide', wide);
     box.innerHTML = `<form class="modal-form" novalidate>
       <h2 class="modal-title" id="modal-title">${esc(title)}</h2>
@@ -120,27 +121,51 @@
         ${onSubmit ? `<button type="submit" class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${esc(submit)}</button>` : ''}
       </div></form>`;
     const form = box.querySelector('form'), err = box.querySelector('.form-error');
-    const close = () => { m.hidden = true; document.removeEventListener('keydown', onKey); };
-    const onKey = e => { if (e.key === 'Escape') close(); };
+    // Okno mogło zostać w międzyczasie zastąpione kolejnym (np. „Kolizja terminu” po próbie zapisu) – wtedy nie wolno go zamknąć.
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      if (!form.isConnected) return;
+      m.hidden = true;
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+    // Wpisane dane nie znikają od przypadkowego kliknięcia obok okna albo Esc – odrzuca je dopiero przycisk „Anuluj”.
+    let dirty = false;
+    form.addEventListener('input', () => { dirty = true; }); form.addEventListener('change', () => { dirty = true; });
+    const soft = () => {
+      if (!onSubmit || !dirty) return close();
+      err.textContent = `Masz niezapisane zmiany. Zapisz je albo kliknij „${cancel || 'Anuluj'}”, aby je odrzucić.`; err.hidden = false; err.scrollIntoView({ block: 'nearest' });
+    };
+    const onKey = e => {
+      if (!form.isConnected) return document.removeEventListener('keydown', onKey);
+      if (e.key === 'Escape') return soft();
+      if (e.key !== 'Tab') return;   // klawisz Tab zostaje w oknie
+      const f = [...form.querySelectorAll('a[href], button, input, select, textarea, summary')].filter(x => !x.disabled && x.offsetParent !== null);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !form.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || !form.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener('keydown', onKey);
     box.querySelector('[data-close]').addEventListener('click', close);
-    m.onclick = e => { if (e.target === m) close(); };
+    m.onmousedown = e => { m.dataset.down = e.target === m ? '1' : ''; };
+    m.onclick = e => { if (e.target === m && m.dataset.down === '1') soft(); };   // zaznaczanie tekstu zakończone poza oknem go nie zamyka
     form.addEventListener('submit', async e => {
       e.preventDefault(); err.hidden = true;
       if (!onSubmit) return;   // okno tylko do podglądu (Enter w polu nie wywołuje zapisu)
-      const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+      const btn = form.querySelector('[type=submit]'); if (btn.disabled) return;
+      btn.disabled = true; btn.setAttribute('aria-busy', 'true');
       try { await onSubmit(form); close(); }
-      catch (x) { if (x && x.keepOpen) return; err.textContent = x.message || 'Nie udało się zapisać.'; err.hidden = false; }
-      finally { btn.disabled = false; }
+      catch (x) { if (x && x.keepOpen) return; err.textContent = x.message || 'Nie udało się zapisać.'; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); }
+      finally { btn.disabled = false; btn.removeAttribute('aria-busy'); }
     });
-    m.hidden = false;
+    m.hidden = false; box.scrollTop = 0;
     const f = box.querySelector('input, select, textarea, [type=submit]'); if (f) f.focus();
     return box;
   }
   const field = (id, label, input) => `<div class="field"><label for="${id}">${esc(label)}</label>${input}</div>`;
   const val = (form, n) => form.elements[n] ? form.elements[n].value : undefined;
 
-  // ---------- formularz wniosku (Approval Center) ----------
+  // ---------- formularz wniosku (Wnioski) ----------
   // Prosty wniosek: temat, opis, kwota (opcjonalnie), priorytet normalny/pilny. Decyzję podejmuje administrator / właściciel.
   async function requestForm(existing, after) {
     const prio = existing ? ((existing.payload || {}).priorytet || 'normalny') : 'normalny';
@@ -213,29 +238,19 @@
     }));
   }
 
-  // ---------- Command Center ----------
-  const MODULES = [
-    ['Command Center', 'dostępny', '/command-center'], ['Zadania (Workflow Engine)', 'dostępny', '/zadania'],
-    ['Approval Center', 'dostępny', '/akceptacje', 'approvals.request'], ['Security & Audit', 'dostępny', '/bezpieczenstwo', 'security.audit'],
-    ['Agenci AI (zespół, zarząd, karta wyników)', 'dostępny', '/ai-workforce'], ['Ustawienia AI i automatyzacje', 'dostępny', '/ustawienia-ai', 'ai.settings'],
-    ['Finanse', 'dostępny', '/finanse', 'finance.view'], ['CRM', 'dostępny', '/crm'], ['Knowledge Base', 'dostępny', '/wiedza'],
-    ['Ciepłomierze i podzielniki', 'dostępny', '/dzial/podzielniki-i-montaze'], ['Sprzedaż części samochodowych', 'dostępny', '/dzial/sprzedaz-czesci-i-eksport'],
-    ['Ubezpieczenia – rejestr polis', 'dostępny', '/dzial/ubezpieczenia', 'insurance.manage'], ['Magazyn i zakupy', 'dostępny', '/magazyn', 'stock.view'], ['Pracownicy', 'dostępny', '/pracownicy', 'employees.manage'],
-    ['Pulpit właściciela', 'dostępny', '/pulpit-wlasciciela', 'owner.dashboard'], ['Platforma Szkoleniowa', 'dostępny', '/szkolenia'],
-    ['Communication Hub', 'dostępny', '/komunikacja', 'chat.use'], ['Business Intelligence', 'dostępny', '/bi', 'finance.view']
-  ];
-  // Skrót Pulpitu właściciela w Command Center: bieżący miesiąc (bez kwot polis w przychodach) i najpilniejsze alerty.
+  // ---------- Centrum firmy ----------
+  // Skrót Pulpitu właściciela w Centrum firmy: bieżący miesiąc (bez kwot polis w przychodach) i najpilniejsze alerty.
   function ownerPanel(o) {
-    const zl = n => money(n, 'PLN'), f = o.finance.total, urgent = o.alerts.filter(a => a.level !== 'info');
+    const zl = n => money(n, 'PLN'), f = o.finance.total;
     const t = (l, v, sub, tone) => `<div class="hk${tone ? ' hk-' + tone : ''}"><span class="hk-l">${esc(l)}</span><span class="hk-v">${esc(v)}</span>${sub ? `<span class="hk-f">${esc(sub)}</span>` : ''}</div>`;
     return `<section class="panel cc-owner"><div class="panel-head"><h2 class="panel-title">Pulpit właściciela · ${esc(fd(o.od))} – ${esc(fd(o.do))}</h2>
         <button type="button" class="btn btn-primary btn-sm" data-go="/pulpit-wlasciciela">Otwórz pulpit właściciela</button></div>
       <div class="fin-kpis">${t('Przychody', zl(f.przychod), 'bez kwot polis')}${t('Koszty', zl(f.koszt))}${t('Wynik', zl(f.wynik), '', f.wynik < 0 ? 'danger' : '')}
         ${t('Należności po terminie', zl(o.receivables.po_terminie), '', o.receivables.po_terminie ? 'warn' : '')}${t('Zlecenia po terminie', o.ops.zlecenia_po_terminie, '', o.ops.zlecenia_po_terminie ? 'danger' : '')}</div>
-      ${urgent.length ? `<ul class="alerts">${urgent.map(a => `<li class="alert alert-${esc(a.level)}"><button type="button" class="linkish" data-go="${esc(a.link)}">${esc(a.text)}</button></li>`).join('')}</ul>` : ''}</section>`;
+    </section>`;
   }
   async function commandCenter(root, path, alive) {
-    const body = frame(root, path, 'Command Center', 'Stan firmy, alerty, zadania i decyzje w jednym miejscu.',
+    const body = frame(root, path, 'Centrum firmy', 'Stan firmy, alerty, zadania i decyzje w jednym miejscu.',
       `<button type="button" class="btn btn-secondary" id="cc-req">Zgłoś do akceptacji</button><button type="button" class="btn btn-primary" id="cc-task">Nowe zadanie</button>`);
     const reload = () => render(path, root);
     root.querySelector('#cc-task').addEventListener('click', () => taskForm(null, reload));
@@ -253,23 +268,24 @@
       kpi('Zakończone (7 dni)', k.zakonczone_7d, 'ok', '/zadania'),
       d.admin ? kpi('Odmowy dostępu (24 h)', k.odmowy_24h, k.odmowy_24h ? 'warn' : 'neutral', '/bezpieczenstwo') : kpi('Wyłącznik agentów', k.agenci_zatrzymani ? 'Włączony' : 'Gotowi', k.agenci_zatrzymani ? 'danger' : 'neutral')
     ].join('');
-    const alerts = d.alerts.length ? d.alerts.map(a => `<li class="alert alert-${esc(a.level)}">${a.link ? `<button type="button" class="linkish" data-go="${a.link}">${esc(a.text)}</button>` : esc(a.text)}</li>`).join('')
-      : '<li class="alert alert-none">Brak alertów. Wszystko pod kontrolą.</li>';
+    // Jedna lista spraw: alerty pulpitu właściciela (kwoty, zlecenia) i alerty modułów – bez powtórek tego samego tematu.
+    const urgent = own ? own.alerts.filter(a => a.level !== 'info') : [];
+    const topics = urgent.map(a => a.text).join(' ').toLowerCase();
+    const al = [...urgent, ...d.alerts.filter(a => !(own && ((/^Zadania po terminie/.test(a.text) && /zadania po terminie/.test(topics)) || (/^Faktury po terminie/.test(a.text) && /należności po terminie/.test(topics)))))];
+    const alerts = al.length ? al.map(a => `<li class="alert alert-${esc(a.level)}">${a.link ? `<button type="button" class="linkish" data-go="${a.link}">${esc(a.text)}</button>` : esc(a.text)}</li>`).join('')
+      : '<li class="alert alert-none">Nic pilnego. Wszystko pod kontrolą.</li>';
     const tasks = d.tasks.length ? d.tasks.map(taskRow).join('') : `<p class="empty-inline">Nie masz otwartych zadań. <button type="button" class="linkish" id="cc-task2">Dodaj zadanie</button></p>`;
     const pend = d.pending.length ? d.pending.map(a => `<li class="pend"><div><b>${esc(a.title)}</b><span class="muted small">${esc((META.operations[a.operation_type] || {}).label || a.operation_type)} · ${esc(fdt(a.created_at))}${d.admin ? ' · ' + esc(a.requested_by_label) : ''}</span></div>
         <div class="pend-r">${a.amount != null ? `<span class="pend-amt">${esc(money(a.amount, a.currency))}</span>` : ''}${chip(a.status, AP_ST[a.status])}</div></li>`).join('')
       : `<p class="empty-inline">${d.admin ? 'Brak decyzji do podjęcia.' : 'Nie masz wniosków w toku.'}</p>`;
     body.innerHTML = `
-      ${own ? ownerPanel(own) : ''}
+      <section class="panel"><h2 class="panel-title">Wymaga uwagi</h2><ul class="alerts">${alerts}</ul></section>
       <section class="kpis" aria-label="Wskaźniki">${tiles}</section>
-      <section class="panel"><h2 class="panel-title">Alerty</h2><ul class="alerts">${alerts}</ul></section>
+      ${own ? ownerPanel(own) : ''}
       <div class="cols">
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie zadania →</button></div><div class="task-list">${tasks}</div></section>
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Oczekujące decyzje' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Approval Center →</button></div><ul class="pend-list">${pend}</ul></section>
-      </div>
-      <section class="panel"><h2 class="panel-title">Moduły MXT Business OS</h2>
-        <div class="mods">${MODULES.filter(m => !m[3] || has(m[3])).map(m => `<button type="button" class="mod-tile${m[2] ? '' : ' mod-soon'}"${m[2] ? ` data-go="${m[2]}"` : ' disabled'}><span>${esc(m[0])}</span>${chip(m[1] === 'dostępny' ? 'ok' : 'soon', m[1] === 'dostępny' ? 'Dostępny' : 'W ' + m[1].replace('etap', 'etapie'))}</button>`).join('')}</div>
-      </section>`;
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania i zlecone przeze mnie</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie zadania →</button></div><div class="task-list">${tasks}</div></section>
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Oczekujące decyzje' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Wnioski →</button></div><ul class="pend-list">${pend}</ul></section>
+      </div>`;
     body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
     const t2 = body.querySelector('#cc-task2'); if (t2) t2.addEventListener('click', () => taskForm(null, reload));
     bindTaskRows(body, d.tasks, reload);
@@ -310,7 +326,7 @@
         ${field('t-prio', 'Priorytet', `<select id="t-prio" name="priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}"${(t ? t.priority : 'normalny') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
         ${field('t-due', 'Termin', `<input id="t-due" name="due_date" type="date" value="${esc(t && t.due_date ? String(t.due_date).slice(0, 10) : '')}">`)}
       </div>
-      <p class="muted small">Zadanie możesz przydzielić agentowi AI. Agent analizuje i przygotowuje wynik; operacje wiążące zgłasza do Approval Center.</p>
+      <p class="muted small">Zadanie możesz przydzielić agentowi AI. Agent analizuje i przygotowuje wynik; operacje wiążące zgłasza do Wniosków.</p>
       ${t ? `<p class="muted small">Utworzone przez ${esc(t.created_by_login || '–')} · ${esc(fdt(t.created_at))}</p><button type="button" class="btn btn-ghost btn-sm txt-danger" id="t-del">Usuń zadanie</button>` : ''}`,
     { submit: t ? 'Zapisz zmiany' : 'Dodaj zadanie', onSubmit: async f => {
       const b = { title: val(f, 'title'), description: val(f, 'description'), department_id: val(f, 'department_id') || null, assignee_id: val(f, 'assignee_id') || null, priority: val(f, 'priority'), due_date: val(f, 'due_date') || null };
@@ -359,13 +375,13 @@
     }
   }
 
-  // ---------- Approval Center ----------
+  // ---------- Wnioski ----------
   // Jedna zakładka dla wszystkich: pracownik widzi swoje wnioski, administrator / właściciel – wszystkie
   // (oczekujące, pilne na górze), akceptuje lub odrzuca z odpowiedzią pisemną i może usuwać wnioski.
   let apTab = 'oczekuje';
   async function approvalCenter(root, path, alive) {
     const admin = has('approvals.decide');
-    const body = frame(root, path, 'Approval Center', admin ? 'Wnioski pracowników do akceptacji. Pilne są na górze listy.' : 'Twoje wnioski do administratora – urlop, zakup, zaliczka, sprawy organizacyjne.',
+    const body = frame(root, path, 'Wnioski', admin ? 'Wnioski pracowników do akceptacji. Pilne są na górze listy.' : 'Twoje wnioski do administratora – urlop, zakup, zaliczka, sprawy organizacyjne.',
       `<button type="button" class="btn btn-primary" id="ac-new">Nowy wniosek</button>`);
     const reload = () => render('/akceptacje', root);
     root.querySelector('#ac-new').addEventListener('click', () => requestForm(null, reload));
@@ -384,11 +400,11 @@
     bindApprovalActions(body, list, reload);
   }
 
-  // ---------- Security & Audit ----------
+  // ---------- Bezpieczeństwo ----------
   const auditFilter = { status: '', actor_type: '', q: '' };
   const ACT_LABEL = { logowanie: 'Logowanie', wylogowanie: 'Wylogowanie', odmowa_dostepu: 'Odmowa dostępu' };
   async function securityPage(root, path, alive) {
-    const body = frame(root, path, 'Security & Audit', 'Rejestr operacji użytkowników i agentów AI oraz wyłącznik bezpieczeństwa.');
+    const body = frame(root, path, 'Bezpieczeństwo', 'Rejestr operacji użytkowników i agentów AI oraz wyłącznik bezpieczeństwa.');
     const reload = () => render(path, root);
     const q = new URLSearchParams(Object.entries(auditFilter).filter(([, v]) => v));
     const [stop, logs, M] = await Promise.all([api('security/agents-stop'), api('audit?' + q), meta()]);
@@ -463,7 +479,7 @@
   }
 
   // =====================================================================
-  // Etap 2: Zarząd AI – AI Board, AI Workforce, Ustawienia AI
+  // Etap 2: Zarząd AI – Zarząd AI, Agenci AI, Ustawienia AI
   // =====================================================================
   const STAGE = { otwarcie: 'Otwarcie posiedzenia', stanowisko: 'Stanowisko', rekomendacja: 'Rekomendacja CEO', pominiete: 'Pominięte' };
   const MEET_ST = { w_toku: 'W toku', oczekuje_decyzji: 'Czeka na decyzję', zakonczone: 'Zakończone', blad: 'Błąd' };
@@ -508,16 +524,16 @@
     </div>`;
   }
 
-  // ---------- AI Board ----------
+  // ---------- Zarząd AI ----------
   let boardView = null;
   async function aiBoard(root, path, alive) {
     const admin = has('board.convene');
-    const body = frame(root, path, 'AI Board', 'Zarząd AI: CEO prowadzi posiedzenie, CFO, COO i CSO przedstawiają stanowiska, a administrator podejmuje decyzję.',
+    const body = frame(root, path, 'Zarząd AI', 'CEO prowadzi posiedzenie, CFO, COO i CSO przedstawiają stanowiska, a administrator podejmuje decyzję.',
       admin ? `<button type="button" class="btn btn-secondary" id="bd-report">Przygotuj raport</button><button type="button" class="btn btn-primary" id="bd-new">Zwołaj posiedzenie</button>` : '');
     const reload = () => render(path, root);
     if (admin) {
       root.querySelector('#bd-new').addEventListener('click', () => modal('Zwołaj posiedzenie Zarządu AI', `
-        <p class="muted">CEO otworzy posiedzenie, CFO, COO i CSO przedstawią stanowiska, CEO sformułuje rekomendację. Rekomendacja trafi do Approval Center.</p>
+        <p class="muted">CEO otworzy posiedzenie, CFO, COO i CSO przedstawią stanowiska, CEO sformułuje rekomendację. Rekomendacja trafi do Wniosków.</p>
         ${field('b-topic', 'Temat posiedzenia', `<input id="b-topic" name="topic" maxlength="300" required placeholder="np. Czy uruchomić drugą ekipę montażową od stycznia?">`)}
         ${field('b-ctx', 'Kontekst dla zarządu (opcjonalnie)', `<textarea id="b-ctx" name="context" rows="4" maxlength="4000"></textarea>`)}`,
       { submit: 'Zwołaj posiedzenie', onSubmit: async f => { const m = await api('ai/posiedzenia', { topic: val(f, 'topic'), context: val(f, 'context') }); boardView = m.id; toast('Posiedzenie rozpoczęte.'); reload(); } }));
@@ -565,23 +581,23 @@
     body.querySelector('#mt-back').addEventListener('click', () => { boardView = null; reload(); });
     const del = body.querySelector('#mt-del');
     if (del) del.addEventListener('click', () => modal('Usuń posiedzenie', `<p>Usunąć posiedzenie <b>${esc(m.topic)}</b>?</p>
-      <p class="muted">Zniknie protokół${ap ? ', rekomendacja z Approval Center' : ''}${ap && ap.status !== 'oczekuje' ? ', decyzja i jej wpis w pamięci agentów' : ''}. Tej operacji nie można cofnąć.</p>`,
+      <p class="muted">Zniknie protokół${ap ? ', rekomendacja z Wniosków' : ''}${ap && ap.status !== 'oczekuje' ? ', decyzja i jej wpis w pamięci agentów' : ''}. Tej operacji nie można cofnąć.</p>`,
       { submit: 'Usuń', danger: true, onSubmit: async () => { await api('ai/posiedzenia/' + m.id, null, 'DELETE'); boardView = null; toast('Posiedzenie usunięte.'); reload(); } }));
     if (window.MXT_ETAP4) window.MXT_ETAP4.bindRate(body);
     body.querySelectorAll('[data-dec]').forEach(b => b.addEventListener('click', () => {
       const ok = b.dataset.dec === 'zatwierdz';
       modal(ok ? 'Zatwierdź rekomendację zarządu' : 'Odrzuć rekomendację zarządu', `<p><b>${esc(m.topic)}</b></p>
-        <p class="muted">Decyzja dotyczy wersji v${esc(ap.version)} rekomendacji i zostanie zapisana w protokole, w Approval Center i w pamięci korporacyjnej agentów.</p>
+        <p class="muted">Decyzja dotyczy wersji v${esc(ap.version)} rekomendacji i zostanie zapisana w protokole, we Wnioskach i w pamięci korporacyjnej agentów.</p>
         ${field('d-note', ok ? 'Komentarz (opcjonalnie)' : 'Powód odrzucenia', '<textarea id="d-note" name="note" rows="3"></textarea>')}`,
       { submit: ok ? 'Zatwierdzam' : 'Odrzucam', danger: !ok, onSubmit: async f => { await api('approvals/' + ap.id + '/decyzja', { decision: b.dataset.dec, version: ap.version, note: val(f, 'note') }); toast('Decyzja zapisana.'); reload(); } });
     }));
     if (m.status === 'w_toku') setTimeout(() => { if (alive()) reload(); }, 1500);
   }
 
-  // ---------- AI Workforce ----------
+  // ---------- Agenci AI ----------
   let wfAgent = null;
   async function aiWorkforce(root, path, alive) {
-    const body = frame(root, path, 'AI Workforce', 'Profile agentów AI, statusy, historia zadań i wyniki.');
+    const body = frame(root, path, 'Agenci AI', 'Profile agentów AI, statusy, historia zadań i wyniki.');
     const reload = () => render(path, root);
     if (wfAgent) return agentProfile(body, wfAgent, alive, reload);
     const d = await api('ai/agenci');
@@ -863,7 +879,7 @@
     const DEP_IC = { 'podzielniki-i-montaze': 'odczyty', 'sprzedaz-czesci-i-eksport': 'produkty', ubezpieczenia: 'polisy', 'asystent-telefoniczny': 'rozmowy' };
     const popI = (go, ic, label, isOn) => `<button type="button" class="pop-i${isOn ? ' on' : ''}" data-go="${esc(go)}"${isOn ? ' aria-current="true"' : ''}>${icon(ic, 'ic ic-sm')}<span>${esc(label)}</span>${isOn ? icon('ok', 'ic ic-sm pop-check') : ''}</button>`;
     const firm = [has('owner.dashboard') && ROUTES['/pulpit-wlasciciela'] ? popI('/pulpit-wlasciciela', 'wyniki', 'Pulpit właściciela', onOwner) : '',
-      allowed(me(), ROUTES['/command-center']) ? popI('/command-center', 'pulpit', 'Command Center i moduły firmy', onFirm) : ''].join('');
+      allowed(me(), ROUTES['/command-center']) ? popI('/command-center', 'pulpit', 'Centrum firmy i moduły', onFirm) : ''].join('');
     const switcher = `<div class="ws-switch"><button type="button" class="ws-switch-b" data-pop aria-haspopup="true" aria-expanded="false">
         <span class="ws-switch-t"><span class="ws-k">${isDept ? 'Dział' : 'Firma'}</span><span class="ws-n">${esc(onOwner ? 'Pulpit właściciela' : dep.name)}</span></span>${icon('chev', 'ic ic-sm')}</button>
       <div class="pop ws-switch-menu" hidden>
@@ -1052,6 +1068,31 @@
     tbody.append(...rows);
   });
 
+  // Tabele na telefonie: każda zwykła tabela zamienia się w karty „etykieta – wartość” (nagłówki kolumn jako etykiety), więc nic nie
+  // jest ucięte z boku. Pomijane: tabele z wierszami grupującymi, macierze z wieloma kolumnami i oznaczone data-keep.
+  function cardTable(t) {
+    const heads = t.tHead && t.tHead.rows.length === 1 ? [...t.tHead.rows[0].cells] : [], body = t.tBodies[0];
+    if (!body || heads.length < 2) return;
+    const rows = [...t.tBodies].flatMap(b => [...b.rows]), own = t.classList.contains('table-cards');
+    if (!own) {
+      if (heads.length > 12 || t.closest('[data-keep]') || rows.some(r => r.cells.length !== heads.length)) return;
+      t.classList.add('table-cards');
+    }
+    for (const r of [...rows, ...(t.tFoot ? t.tFoot.rows : [])]) {
+      if (r.cells.length !== heads.length) continue;
+      [...r.cells].forEach((c, i) => {
+        const l = heads[i].textContent.trim();
+        if (!c.dataset.label && l) c.dataset.label = l;
+        const x = c.textContent.trim();
+        c.classList.toggle('td-empty', i > 0 && (!x || x === '–' || x === '-') && !c.querySelector('button, a, input, select, img, svg'));
+        if (!l && c.querySelector('button, a')) c.classList.add('td-actions-m');
+      });
+    }
+  }
+  let cardT = 0;
+  const cardAll = () => { cardT = 0; document.querySelectorAll('table.table').forEach(cardTable); };
+  new MutationObserver(ms => { if (!cardT && ms.some(m => m.addedNodes.length)) cardT = requestAnimationFrame(cardAll); }).observe(document.body, { childList: true, subtree: true });
+
   // Wspólny przycisk „Usuń” (lib/usun.js na serwerze): wpis bez historii – potwierdzenie i usunięcie; z historią – komunikat
   // z listą powiązań i podpowiedzią (wyłącz / anuluj). Po usunięciu ekran odświeża się w tym samym miejscu (moduł pamięta zakładkę).
   const delBtn = (url, name, hint, label = 'Usuń') => `<button type="button" class="btn btn-ghost btn-sm btn-del" data-usun="${esc(url)}" data-usun-n="${esc(name)}" data-usun-h="${esc(hint || '')}">${esc(label)}</button>`;
@@ -1066,7 +1107,12 @@
       { submit: 'Usuń', danger: true, cancel: 'Wróć', onSubmit: async () => { await api(url, null, 'DELETE'); toast(name + ' – usunięto.'); setTimeout(() => go(location.pathname), 0); } });
   });
 
-  window.MXT_UI = { delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
+  // Krótka nazwa firmy na listach: „"METRONA POLSKA" SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ” → „METRONA POLSKA sp. z o.o.”.
+  // Pełna nazwa zostaje w karcie klienta, formularzach i dokumentach.
+  const firm = v => String(v || '').replace(/sp[óo][łl]ka\s+z\s+ograniczon[ąa]\s+odpowiedzialno[śs]ci[ąa]/gi, 'sp. z o.o.').replace(/sp[óo][łl]ka\s+akcyjna/gi, 'S.A.')
+    .replace(/sp[óo][łl]ka\s+komandytowa/gi, 'sp.k.').replace(/sp[óo][łl]ka\s+jawna/gi, 'sp.j.').replace(/^["„”](.+?)["„”](?=\s|$)/, '$1').replace(/\s{2,}/g, ' ').trim();
+
+  window.MXT_UI = { firm, delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
 
   // Połączenie kilku modułów w jeden z zakładkami (np. „Agenci AI”). Dawne adresy prowadzą do właściwej zakładki.
   // parts: [[klucz, nazwa zakładki, dawna ścieżka]] – każda część zachowuje swoje uprawnienie i sposób wyświetlania.

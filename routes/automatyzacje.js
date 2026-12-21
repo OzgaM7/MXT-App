@@ -120,7 +120,7 @@ r.post('/tokeny/:id/uniewaznij', idParam, admin, wrap(async (req, res) => {
 // ---------- poczta i kolejka ----------
 r.post('/test-poczty', admin, wrap(async (req, res) => {
   const to = V.str((req.body || {}).to, 200, true, 'Adres');
-  const id = await mail.queue({ to, subject: '[MXT] Test poczty', text: 'Wiadomość testowa z MXT Business OS.', related_type: 'test', created_by: req.user.id });
+  const id = await mail.queue({ to, subject: '[MXT] Test poczty', text: 'Wiadomość testowa z MXT.', related_type: 'test', created_by: req.user.id });
   const job = (await pool.query(`SELECT id FROM jobs WHERE kind = 'mail' AND payload->>'outbox_id' = $1`, [id])).rows[0];
   await jobs.runNow(job.id, 30000);
   const m = (await pool.query('SELECT status, error FROM mail_outbox WHERE id = $1', [id])).rows[0];
