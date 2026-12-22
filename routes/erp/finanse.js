@@ -17,7 +17,7 @@ const r = express.Router();
 const buy = requirePerm('purchases.manage'), fin = requirePerm('finance.view');
 const TODAY = `(now() AT TIME ZONE 'Europe/Warsaw')::date`;
 const { tx, r2, r3 } = S;
-const DEPTS = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych', ubezpieczenia: 'Ubezpieczenia', '': 'Wspólne (ogólne)' };
+const DEPTS = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Części samochodowe', ubezpieczenia: 'Ubezpieczenia', '': 'Wspólne (ogólne)' };
 const PO_ST = { szkic: 'Szkic', zamowione: 'Zamówione', czesciowo: 'Przyjęte częściowo', przyjete: 'Przyjęte', anulowane: 'Anulowane' };
 
 // ======================= zakupy =======================

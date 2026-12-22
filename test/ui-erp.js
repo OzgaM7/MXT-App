@@ -67,11 +67,12 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport'); await p.waitForSelector('#zf');
     await p.click('#zo-new'); await p.waitForSelector('#oc-q');
     await p.fill('#oc-q', 'Warsztat ' + tag); await p.waitForSelector('#oc-res [data-cid]'); await p.click('#oc-res [data-cid]');
+    ok((await p.$$eval('#modal-box .is-line', l => l.filter(x => !x.hidden).length)) === 1, 'nowe zamówienie: jeden wiersz na początek');
     await p.selectOption('#ol-i0', I1.id); await p.fill('#ol-q0', '2'); await p.fill('#ol-d0', '10');
     await p.selectOption('#ol-i1', I2.id); await p.fill('#ol-q1', '3');
     ok(flat(await p.textContent('#oc-sum')) === '459,00zł', 'suma zamówienia w formularzu: 2 × 180 − 10% + 3 × 45 = 459 zł');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
-    await p.fill('#zq', 'Warsztat ' + tag); await p.click('#zf [type=submit]'); await p.waitForSelector('tbody [data-o]');
+    await p.fill('#zq', 'Warsztat ' + tag); await p.press('#zq', 'Enter'); await p.waitForSelector('tbody [data-o]');
     await p.click('tbody [data-o]'); await p.waitForSelector('[data-a="confirm"]');
     await p.click('[data-a="confirm"]'); await p.waitForSelector('[data-a="issue"]');
     ok((await call('magazyn/pozycje/' + I1.id, null, AC)).reserved == 2, 'potwierdzenie rezerwuje towar');
@@ -89,7 +90,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
 
     // ---------- produkty, analityka, wyszukiwanie ----------
     await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport?tab=produkty'); await p.waitForSelector('#prf');
-    await p.fill('#prq', 'ZAM' + tag); await p.click('#prf [type=submit]'); await p.waitForLoadState('networkidle');
+    await p.fill('#prq', 'ZAM' + tag); await p.press('#prq', 'Enter'); await p.waitForLoadState('networkidle');
     ok((await p.textContent('.mod-body')).includes('44,44%'), 'produkty: wyszukiwanie po zamienniku i marża 44,44%');
     await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport?tab=analityka'); await p.waitForSelector('#anf'); await p.waitForLoadState('networkidle');
     ok((await p.textContent('.mod-body')).includes('[T-UI] Klocki'), 'analityka: produkt wśród najlepiej sprzedających się');
@@ -123,7 +124,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     // ---------- CRM: edycja z listy, archiwum, usuwanie (zgłoszenie: „nie mogę edytować i kasować klientów”) ----------
     const C0 = await call('klienci', { kind: 'firma', name: '[T-UI] Do usunięcia ' + tag }, AC); T.customers.push(C0.id);
     await p.goto(BASE + '/crm'); await p.waitForSelector('#crm-f');
-    await p.fill('#crm-f input[name=q]', tag); await p.click('#crm-f [type=submit]'); await p.waitForSelector(`tbody tr:has-text("Warsztat ${tag}") [data-cedit]`);
+    await p.fill('#crm-f input[name=q]', tag); await p.press('#crm-q', 'Enter'); await p.waitForSelector(`tbody tr:has-text("Warsztat ${tag}") [data-cedit]`);
     await p.click(`tbody tr:has-text("Warsztat ${tag}") [data-cedit]`); await p.waitForSelector('#c-name');
     await p.fill('#c-name', '[T-UI] Warsztat ' + tag + ' – edycja'); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
     await p.waitForSelector(`tbody :text("Warsztat ${tag} – edycja")`);
@@ -140,24 +141,22 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`tbody tr:has-text("Do usunięcia ${tag}")`, { state: 'detached' });
     ok(!(await pool.query('SELECT 1 FROM customers WHERE id = $1', [C0.id])).rows.length, 'klient bez historii usunięty z interfejsu');
 
-    // ---------- Pracownicy: edycja konta, wyłączenie, usunięcie (zgłoszenie: „nie mogę edytować i kasować pracowników”) ----------
-    await p.goto(BASE + '/pracownicy'); await p.waitForSelector(`tbody tr:has-text("tui.prac${tag}")`);
-    await p.click(`tbody tr:has-text("tui.prac${tag}") td.td-actions [data-e]`); await p.waitForSelector('#e-acc');
-    await p.click('#e-acc'); await p.waitForSelector('#a-name');
-    await p.fill('#a-name', '[T-UI] Jan Edytowany ' + tag); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
+    // ---------- Pracownicy: jedna karta osoby – edycja, wyłączenie konta, usunięcie ----------
+    const shut = async () => { await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' }); };
+    await p.goto(BASE + '/pracownicy'); await p.click(`tbody tr:has-text("tui.prac${tag}") [data-e]`); await p.waitForSelector('#e-tog');
+    await p.fill('#w-n', '[T-UI] Jan Edytowany ' + tag); await p.fill('#e-r', '41.5'); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
     await p.waitForSelector(`tbody :text("Jan Edytowany ${tag}")`);
-    ok(true, 'Pracownicy: „Edytuj konto” zmienia imię i nazwisko');
-    await p.click(`tbody tr:has-text("Jan Edytowany ${tag}") td.td-actions [data-e]`); await p.waitForSelector('#e-tog');
-    await p.click('#e-tog'); await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
+    ok((await pool.query('SELECT hourly_rate::float AS r FROM users WHERE login = $1', ['tui.prac' + tag])).rows[0].r === 41.5, 'Pracownicy: jeden zapis zmienia nazwisko konta i dane kadrowe');
+    await p.click(`tbody tr:has-text("Jan Edytowany ${tag}") [data-e]`); await p.waitForSelector('#e-tog'); await p.click('#e-tog'); await p.waitForSelector('#modal-box .btn-danger'); await shut();
     await p.waitForSelector(`tbody tr:has-text("Jan Edytowany ${tag}")`, { state: 'detached' });
     ok(true, 'wyłączone konto znika z listy (domyślnie tylko aktywne)');
     await p.check('#e-off'); await p.waitForSelector(`tbody tr.row-off:has-text("Jan Edytowany ${tag}")`);
-    ok(true, '„Pokaż wyłączone konta” pokazuje wyłączonego pracownika');
-    await p.click(`tbody tr:has-text("Jan Edytowany ${tag}") td.td-actions [data-e]`); await p.waitForSelector('#e-del');
-    await p.click('#e-del'); await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
-    await p.waitForSelector(`tbody tr:has-text("Jan Edytowany ${tag}")`, { state: 'detached' });
-    ok(!(await pool.query('SELECT 1 FROM users WHERE login = $1', ['tui.prac' + tag])).rows.length, 'konto bez historii usunięte z interfejsu');
-    await p.uncheck('#e-off').catch(() => {});
+    ok(true, '„Pokaż nieaktywnych” pokazuje wyłączone konto');
+    await p.click(`tbody tr:has-text("Jan Edytowany ${tag}") [data-e]`); await p.waitForSelector('#e-del'); await p.click('#e-del'); await p.waitForSelector('#modal-box .btn-danger:has-text("Usuń konto")'); await shut();
+    await p.waitForSelector(`tbody tr:has-text("Jan Edytowany ${tag}"):has-text("bez konta")`);
+    ok(!(await pool.query('SELECT 1 FROM users WHERE login = $1', ['tui.prac' + tag])).rows.length, 'konto bez historii usunięte, osoba zostaje na liście bez konta');
+    await p.click(`tbody tr:has-text("Jan Edytowany ${tag}") [data-e]`); await p.click('#modal-box [data-usun^="d1/instalatorzy/"]'); await shut();
+    await p.waitForSelector(`tbody tr:has-text("Jan Edytowany ${tag}")`, { state: 'detached' }); ok(true, 'osoba bez historii usunięta');
 
     // ---------- Harmonogram: usuwanie montażu wpisanego przez pomyłkę (zgłoszenie: „nie mogę usunąć montażu”) ----------
     const BLD = await call('d1/budynki', { name: '[T-UI] Blok ' + tag, address: 'ul. Interfejsowa ' + tag, city: 'Test', potwierdz_duplikat: true }, AC); T.buildings.push(BLD.id);
@@ -182,26 +181,31 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger'); await p.waitForSelector('#modal', { state: 'hidden' });
     ok(!(await pool.query('SELECT 1 FROM installations WHERE id = $1', [MON2.id])).rows.length, 'okno edycji montażu: „Usuń montaż”');
 
-    // ---------- Ewidencja → Pracownicy: dodanie (imię i nazwisko, dział, stanowisko, telefon, e-mail), edycja, usunięcie ----------
+    // ---------- Pracownicy: dodanie (dane + funkcje Monter / Serwisant, opcjonalnie od razu konto), edycja, usunięcie ----------
     await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=ekipy'); await p.waitForSelector('#w-new');
-    ok((await p.textContent('.ws-title, h1').catch(() => '')).includes('Pracownicy') || (await p.$('text=Dodaj pracownika')) !== null, 'zakładka „Pracownicy” zamiast „Ekipy i instalatorzy”');
-    ok(!(await p.$('#c-new')) && !(await p.$('#in-new')), 'Pracownicy: bez „Nowa ekipa” i „Dodaj instalatora”');
+    ok(new URL(p.url()).pathname === '/pracownicy', 'dawna zakładka działu „Pracownicy” → jedna lista osób');
     await p.click('#w-new'); await p.waitForSelector('#w-n');
-    ok((await p.$$eval('#modal-box input, #modal-box select', x => x.map(y => y.name).join(','))) === 'name,department_id,position,phone,email,is_monter,is_serwisant', 'formularz pracownika: dane + funkcje Monter / Serwisant');
+    ok((await p.$$eval('#modal-box [name]', x => x.filter(y => !y.closest('[hidden]')).map(y => y.name).join(','))) === 'name,phone,email,position,department_id,is_monter,is_serwisant,acc', 'formularz osoby: dane, funkcje Monter / Serwisant, konto');
     await p.check('#modal-box [name=is_monter]'); await p.check('#modal-box [name=is_serwisant]');
     await p.fill('#w-n', '[T-UI] Pracownik ' + tag); await p.fill('#w-s', 'Monter instalacji'); await p.fill('#w-p', '600 111 222'); await p.fill('#w-e', 'pracownik' + tag + '@example.invalid');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.waitForSelector(`text=[T-UI] Pracownik ${tag}`);
     const WK = (await pool.query('SELECT * FROM installers WHERE name = $1', ['[T-UI] Pracownik ' + tag])).rows[0];
-    ok(WK && WK.is_monter && WK.is_serwisant && WK.position === 'Monter instalacji' && WK.email === 'pracownik' + tag + '@example.invalid' && WK.department_id === 'podzielniki-i-montaze', 'pracownik zapisany z działem, stanowiskiem i e-mailem');
-    await p.click(`[data-wk="${WK.id}"].linkish`); await p.waitForSelector('#w-s'); await p.fill('#w-s', 'Brygadzista');
+    ok(WK && WK.is_monter && WK.is_serwisant && WK.position === 'Monter instalacji' && WK.email === 'pracownik' + tag + '@example.invalid' && WK.department_id === 'podzielniki-i-montaze' && !WK.user_id, 'osoba zapisana z działem, stanowiskiem i e-mailem, bez konta');
+    await p.click(`[data-e="${WK.id}"]`); await p.waitForSelector('#w-s'); await p.fill('#w-s', 'Brygadzista');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.waitForSelector('td:has-text("Brygadzista")');
     ok(true, 'Pracownicy: edycja z listy');
+    // osoba i konto w jednym kroku: login podpowiadany z nazwiska, hasło tymczasowe pokazane raz
+    await p.click('#w-new'); await p.waitForSelector('#w-n'); await p.fill('#w-n', 'Zofia Łąka' + tag.replace(/\W/g, '')); await p.check('#w-acc');
+    ok(/^z\.laka/.test(await p.inputValue('#a-login')), 'podpowiedź loginu z imienia i nazwiska'); await p.fill('#a-login', 'tui.nowa' + tag); await p.selectOption('#a-role', 'ksiegowosc');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector(`#modal-box :text("tui.nowa${tag}")`);
+    const NW = (await pool.query('SELECT u.id, u.role, u.must_change_password, w.id AS wid FROM users u JOIN installers w ON w.user_id = u.id WHERE u.login = $1', ['tui.nowa' + tag])).rows[0];
+    ok(NW && NW.role === 'ksiegowosc' && NW.must_change_password, 'nowa osoba od razu z kontem i hasłem tymczasowym'); if (NW) users.push(NW.id);
+    await p.keyboard.press('Escape');
     const WK2 = await call('d1/instalatorzy', { name: '[T-UI] Do usunięcia ' + tag }, AC);
-    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=ekipy'); await p.waitForSelector(`[data-wk="${WK2.id}"].linkish`);
-    await p.click(`[data-wk="${WK2.id}"].linkish`); await p.waitForSelector(`#modal-box [data-usun="d1/instalatorzy/${WK2.id}"]`);
+    await p.goto(BASE + '/pracownicy?p=' + WK2.id); await p.waitForSelector(`#modal-box [data-usun="d1/instalatorzy/${WK2.id}"]`);
     await p.click(`#modal-box [data-usun="d1/instalatorzy/${WK2.id}"]`); await p.waitForSelector('#modal-box .btn-danger'); await p.click('#modal-box .btn-danger');
-    await p.waitForSelector(`[data-wk="${WK2.id}"]`, { state: 'detached' });
-    ok(!(await pool.query('SELECT 1 FROM installers WHERE id = $1', [WK2.id])).rows.length, 'Pracownicy: usunięcie pracownika bez historii');
+    await p.waitForSelector(`[data-e="${WK2.id}"]`, { state: 'detached' });
+    ok(!(await pool.query('SELECT 1 FROM installers WHERE id = $1', [WK2.id])).rows.length, 'Pracownicy: usunięcie osoby bez historii');
 
     // ---------- Dodaj montaż: firma zlecająca, osiedle, adresy, liczba budynków, pracownicy (bez kontraktu, ekipy i budynku) ----------
     const FZ = await call('klienci', { kind: 'firma', name: '[T-UI] Spółdzielnia ' + tag }, AC); T.customers.push(FZ.id);
@@ -241,7 +245,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' }); await p.waitForSelector(`text=[T-UI] Laptop ${tag}`);
     const EQ = (await pool.query('SELECT * FROM equipment WHERE name = $1', ['[T-UI] Laptop ' + tag])).rows[0];
     ok(EQ && EQ.installer_id === WK.id && EQ.serial_no === 'INW-' + tag && EQ.quantity === 1, 'sprzęt wydany wybranemu pracownikowi');
-    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=ekipy'); await p.waitForSelector(`[data-weq="${WK.id}"]`); await p.click(`[data-weq="${WK.id}"]`);
+    await p.goto(BASE + '/pracownicy'); await p.waitForSelector(`[data-weq="${WK.id}"]`); await p.click(`[data-weq="${WK.id}"]`);
     await p.waitForSelector(`#eqw >> option[value="${WK.id}"]:checked`, { state: 'attached' }); await p.waitForSelector(`text=[T-UI] Laptop ${tag}`);
     ok(true, 'Pracownicy → kolumna „Sprzęt” otwiera sprzęt pracownika');
     await p.click(`[data-eq="${EQ.id}"].linkish`); await p.waitForSelector(`#modal-box [data-usun="d1/sprzet/${EQ.id}"]`);
@@ -249,16 +253,16 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`[data-eq="${EQ.id}"]`, { state: 'detached' });
     ok(!(await pool.query('SELECT 1 FROM equipment WHERE id = $1', [EQ.id])).rows.length, 'sprzęt usunięty przyciskiem „Usuń”');
 
-    // ---------- Dział → Ewidencja → Klienci (CRM w dziale) ----------
+    // ---------- Klienci: dawna zakładka działu prowadzi do jednej listy ----------
     await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=klienci'); await p.waitForSelector('#crm-f');
-    ok(await p.$('#crm-new') !== null, 'zakładka „Klienci” w dziale: lista CRM i „Dodaj klienta”');
+    ok(new URL(p.url()).pathname === '/crm' && await p.$('#crm-new') !== null, 'dawna zakładka „Klienci” → Klienci');
     await p.evaluate(() => document.querySelector('#crm-new').click()); await p.waitForSelector('#c-name');
     await p.fill('#c-name', '[T-UI] Klient działu ' + tag); await p.click('#modal-box [type=submit]'); await p.waitForSelector('#modal', { state: 'hidden' });
     await p.waitForSelector(`[data-cust]:has-text("[T-UI] Klient działu ${tag}")`);
     const KD = (await pool.query('SELECT id, departments FROM customers WHERE name = $1', ['[T-UI] Klient działu ' + tag])).rows[0]; if (KD) T.customers.push(KD.id);
-    ok(KD && KD.departments.includes('podzielniki-i-montaze'), 'klient dodany z działu – przypisany do działu');
+    ok(!!KD, 'klient dodany');
     await p.click(`[data-cust].linkish:has-text("[T-UI] Klient działu ${tag}")`); await p.waitForSelector('#cc-note'); await p.keyboard.press('Escape');
-    ok(true, 'karta klienta otwiera się z zakładki działu');
+    ok(true, 'karta klienta otwiera się z listy');
 
     // ---------- Serwisy: 5 statusów, krótki formularz, serwisant z listy Pracownicy ----------
     await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=serwisy'); await p.waitForSelector('.hs-chips [data-view="do_przydzielenia"]');
@@ -298,45 +302,46 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(true, 'Dodaj zlecenie → serwis zapisany i widoczny w rejestrze');
 
     // ---------- wszystkie zakładki modułów ERP: bez błędów JS i 5xx ----------
-    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/sprzedaz-czesci-i-eksport', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/pulpit-wlasciciela', '/crm', '/konta'];
+    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/sprzedaz-czesci-i-eksport', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny'];
     let tabs = 0;
     for (const url of pages) {
       await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle');
       ok(!(await p.$('.mod-body > p.loading:only-child')), `${url}: strona wczytana`);
-      const keys = await p.$$eval('.ws-side [data-dtab]', b => b.map(x => x.dataset.dtab));
-      for (const k of keys) {
-        // pozycja wspólnego menu może prowadzić do modułu z własnymi zakładkami – wtedy wracamy na stronę wyjściową
-        if (!(await p.$(`.ws-side [data-dtab="${k}"]`))) { await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle'); }
-        await p.click(`.ws-side [data-dtab="${k}"]`); await p.waitForLoadState('networkidle');
-        if (await p.isVisible('#modal:not([hidden])')) await p.keyboard.press('Escape');
-        // Wygląd: żaden przycisk z tekstem nie może być ściśnięty ani mieć tekstu wychodzącego poza obrys (np. width: 0% z data-w).
-        // Najpierw czekamy, aż zakładka się wyrenderuje (dane wczytują się po kliknięciu – „Wczytywanie…” znika).
-        await p.waitForFunction(() => !document.querySelector('.mod-body .loading'), null, { timeout: 8000 }).catch(() => {});
-        await p.waitForTimeout(150);
+      const wait = async () => { await p.waitForLoadState('networkidle'); await p.waitForFunction(() => !document.querySelector('.mod-body .loading, .ws-hold'), null, { timeout: 8000 }).catch(() => {}); await p.waitForTimeout(100); if (await p.isVisible('#modal:not([hidden])')) await p.keyboard.press('Escape'); };
+      // Wygląd: żaden przycisk z tekstem nie może być ściśnięty ani mieć tekstu wychodzącego poza obrys.
+      const look = async name => {
         const squeezed = await p.$$eval('button, .btn, .hs-chip, .seg-b', els => els.filter(e => {
           const r = e.getBoundingClientRect(), t = (e.innerText || '').trim(), s = getComputedStyle(e);
-          return t.length > 1 && r.width > 0 && !e.closest('[hidden]') && (r.width < 18 || (s.overflowX === 'visible' && e.scrollWidth > e.clientWidth + 3));
+          return t.length > 1 && r.width > 0 && s.clipPath === 'none' && !e.closest('[hidden]') && (r.width < 18 || (s.overflowX === 'visible' && e.scrollWidth > e.clientWidth + 3));
         }).map(e => (e.innerText || '').trim().slice(0, 30)));
-        if (squeezed.length) ok(false, `${url} → ${k}: ściśnięte przyciski: ${squeezed.join(', ')}`);
+        if (squeezed.length) ok(false, `${url} → ${name}: ściśnięte przyciski: ${squeezed.join(', ')}`);
+        if (await p.$('.mod-body .notice-error')) ok(false, `${url} → ${name}: ${await p.textContent('.mod-body .notice-error')}`);
         tabs++;
+      };
+      const keys = await p.$$eval('.ws-side [data-dtab]', b => b.map(x => x.dataset.dtab));
+      for (const k of keys.length ? keys : ['']) {
+        if (k) { await p.click(`.ws-side [data-dtab="${k}"]`); await wait(); }
+        await look(k);
+        const views = await p.$$eval('.ws-views [data-view-tab]:not(.on)', b => b.map(x => x.dataset.viewTab));
+        for (const v of views) { await p.click(`.ws-views [data-view-tab="${v}"]`); await wait(); ok(await p.isVisible(`.ws-views [data-view-tab="${v}"].on`), `${url} → ${k} → ${v}: widok włączony`); await look(k + '/' + v); }
       }
     }
-    ok(tabs >= 30, `przejście przez zakładki modułów ERP (${tabs})`);
+    ok(tabs >= 45, `przejście przez zakładki modułów ERP (${tabs})`);
 
     // ---------- telefon ----------
     const m = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage(); watch(m, 'telefon');
     await login(m, 'tui.admin' + tag);
-    for (const url of ['/pulpit-wlasciciela', '/dzial/sprzedaz-czesci-i-eksport', '/finanse', '/finanse?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
+    for (const url of ['/start', '/zadania', '/pracownicy', '/crm', '/dzial/podzielniki-i-montaze?tab=projekty', '/dzial/podzielniki-i-montaze?tab=magazyn', '/dzial/sprzedaz-czesci-i-eksport', '/finanse', '/finanse?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
       await m.goto(BASE + url); await m.waitForSelector('.ws-title'); await m.waitForLoadState('networkidle');
-      ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, `telefon ${url}: bez przewijania w bok`);
+      ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, `telefon ${url}: bez przewijania w bok`);
     }
 
     // ---------- ograniczenia ról: magazynier ----------
     const g = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(g, 'magazynier');
     await login(g, 'tui.magazyn' + tag);
-    await g.click('#menu-toggle'); await g.waitForSelector('#menu:not([hidden])');
-    const menu = await g.textContent('#menu');
-    ok(menu.includes('Magazyn') && !menu.includes('Finanse') && !menu.includes('Pulpit właściciela') && !menu.includes('Pracownicy'), 'menu magazyniera: magazyn tak, finanse/pulpit/pracownicy nie');
+    await g.waitForSelector('.ws-side .ws-i');
+    const menu = await g.textContent('.ws-side');
+    ok(menu.includes('Magazyn') && !menu.includes('Finanse') && !menu.includes('Start') && !menu.includes('Zespół'), 'menu magazyniera: magazyn tak, finanse/Start/zespół nie');
     const st = await g.evaluate(async () => Promise.all(['wlasciciel', 'finanse-erp/wyniki', 'polisy', 'pracownicy'].map(u => fetch('/api/' + u).then(r => r.status))));
     ok(st.every(s => s === 403), 'magazynier: API pulpitu, finansów, polis i pracowników → 403 (' + st + ')');
 
@@ -356,7 +361,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
       await p.waitForSelector(`#fv-rows tr:has-text("FV/TUI/IMP/${tag}") a[href^="/api/faktury/"]`);
       ok(true, 'import faktury z pliku → wpis z podglądem PDF w zakładce Faktury');
       await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=rozliczenia'); await p.waitForSelector('#k-new');
-      ok(await p.isVisible('.ws-side [data-dtab="kontrakty"].on'), 'dawny adres „Projekty i rozliczenia” → Kontrakty');
+      ok(await p.isVisible('.ws-side [data-dtab="projekty"].on'), 'dawny adres „Projekty i rozliczenia” → Projekty');
     }
 
     // ---------- dział: Rozliczenie projektów – lista, filtr, panel projektu z KPI, kategoriami i zestawieniem ----------
@@ -365,8 +370,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
       await call('finanse', { department_id: 'podzielniki-i-montaze', kind: 'przychod', amount: 6000, invoice_no: 'FV/TUI/RP/' + tag, project_id: PRJ.id }, AC);
       await call('finanse', { department_id: 'podzielniki-i-montaze', kind: 'koszt', category: 'transport', amount: 1500, project_id: PRJ.id }, AC);
       await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=rozliczenie'); await p.waitForSelector('#rp-kpis .rp-kpi');
-      const order = await p.$$eval('.ws-side [data-dtab]', b => b.map(x => x.dataset.dtab));
-      ok(order.indexOf('rozliczenie') >= 0 && order.indexOf('rozliczenie') === order.indexOf('faktury') - 1, 'zakładka „Rozliczenie projektów” nad „Faktury”');
+      ok(await p.isVisible('.ws-side [data-dtab="projekty"].on') && !!(await p.$('#k-new')), 'dawny adres „Rozliczenie projektów” → Projekty (lista, wyniki i „Nowy projekt” razem)');
       await p.fill('#rp-q', 'Projekt rozliczenia ' + tag); await p.waitForSelector(`.rp-row[data-p="${PRJ.id}"]`);
       ok((await p.$$('.rp-row')).length === 1 && (await p.textContent('#rp-kpis')).replace(/[\s\u00a0\u202f]/g, '').includes('6000,00zł'), 'wyszukiwanie: jeden projekt, podsumowanie przeliczone');
       await p.click(`.rp-row[data-p="${PRJ.id}"]`); await p.waitForSelector('#rp-back');
@@ -382,9 +386,9 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await mk('tui.wn' + tag, 'pracownik'); const WN_ID = users[users.length - 1], AD_ID = users[0];
     const w = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage(); watch(w, 'pracownik');
     await login(w, 'tui.wn' + tag);
-    await w.click('#menu-toggle'); await w.waitForSelector('#menu:not([hidden])');
-    const wm = await w.textContent('#menu');
-    ok(wm.includes('Wnioski') && !wm.includes('Komunikator') && await w.isVisible('#chat-open') && !wm.includes('Mój czas pracy') && !wm.includes('Moje wnioski'), 'menu pracownika: Wnioski, Komunikator w górnym pasku, bez „Mój czas pracy”');
+    await w.waitForSelector('.ws-side .ws-i');
+    const wm = await w.textContent('.ws-side');
+    ok(wm.includes('Wnioski') && !wm.includes('Komunikator') && await w.isVisible('#chat-open') && !wm.includes('Działy') && !wm.includes('Finanse'), 'menu pracownika: Wnioski, Komunikator w górnym pasku, bez działów i finansów');
     await w.goto(BASE + '/akceptacje'); await w.waitForSelector('#ac-new');
     await w.click('#ac-new'); await w.waitForSelector('#f-title');
     await w.fill('#f-title', '[T-UI] Urlop ' + tag); await w.fill('#f-desc', 'Proszę o urlop 10–14.12'); await w.click('.ap-prio label:has-text("Pilny")');
@@ -414,22 +418,28 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await w.goto(BASE + '/komunikacja?k=1'); await w.waitForSelector(`.cz-bc:has-text("[T-UI] Komunikat ${tag}")`);
     ok(!(await w.$('#cz-form')), 'komunikat do wszystkich: wysyła administrator, pracownik tylko czyta');
     // menu administratora: połączone moduły
-    await p.goto(BASE + '/command-center'); await p.click('#menu-toggle'); await p.waitForSelector('#menu:not([hidden])');
-    const am = await p.textContent('#menu');
-    ok(['Agenci AI', 'Ustawienia AI', 'Finanse', 'Wnioski'].every(x => am.includes(x))
-      && await p.isVisible('#chat-open') && !['Komunikator', 'Zarząd AI', 'AI Workforce', 'Karta wyników agentów', 'Automatyzacje', 'Finance Intelligence', 'Finanse firmy', 'Moje wnioski', 'Mój czas pracy'].some(x => am.includes(x)), 'menu administratora: moduły połączone');
-    await p.keyboard.press('Escape');
-    await p.goto(BASE + '/ai-board'); await p.waitForSelector('.combo-tabs');
-    ok(new URL(p.url()).pathname === '/ai-workforce' && (await p.textContent('.combo-tabs .seg-on')) === 'Zarząd AI' && (await p.$$('.combo-tabs [data-combo]')).length === 3, 'Agenci AI: dawny adres Zarząd AI → zakładka „Zarząd AI”');
-    await p.click('[data-combo="wyniki"]'); await p.waitForSelector('.combo-tabs [data-combo="wyniki"].seg-on'); await p.waitForLoadState('networkidle');
-    await p.goto(BASE + '/automatyzacje'); await p.waitForSelector('.combo-tabs [data-combo="automatyzacje"].seg-on');
-    ok(new URL(p.url()).pathname === '/ustawienia-ai', 'Ustawienia AI: zakładka Automatyzacje');
+    for (const [old, now] of [['/command-center', '/start'], ['/pulpit-wlasciciela', '/start'], ['/dzialy', '/start'], ['/konta', '/pracownicy'], ['/bi', '/finanse'], ['/moje-wnioski', '/akceptacje']]) {
+      await p.goto(BASE + old); await p.waitForSelector('.ws-title'); await p.waitForLoadState('networkidle'); ok(new URL(p.url()).pathname === now, `dawny adres ${old} → ${now}: ${p.url()}`); }
+    const am = await p.$$eval('.ws-side .ws-i', b => b.map(x => x.textContent.trim()));
+    ok(new Set(am).size === am.length && ['Start', 'Zadania', 'Wnioski', 'Klienci', 'Finanse', 'Magazyn firmy', 'Zespół', 'Agenci AI', 'Ustawienia'].every(x => am.includes(x)) && am.length <= 17, 'menu administratora: jedna lista bez powtórek: ' + am.join(', '));
+    await p.click('#menu-toggle'); await p.waitForSelector('#menu .menu-out'); ok(!(await p.isVisible('#menu .menu-nav')), '„Menu” na komputerze: tylko konto (nawigacja jest z lewej)'); await p.keyboard.press('Escape');
+    await p.goto(BASE + '/ai-board'); await p.waitForSelector('.ws-side [data-dtab="/ai-board"].on');
+    await p.click('.ws-side [data-dtab="/karta-wynikow"]'); await p.waitForSelector('.ws-side [data-dtab="/karta-wynikow"].on'); ok(new URL(p.url()).pathname === '/karta-wynikow', 'Agenci AI: podstrony w menu z własnym adresem');
+    // filtr działa po wyborze i w trakcie pisania, bez przycisku „Szukaj”; kursor zostaje w polu
+    await p.goto(BASE + '/crm'); await p.waitForSelector('#crm-q'); await p.click('#crm-q'); await p.keyboard.type('Klient działu ' + tag, { delay: 45 });
+    await p.waitForFunction(t => { const r = document.querySelectorAll('#mod-body tbody tr'); return r.length === 1 && r[0].textContent.includes(t); }, 'Klient działu ' + tag, { timeout: 8000 });
+    ok(await p.inputValue('#crm-q') === 'Klient działu ' + tag && await p.evaluate(() => document.activeElement.id === 'crm-q'), 'wyszukiwanie w trakcie pisania: wynik, tekst i kursor na miejscu');
+    await p.selectOption('#crm-a', '1'); await p.waitForFunction(() => /Archiwum jest puste/.test(document.querySelector('#mod-body').textContent)); ok(true, 'filtr działa od razu po wyborze');
+    await p.selectOption('#crm-a', ''); await p.waitForSelector('#mod-body tbody tr'); await p.fill('#crm-q', ''); await p.waitForFunction(() => document.querySelectorAll('#mod-body tbody tr').length > 1);
+    // adres zakładki: odświeżenie i „Wstecz” zostają na miejscu
+    await p.goto(BASE + '/dzial/podzielniki-i-montaze?tab=faktury'); await p.waitForSelector('#fv-imp'); await p.click('.ws-side [data-dtab="serwisy"]'); await p.waitForSelector('.ws-title:has-text("Serwisy")'); await p.waitForFunction(() => location.search === '?tab=serwisy');
+    await p.reload(); await p.waitForSelector('.ws-side [data-dtab="serwisy"].on'); await p.goBack(); await p.waitForSelector('.ws-side [data-dtab="faktury"].on'); ok(true, 'zakładka ma własny adres: odświeżenie i „Wstecz”');
     await p.goto(BASE + '/finanse?tab=wpisy'); await p.waitForSelector('#fi-new');
     ok(await p.isVisible('#fi-f'), 'Finanse: zakładka „Przychody i koszty” z nowym wpisem i filtrami');
     await m.goto(BASE + '/komunikacja'); await m.waitForSelector('.cz'); await m.waitForLoadState('networkidle');
-    ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon /komunikacja: bez przewijania w bok');
+    ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, 'telefon /komunikacja: bez przewijania w bok');
     await m.goto(BASE + '/akceptacje'); await m.waitForSelector('#ac-new'); await m.waitForLoadState('networkidle');
-    ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon /akceptacje: bez przewijania w bok');
+    ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, 'telefon /akceptacje: bez przewijania w bok');
 
     // Magazyn materiału powierzonego: zleceniodawca, przyjęcie przez formularz, stan podmagazynu, raport tygodniowy.
     if (T.projects && T.projects[0]) {
@@ -461,7 +471,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
       await p.click('[data-v="raport"]'); await p.waitForSelector('#mw-pdf');
       ok((await p.getAttribute('#mw-pdf', 'href')).includes('klient=' + CUST.id) && (await p.textContent('.mod-body')).includes('Przyjęcie'), 'magazyn: raport tygodniowy z ruchem i linkiem PDF');
       await m.goto(BASE + '/dzial/podzielniki-i-montaze?tab=magazyn'); await m.waitForSelector('.mp-head'); await m.waitForLoadState('networkidle');
-      ok((await m.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0, 'telefon: magazyn materiału bez przewijania w bok');
+      ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, 'telefon: magazyn materiału bez przewijania w bok');
     }
 
     ok(!errs.length, 'brak błędów JS i odpowiedzi 5xx: ' + errs.join(' | '));

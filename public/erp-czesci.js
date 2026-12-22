@@ -14,8 +14,7 @@
   const PST = { szkic: 'Szkic', zamowione: 'Zamówione', czesciowo: 'Przyjęte częściowo', przyjete: 'Przyjęte', anulowane: 'Anulowane' };
   const PST_CLS = { szkic: 'off', zamowione: 'w_toku', czesciowo: 'warn', przyjete: 'ok', anulowane: 'off' };
   const VEH = { '': '–', osobowe: 'Osobowe', ciezarowe: 'Ciężarowe', uniwersalne: 'Uniwersalne' };
-  const td = (label, html, cls) => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
-  const ctable = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
+  const { td, ctable } = window.MXT_UI;
   const today = () => U().today();
   const st = { q: '', status: '', naleznosci: '', limit: '' }, pr = { q: '' }, an = { od: '', do: '' }, po = { limit: '' };
 
@@ -27,7 +26,7 @@
     const open = list.filter(o => o.status === 'zafakturowane' && !o.paid_at);
     body.innerHTML = `<p data-ws-sub>${list.length} zamówień${open.length ? ` · nieopłacone: ${open.length} na ${esc(pln(open.reduce((s, o) => s + o.total_net, 0)))}` : ''}</p>
       <div data-ws-actions hidden><button type="button" class="btn btn-primary ws-fab" id="zo-new">${U().icon('plus')}Nowe zamówienie</button></div>
-      <form class="toolbar" id="zf"><label class="visually-hidden" for="zq">Szukaj</label><input id="zq" name="q" class="select-sm" placeholder="Numer, klient, pojazd, faktura" value="${esc(st.q)}">
+      <form class="toolbar" id="zf"><label class="visually-hidden" for="zq">Szukaj</label><input id="zq" name="q" enterkeyhint="search" class="select-sm" placeholder="Numer, klient, pojazd, faktura" value="${esc(st.q)}">
         <label class="visually-hidden" for="zs">Status</label><select id="zs" name="status" class="select-sm"><option value="">Każdy status</option>${Object.entries(OST).map(([k, v]) => `<option value="${k}"${st.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="toggle"><input type="checkbox" name="naleznosci"${st.naleznosci ? ' checked' : ''}> Tylko nieopłacone</label><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${ctable(['Zamówienie', 'Klient', 'Pojazd', { t: 'Wartość', num: 1 }, 'Status', 'Faktura'], list.map(o => `<tr class="${o.overdue ? 'row-deny' : ''}">
@@ -42,7 +41,7 @@
   }
   async function orderForm(o, after) {
     const items = (await api('magazyn/pozycje?dzial=' + DEP)).filter(i => i.kind === 'czesc' || i.department_id === DEP);
-    const N = 8, line = (i, l) => `<div class="field-row is-line">${field('ol-i' + i, i ? 'Pozycja ' + (i + 1) : 'Część', `<select id="ol-i${i}" name="item${i}" data-line="${i}"${i ? '' : ' required'}><option value="">– wybierz –</option>${items.map(x => `<option value="${esc(x.id)}" data-price="${x.sale_price}"${l && l.item_id === x.id ? ' selected' : ''}>${esc(x.sku + ' · ' + x.name + ' (wolne ' + num(x.free) + ')')}</option>`).join('')}</select>`)}
+    const N = Math.max(12, o ? o.lines.length + 3 : 0), line = (i, l) => `<div class="field-row is-line">${field('ol-i' + i, i ? 'Pozycja ' + (i + 1) : 'Część', `<select id="ol-i${i}" name="item${i}" data-line="${i}"${i ? '' : ' required'}><option value="">– wybierz –</option>${items.map(x => `<option value="${esc(x.id)}" data-price="${x.sale_price}"${l && l.item_id === x.id ? ' selected' : ''}>${esc(x.sku + ' · ' + x.name + ' (wolne ' + num(x.free) + ')')}</option>`).join('')}</select>`)}
       ${field('ol-q' + i, 'Ilość', `<input id="ol-q${i}" name="qty${i}" type="number" min="0.001" step="1" inputmode="decimal" value="${l ? l.qty : ''}">`)}
       ${field('ol-p' + i, 'Cena netto', `<input id="ol-p${i}" name="price${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${l ? l.unit_price : ''}">`)}
       ${field('ol-d' + i, 'Rabat %', `<input id="ol-d${i}" name="disc${i}" type="number" min="0" max="100" step="0.5" value="${l ? l.discount_pct : 0}">`)}</div>`;
@@ -125,7 +124,7 @@
     const parts = list.filter(i => i.kind === 'czesc' || i.department_id === DEP);
     body.innerHTML = `<p data-ws-sub>${parts.length} produktów · wartość zapasu ${esc(pln(parts.reduce((s, i) => s + i.stock_value, 0)))}</p>
       <div data-ws-actions hidden>${has('stock.manage') || has('purchases.manage') ? '<button type="button" class="btn btn-primary" id="pr-new">Nowy produkt</button>' : ''}</div>
-      <form class="toolbar" id="prf"><label class="visually-hidden" for="prq">Szukaj</label><input id="prq" name="q" class="select-sm" placeholder="Indeks, nazwa, numer katalogowy, numer zamiennika, producent" value="${esc(pr.q)}"><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
+      <form class="toolbar" id="prf"><label class="visually-hidden" for="prq">Szukaj</label><input id="prq" name="q" enterkeyhint="search" class="select-sm" placeholder="Indeks, nazwa, numer katalogowy, numer zamiennika, producent" value="${esc(pr.q)}"><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${ctable(['Produkt', 'Zamienniki', 'Pojazd', { t: 'Wolne', num: 1 }, { t: 'Cena zakupu', num: 1 }, { t: 'Cena sprzedaży', num: 1 }, { t: 'Marża', num: 1 }, 'Dostawca'], parts.map(i => `<tr class="${i.below_min ? 'row-deny' : ''}">
         ${td('Produkt', `<button type="button" class="linkish" data-it="${esc(i.id)}">${esc(i.sku)}</button> ${esc(i.name)}<div class="muted small">${esc([i.manufacturer, i.catalog_no && 'nr kat. ' + i.catalog_no, i.location].filter(Boolean).join(' · '))}</div>`)}
         ${td('Zamienniki', esc((i.replacement_nos || []).join(', ') || '–'))}${td('Pojazd', esc(VEH[i.vehicle_type || '']))}${td('Wolne', `${esc(num(i.free))} ${esc(i.unit)}${i.below_min ? ' ' + chip('warn', 'poniżej min.') : ''}`, 'num')}

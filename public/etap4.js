@@ -42,8 +42,7 @@
   const pctv = v => v == null ? '–' : v + '%';
 
   // ---------- Analizy ----------
-  async function biPage(root, path, alive) {
-    const body = U().frame(root, path, 'Analizy', 'Analizy, trendy i wskaźniki z całej firmy – 12 ostatnich miesięcy.');
+  async function analizy(body, reload, alive) {
     const d = await api('bi');
     if (!alive()) return;
     const M = d.months, sec = (title, chart, extra = '') => `<section class="panel"><h2 class="panel-title">${esc(title)}</h2>${chart}${extra}</section>`;
@@ -53,15 +52,15 @@
     const cpl = [{ label: 'Zgłoszone', values: d.reklamacje.zgloszone }, { label: 'Rozwiązane', values: d.reklamacje.rozwiazane }];
     const tsk = [{ label: 'Utworzone', values: d.zadania.utworzone }, { label: 'Zakończone', values: d.zadania.zakonczone }];
     const sumL = a => a.reduce((s, x) => s + x, 0);
-    body.innerHTML = `<section class="kpis">
+    body.innerHTML = `<p data-ws-sub>Trendy z całej firmy – 12 ostatnich miesięcy</p><section class="kpis">
         ${kpi(pln(sumL(d.finanse.przychod)), 'Przychody (12 mies.)', 'blue')}${kpi(pln(sumL(d.finanse.przychod) - sumL(d.finanse.koszt)), 'Marża (12 mies.)', 'ok')}
-        ${kpi(pctv(d.oferty.konwersja_pct), 'Konwersja ofert (przyjęte / zamknięte)', 'violet')}${kpi(pctv(d.montaze.terminowosc_pct), 'Terminowość montaży', d.montaze.opoznione ? 'warn' : 'teal')}
+        ${kpi(pctv(d.oferty.konwersja_pct), 'Konwersja ofert (przyjęte / zamknięte)', 'violet')}${kpi(pctv(d.montaze.terminowosc_pct), 'Terminowość montaży', d.montaze.terminowosc_pct != null && d.montaze.terminowosc_pct < 80 ? 'warn' : 'teal')}
         ${kpi(d.reklamacje.sredni_czas_dni == null ? '–' : d.reklamacje.sredni_czas_dni + ' dni', 'Średni czas reklamacji', 'neutral')}${kpi(pctv(d.szkolenia.zaliczalnosc_pct), 'Zaliczalność testów', 'neutral')}</section>
       <div class="cols cols-even">
         ${sec('Przychody i koszty (PLN)', trend(M, fin, { money: true }), dataTable(M, fin, true))}
         ${sec('Oferty', trend(M, off), `<p class="small muted">Wysłane łącznie: ${esc(d.oferty.wyslane_razem)} · przyjęte: ${esc(d.oferty.przyjete_razem)} · odrzucone: ${esc(d.oferty.odrzucone_razem)} · średnia wartość wysłanej: ${esc(pln(d.oferty.srednia_wartosc_pln))}</p>${dataTable(M, off)}`)}
         ${sec('Montaże', trend(M, ins), `<p class="small muted">Odebrane: ${esc(d.montaze.odebrane_razem)} · opóźnione w toku: ${esc(d.montaze.opoznione)} · terminowość: ${esc(pctv(d.montaze.terminowosc_pct))} (odbiór najpóźniej dzień po terminie)</p>${dataTable(M, ins)}`)}
-        ${sec('Reklamacje', trend(M, cpl), `<p class="small muted">Otwarte: ${esc(d.reklamacje.otwarte)} · Podzielniki i Montaże: ${esc(d.reklamacje.dzial1)} · Sprzedaż i eksport: ${esc(d.reklamacje.dzial2)}</p>${dataTable(M, cpl)}`)}
+        ${sec('Reklamacje', trend(M, cpl), `<p class="small muted">Otwarte: ${esc(d.reklamacje.otwarte)} · Ciepłomierze i podzielniki: ${esc(d.reklamacje.dzial1)} · Części samochodowe: ${esc(d.reklamacje.dzial2)}</p>${dataTable(M, cpl)}`)}
         ${sec('Zadania', trend(M, tsk), `<p class="small muted">Otwarte: ${esc(d.zadania.otwarte)} · po terminie: ${esc(d.zadania.po_terminie)} · przydzielone agentom: ${esc(d.zadania.dla_agentow)}</p>${dataTable(M, tsk)}`)}
         ${sec('Agenci AI – uruchomienia', trend(M, [{ label: 'Uruchomienia', values: d.agenci.uruchomienia }]), `<p class="small muted">Koszt w 12 mies.: ${esc(new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'USD' }).format(sumL(d.agenci.koszt_usd)))}</p>`)}
       </div>
@@ -130,7 +129,7 @@
   }
   // ---------- karta wyników agentów (w Agenci AI) ----------
   async function scorecardPage(root, path, alive) {
-    const body = U().frame(root, path, 'Karta wyników agentów', 'Skuteczność, decyzje administratorów, oceny pracowników i koszty – ostatnie 30 dni.');
+    const body = U().frame(root, path, 'Wyniki agentów', 'Skuteczność, decyzje administratorów, oceny pracowników i koszty – ostatnie 30 dni.');
     const d = await api('ai/karta-wynikow?dni=30');
     if (!alive()) return;
     const sc = v => v == null ? '<span class="muted">brak danych</span>' : `<b class="score score-${v >= 75 ? 'hi' : v >= 50 ? 'mid' : 'lo'}">${esc(v)}</b>`;
@@ -177,7 +176,7 @@
       <div class="cols cols-even">
         <section class="panel"><h2 class="panel-title">Poczta</h2><p>${d.mail.configured ? `${chip('ok', 'SMTP skonfigurowany')} nadawca: <span class="mono">${esc(d.mail.from)}</span>` : `${chip('soon', 'Tryb testowy')} brak konfiguracji SMTP – wiadomości są zapisywane, ale nie wychodzą.`}</p>
           <p class="small muted">Wysłane: ${esc(d.mail.wyslane)} · tryb testowy: ${esc(d.mail.symulowane)} · w kolejce: ${esc(d.mail.w_kolejce)} · błędy: ${esc(d.mail.bledy)}</p>
-          <form class="toolbar" id="mt"><label class="visually-hidden" for="mt-to">Adres testowy</label><input id="mt-to" name="to" type="email" class="select-sm" placeholder="adres do testu" required><button type="submit" class="btn btn-secondary btn-sm">Wyślij test</button></form></section>
+          <form class="toolbar" id="mt" data-save><label class="visually-hidden" for="mt-to">Adres testowy</label><input id="mt-to" name="to" type="email" class="select-sm" placeholder="adres do testu" required><button type="submit" class="btn btn-secondary btn-sm">Wyślij test</button></form></section>
         <section class="panel"><h2 class="panel-title">Monitoring AI</h2><p>${d.langfuse ? chip('ok', 'Eksport do Langfuse włączony') : chip('off', 'Langfuse nieskonfigurowany')}</p>
           <p class="small muted">Każde uruchomienie agenta jest zapisane w systemie (tokeny, koszt, wersja promptu, czas, narzędzia) – Agenci AI i karta wyników. Langfuse jest opcjonalny (LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY); domyślnie bez treści zapytań.</p></section>
       </div>
@@ -189,7 +188,7 @@
       try { await api('automatyzacje/raport-dzienny', { enabled: f.elements.enabled.checked, time: val(f, 'time'), timezone: val(f, 'timezone'), recipients: val(f, 'recipients') }, 'PUT'); toast('Harmonogram zapisany.'); reload(); } catch (x) { toast(x.message); } });
     const now = body.querySelector('#dr-now');
     now.addEventListener('click', async () => { now.disabled = true; now.textContent = 'CEO przygotowuje raport…';
-      try { await api('automatyzacje/raport-dzienny/uruchom', {}); toast('Raport gotowy – zobacz w zakładce Zarząd AI.'); reload(); } catch (x) { toast(x.message); now.disabled = false; now.textContent = 'Uruchom teraz'; } });
+      try { await api('automatyzacje/raport-dzienny/uruchom', {}); toast('Raport gotowy – zobacz w Agenci AI → Zarząd AI.'); reload(); } catch (x) { toast(x.message); now.disabled = false; now.textContent = 'Uruchom teraz'; } });
     body.querySelector('#mt').addEventListener('submit', async e => { e.preventDefault(); const r = await api('automatyzacje/test-poczty', { to: val(e.target, 'to') }); toast(r.status === 'wyslany' ? 'Wysłano wiadomość testową.' : r.status === 'symulowany' ? 'Tryb testowy: wiadomość zapisana, nie wysłana.' : 'Błąd: ' + (r.error || '')); reload(); });
     body.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', async () => { const x = d.rules.find(y => y.id === b.dataset.rt); await api('automatyzacje/reguly/' + x.id, { is_active: !x.is_active }, 'PATCH'); reload(); }));
     body.querySelectorAll('[data-rd]').forEach(b => b.addEventListener('click', () => modal('Usunąć regułę?', '<p>Reguła przestanie działać. Utworzone przez nią zadania zostaną.</p>', { submit: 'Usuń', danger: true, onSubmit: async () => { await api('automatyzacje/reguly/' + b.dataset.rd, null, 'DELETE'); toast('Usunięto.'); reload(); } })));
@@ -225,14 +224,8 @@
     box.querySelector('[name=action]').addEventListener('change', sync); box.querySelector('[name=event]').addEventListener('change', sync); sync();
   }
 
-  window.MXT_ETAP4 = { rateBar, bindRate, customerMail, composeForm };
+  window.MXT_ETAP4 = { analizy, rateBar, bindRate, customerMail, composeForm };
   const reg = window.MXT_MODULES.register;
-  // Komunikator – public/czat.js (komunikator pracowników, komunikaty, poczta od klientów).
-  reg('/bi', { title: 'Analizy', perm: 'finance.view', render: biPage }, { tab: true, after: '/wiedza' });
-  reg('/karta-wynikow', { title: 'Karta wyników agentów', perm: 'command.view', render: scorecardPage }, { tab: true, after: '/ai-workforce' });
-  reg('/automatyzacje', { title: 'Automatyzacje', perm: 'automations.manage', render: autoPage, admin: true }, { tab: true });
-  // Agenci AI – 2 moduły zamiast 5: „Agenci AI” (zespół, zarząd, karta wyników) i „Ustawienia AI” (ustawienia, automatyzacje).
-  const combine = window.MXT_MODULES.combine;
-  combine('/ai-workforce', 'Agenci AI', 'command.view', [['zespol', 'Zespół agentów', '/ai-workforce'], ['zarzad', 'Zarząd AI', '/ai-board'], ['wyniki', 'Karta wyników', '/karta-wynikow']]);
-  combine('/ustawienia-ai', 'Ustawienia AI', 'ai.settings', [['ustawienia', 'Ustawienia', '/ustawienia-ai'], ['automatyzacje', 'Automatyzacje', '/automatyzacje']], { admin: true });
+  reg('/karta-wynikow', { title: 'Wyniki agentów', perm: 'command.view', render: scorecardPage });
+  reg('/automatyzacje', { title: 'Automatyzacje', perm: 'automations.manage', render: autoPage, admin: true });
 })();

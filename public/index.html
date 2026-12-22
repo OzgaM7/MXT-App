@@ -5,14 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>MXT</title>
   <meta name="description" content="MXT – system zarządzania pracą">
-  <meta name="theme-color" content="#f5f5f4">
+  <meta name="theme-color" content="#ffffff">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="MXT">
+  <link rel="preload" href="/fonts/inter-5.2.5-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-5.2.5-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
+  <script src="/shell.js" defer></script>
   <script src="/modules.js" defer></script>
   <script src="/biznes.js" defer></script>
   <script src="/dzial1.js" defer></script>
@@ -39,23 +42,20 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
-  <!-- Pasek użytkownika (widoczny po zalogowaniu) -->
+  <!-- Górny pasek: szukanie, powiadomienia, komunikator, menu konta (na telefonie całe menu) -->
   <div class="userbar" id="userbar" hidden>
-    <span class="userbar-name" id="userbar-name"></span>
-    <span class="role-chip" id="userbar-role" hidden></span>
-    <button type="button" class="btn btn-ghost bell" id="search-open" aria-label="Szukaj (Ctrl+K)" title="Szukaj (Ctrl+K)" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <button type="button" class="top-b" id="search-open" aria-label="Szukaj (Ctrl+K)" title="Szukaj (Ctrl+K)" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><span class="top-s">Szukaj</span><kbd>Ctrl K</kbd>
     </button>
-    <button type="button" class="btn btn-ghost bell" id="bell" aria-label="Powiadomienia" hidden>
+    <button type="button" class="top-b" id="bell" aria-label="Powiadomienia" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
       <span class="bell-n" id="bell-n" hidden></span>
     </button>
-    <button type="button" class="btn btn-ghost bell" id="chat-open" aria-label="Komunikator" title="Komunikator" hidden>
+    <button type="button" class="top-b" id="chat-open" aria-label="Komunikator" title="Komunikator" hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/></svg>
       <span class="bell-n" id="chat-n" hidden></span>
     </button>
-    <button type="button" class="btn btn-ghost" id="menu-toggle" aria-expanded="false" aria-controls="menu"><svg class="ic-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
-    <button type="button" class="btn btn-ghost" id="logout">Wyloguj</button>
+    <button type="button" class="top-b top-menu" id="menu-toggle" aria-expanded="false" aria-controls="menu"><svg class="ic-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
   </div>
   <nav class="menu" id="menu" aria-label="Menu główne" hidden></nav>
 
@@ -113,48 +113,9 @@
       </div>
     </section>
 
-    <!-- Powitanie -->
-    <section class="screen screen-center" data-screen="welcome" hidden>
-      <div class="stack welcome">
-        <img class="logo logo-xl" src="/logo.png" alt="MXT" width="1000" height="274">
-        <h1 class="welcome-title" id="welcome-title"></h1>
-        <div class="progress" aria-hidden="true"><i id="welcome-progress"></i></div>
-        <button type="button" class="btn btn-primary" id="welcome-next">Dalej</button>
-      </div>
-    </section>
-
-    <!-- Wybór działu -->
-    <section class="screen" data-screen="departments" hidden>
-      <div class="page">
-        <img class="logo logo-md" src="/logo.png" alt="MXT" width="1000" height="274">
-        <h1 class="page-title">Wybierz dział</h1>
-        <div class="tiles" id="tiles"></div>
-        <button type="button" class="btn btn-command" id="open-command">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-          Centrum firmy
-        </button>
-      </div>
-    </section>
-
-    <!-- Strona działu -->
-    <section class="screen" data-screen="department" hidden>
-      <div class="page">
-        <img class="logo logo-md" id="dept-logo" src="/logo.png" alt="MXT" width="1000" height="274">
-        <p class="eyebrow">Dział</p>
-        <h1 class="page-title" id="dept-title"></h1>
-        <div class="empty">
-          <p>Nie znaleziono takiego działu albo nie masz do niego dostępu.</p>
-        </div>
-        <button type="button" class="btn btn-secondary" id="dept-back">Powrót do wyboru działu</button>
-      </div>
-    </section>
-
     <!-- Moduły MXT (public/modules.js) -->
     <section class="screen" data-screen="module" hidden>
-      <div class="page page-wide">
-        <img class="logo logo-md" id="module-logo" src="/logo.png" alt="MXT" width="1000" height="274">
-        <div id="module-root" class="module-root"></div>
-      </div>
+      <div id="module-root" class="module-root"></div>
     </section>
 
   </main>

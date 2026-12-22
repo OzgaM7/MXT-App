@@ -26,86 +26,39 @@
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date());
   const dayPlus = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
-  // ---------- nawigacja modułów ----------
+  // ---------- moduły (menu i układ strony: public/shell.js) ----------
   const ROUTES = {
-    '/command-center': { title: 'Centrum firmy', perm: 'command.view', render: commandCenter },
+    '/start': { title: 'Start', perm: 'tasks.use', render: startPage },
     '/zadania': { title: 'Zadania', perm: 'tasks.use', render: tasksPage },
     '/ai-board': { title: 'Zarząd AI', perm: 'command.view', render: aiBoard },
     '/ai-workforce': { title: 'Agenci AI', perm: 'command.view', render: aiWorkforce },
-    '/wnioski': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },   // dawny adres „Moje wnioski”
     '/akceptacje': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },
     '/bezpieczenstwo': { title: 'Bezpieczeństwo', perm: 'security.audit', render: securityPage, admin: true },
-    '/ustawienia-ai': { title: 'Ustawienia AI', perm: 'ai.settings', render: aiSettings, admin: true }
+    '/ustawienia-ai': { title: 'Konfiguracja agentów AI', perm: 'ai.settings', render: aiSettings, admin: true }
   };
-  const TABS = ['/command-center', '/zadania', '/ai-board', '/ai-workforce', '/akceptacje', '/bezpieczenstwo', '/ustawienia-ai'];
-
   // Trasa bez `perm` jest dostępna dla każdego zalogowanego (np. Powiadomienia); o danych i tak decyduje serwer.
   const allowed = (u, def) => !def.perm || (u.permissions || []).includes(def.perm);
-  const MENU_EXTRA = [];
-  function menu(u) {
-    const items = (u.permissions || []).includes('departments.view') ? [{ label: 'Wybór działu', path: '/dzialy' }] : [];
-    const office = (u.permissions || []).includes('departments.view');
-    for (const p of TABS) if (allowed(u, ROUTES[p]) && !(office && FIELD.includes(p))) items.push({ label: ROUTES[p].title, path: p, admin: ROUTES[p].admin });
-    for (const p of MENU_EXTRA) if (allowed(u, ROUTES[p]) && !TABS.includes(p)) items.push({ label: ROUTES[p].title, path: p, admin: ROUTES[p].admin });
-    items.push({ label: 'Zmień hasło', path: '/zmiana-hasla' });
-    return items;
-  }
-
-  // Grupy modułów MXT w menu bocznym. Odczyty pokazują się tu tylko kontom bez dostępu do działów
-  // (biuro ma je w dziale); „Moje montaże” i „Moje serwisy” – każdemu, kto jest pracownikiem z funkcją Monter / Serwisant, także właścicielowi.
-  const GROUP = { '/command-center': 'Zarządzanie', '/zadania': 'Zarządzanie', '/wnioski': 'Zarządzanie', '/akceptacje': 'Zarządzanie',
-    '/crm': 'Firma', '/finanse': 'Firma', '/wiedza': 'Firma', '/bi': 'Firma',
-    '/ai-board': 'Agenci AI', '/ai-workforce': 'Agenci AI', '/karta-wynikow': 'Agenci AI', '/ustawienia-ai': 'Agenci AI', '/automatyzacje': 'Agenci AI',
-    '/bezpieczenstwo': 'Administracja', '/konta': 'Administracja' };
-  const FIELD = ['/odczyty'];
-  // Moduły ERP (własne strony z zakładkami) dostępne z tego samego menu bocznego.
-  const ERP_NAV = { '/pulpit-wlasciciela': 'Zarządzanie', '/finanse': 'Firma', '/magazyn': 'Firma', '/pracownicy': 'Firma', '/szkolenia': 'Firma' };
-  const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/akceptacje', '/finanse', '/crm', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/bi'];
-  function navTabs(u) {
-    const office = (u.permissions || []).includes('departments.view');
-    const list = [...TABS, ...Object.keys(ERP_NAV)].filter((p, i, a) => a.indexOf(p) === i && ROUTES[p] && allowed(u, ROUTES[p]) && !(office && FIELD.includes(p)));
-    const order = ['', 'Zarządzanie', 'Moja praca', 'Firma', 'Agenci AI', 'Administracja'];
-    const pos = p => { const i = NAV_ORDER.indexOf(p); return i < 0 ? 999 + TABS.indexOf(p) : i; };
-    // Krótkie nazwy do menu dolnego na telefonie (pełne nazwy się tam nie mieszczą, np. „Communication …”).
-    const SHORT = { '/akceptacje': 'Wnioski', '/wnioski': 'Wnioski', '/moje-montaze': 'Montaże', '/moje-serwisy': 'Serwisy',
-      '/powiadomienia': 'Powiadom.', '/pulpit-wlasciciela': 'Pulpit', '/command-center': 'Start', '/ai-workforce': 'Agenci AI', '/ustawienia-ai': 'AI',
-      '/bezpieczenstwo': 'Audyt', '/karta-wynikow': 'Wyniki', '/szkolenia': 'Szkolenia', '/moj-czas': 'Mój czas' };
-    return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || (office && p.startsWith('/moje-') ? 'Moja praca' : ''), SHORT[p]])
-      .sort((a, b) => order.indexOf(a[2]) - order.indexOf(b[2]) || pos(a[0]) - pos(b[0]));
-  }
-  // Ramka modułów MXT – ten sam układ co działy i moduły ERP (menu boczne, ścieżka, nagłówek, menu dolne na telefonie).
-  function frame(root, path, title, lead, actions) {
-    document.body.classList.add('ws-mode');
-    const scr = root.closest('.screen'); if (scr) scr.classList.add('screen-ws');
-    const tabs = navTabs(me());
-    // Moduł z górnego paska (Komunikator) nie ma pozycji w menu bocznym – 5. pole ukrywa ją, a nagłówek i ścieżka działają jak zwykle.
-    if (!tabs.some(t => t[0] === path) && ROUTES[path]) ROUTES[path].topbar ? tabs.push([path, ROUTES[path].title, '', '', true]) : tabs.unshift([path, ROUTES[path].title, '']);
-    const body = deptFrame(root, 'MXT', tabs, path, p => go(p));
-    const h = root.querySelector('.ws-title'); if (h) h.textContent = title;
-    const sub = root.querySelector('.ws-sub'); if (sub && lead) { sub.textContent = lead; sub.hidden = false; }
-    const act = root.querySelector('.ws-actions'); if (act) act.innerHTML = actions || '';
-    return body;
-  }
 
   let renderSeq = 0;
   async function render(path, root) {
-    const def = ROUTES[path], seq = ++renderSeq;
-    // Strony działów mają własny układ (menu boczne) – klasa na ekranie i na body (pasek użytkownika w górnym pasku).
-    const ws = (path.startsWith('/dzial/') || !!def.ws) && allowed(me(), def);
-    document.body.classList.toggle('ws-mode', ws);
-    const scr = root.closest('.screen'); if (scr) scr.classList.toggle('screen-ws', ws);
-    root.classList.remove('mod-in'); void root.offsetWidth; root.classList.add('mod-in');
-    if (!allowed(me(), def)) {
-      root.innerHTML = `<div class="forbidden"><h1 class="mod-title">Brak dostępu</h1><p>Twoje konto nie ma uprawnień do modułu „${esc(def.title)}”.${def.admin ? ' Moduł jest dostępny tylko dla administratorów.' : ''}</p>
-        <button type="button" class="btn btn-secondary" data-go="/">Przejdź do strony startowej</button></div>`;
-      root.querySelector('[data-go]').addEventListener('click', () => go('/'));
+    const def = ROUTES[path], seq = ++renderSeq, ok = allowed(me(), def), alive = () => seq === renderSeq;
+    // def.bare: własny ekran bez menu (strefa GHOST).
+    document.body.classList.toggle('ws-mode', !def.bare);
+    if (!ok) {
+      const body = frame(root, path, 'Brak dostępu', `Twoje konto nie ma uprawnień do modułu „${def.title}”.${def.admin ? ' Moduł jest dostępny tylko dla administratorów.' : ''}`);
+      body.innerHTML = '<p><button type="button" class="btn btn-secondary" data-go="/">Przejdź do strony startowej</button></p>';
+      body.querySelector('[data-go]').addEventListener('click', () => go('/'));
       return;
     }
-    try { await def.render(root, path, () => seq === renderSeq); }
+    try { await def.render(root, path, alive); }
     catch (e) {
+      if (!alive()) return;
       const b = root.querySelector('#mod-body') || root;
       b.innerHTML = `<div class="notice notice-error">${esc(e.status === 403 ? 'Brak uprawnień do tego modułu.' : e.message || 'Nie udało się wczytać danych.')}</div>`;
     }
+    if (!alive()) return;
+    if (root.querySelector('.mod-body :is([data-ws-actions], [data-ws-sub])')) wsHoist(root);
+    window.MXT_SHELL.settle();
   }
 
   // ---------- okno dialogowe ----------
@@ -122,6 +75,12 @@
         ${onSubmit ? `<button type="submit" class="btn ${danger ? 'btn-danger' : 'btn-primary'}">${esc(submit)}</button>` : ''}
       </div></form>`;
     const form = box.querySelector('form'), err = box.querySelector('.form-error');
+    // Pozycje dokumentu: widać wypełnione wiersze i jeden pusty – następny pojawia się po wybraniu pozycji.
+    const lines = [...form.querySelectorAll('.is-line:not(.mp-line)')];
+    if (lines.length > 1) {
+      const grow = () => { const last = lines.findLastIndex(l => l.querySelector('select').value); lines.forEach((l, i) => { l.hidden = i > last + 1; }); };
+      grow(); form.addEventListener('change', grow);
+    }
     // Okno mogło zostać w międzyczasie zastąpione kolejnym (np. „Kolizja terminu” po próbie zapisu) – wtedy nie wolno go zamknąć.
     const close = () => {
       document.removeEventListener('keydown', onKey);
@@ -239,64 +198,49 @@
     }));
   }
 
-  // ---------- Centrum firmy ----------
-  // Skrót Pulpitu właściciela w Centrum firmy: bieżący miesiąc (bez kwot polis w przychodach) i najpilniejsze alerty.
-  function ownerPanel(o) {
-    const zl = n => money(n, 'PLN'), f = o.finance.total;
-    const t = (l, v, sub, tone) => `<div class="hk${tone ? ' hk-' + tone : ''}"><span class="hk-l">${esc(l)}</span><span class="hk-v">${esc(v)}</span>${sub ? `<span class="hk-f">${esc(sub)}</span>` : ''}</div>`;
-    return `<section class="panel cc-owner"><div class="panel-head"><h2 class="panel-title">Pulpit właściciela · ${esc(fd(o.od))} – ${esc(fd(o.do))}</h2>
-        <button type="button" class="btn btn-primary btn-sm" data-go="/pulpit-wlasciciela">Otwórz pulpit właściciela</button></div>
-      <div class="fin-kpis">${t('Przychody', zl(f.przychod), 'bez kwot polis')}${t('Koszty', zl(f.koszt))}${t('Wynik', zl(f.wynik), '', f.wynik < 0 ? 'danger' : '')}
-        ${t('Należności po terminie', zl(o.receivables.po_terminie), '', o.receivables.po_terminie ? 'warn' : '')}${t('Zlecenia po terminie', o.ops.zlecenia_po_terminie, '', o.ops.zlecenia_po_terminie ? 'danger' : '')}</div>
-    </section>`;
-  }
-  async function commandCenter(root, path, alive) {
-    const body = frame(root, path, 'Centrum firmy', 'Stan firmy, alerty, zadania i decyzje w jednym miejscu.',
-      `<button type="button" class="btn btn-secondary" id="cc-req">Zgłoś do akceptacji</button><button type="button" class="btn btn-primary" id="cc-task">Nowe zadanie</button>`);
-    const reload = () => render(path, root);
-    root.querySelector('#cc-task').addEventListener('click', () => taskForm(null, reload));
-    root.querySelector('#cc-req').addEventListener('click', () => requestForm(null, reload));
-    const ownerOn = has('owner.dashboard') && !!ROUTES['/pulpit-wlasciciela'];
-    const [d, , own] = await Promise.all([api('command-center'), meta(), ownerOn ? api('wlasciciel').catch(() => null) : null]);
+  // ---------- Start (dawne: wybór działu, Centrum firmy i Pulpit właściciela) ----------
+  // Każdy widzi to, do czego ma dostęp: sprawy do załatwienia, swoje zadania i decyzje, a właściciel także wyniki firmy.
+  const LEVEL = { krytyczny: 'danger', ostrzezenie: 'warn', info: 'info' };
+  async function startPage(root, path, alive) {
+    const body = frame(root, path, 'Start', new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' }).format(new Date()),
+      `<button type="button" class="btn btn-secondary" id="st-req">Nowy wniosek</button><button type="button" class="btn btn-primary" id="st-task">Nowe zadanie</button>`);
+    const reload = () => render(path, root), F = window.MXT_FIN;
+    root.querySelector('#st-task').addEventListener('click', () => taskForm(null, reload));
+    root.querySelector('#st-req').addEventListener('click', () => requestForm(null, reload));
+    const [d, own] = await Promise.all([has('command.view') ? api('command-center')
+      : Promise.all([api('tasks?scope=moje&status=otwarte'), api('approvals/moje')]).then(([t, a]) => ({ alerts: [], tasks: t.slice(0, 8), pending: a.filter(x => x.status === 'oczekuje').slice(0, 5) })),
+    has('owner.dashboard') ? api('wlasciciel?' + new URLSearchParams(F.ownPeriod)).catch(() => null) : null, meta()]);
     if (!alive()) return;
-    const k = d.kpi;
-    const kpi = (label, value, tone, link) => `<button type="button" class="kpi kpi-${tone}"${link ? ` data-go="${link}"` : ' disabled'}><span class="kpi-v">${esc(value)}</span><span class="kpi-l">${esc(label)}</span></button>`;
-    const tiles = [
-      kpi('Otwarte zadania', k.otwarte, 'blue', '/zadania'),
-      kpi('Po terminie', k.po_terminie, k.po_terminie ? 'warn' : 'neutral', '/zadania'),
-      kpi('Moje zadania', k.moje, 'teal', '/zadania'),
-      kpi(d.admin ? 'Oczekujące decyzje' : 'Moje wnioski w toku', k.oczekujace, k.oczekujace ? 'violet' : 'neutral', '/akceptacje'),
-      kpi('Zakończone (7 dni)', k.zakonczone_7d, 'ok', '/zadania'),
-      d.admin ? kpi('Odmowy dostępu (24 h)', k.odmowy_24h, k.odmowy_24h ? 'warn' : 'neutral', '/bezpieczenstwo') : kpi('Wyłącznik agentów', k.agenci_zatrzymani ? 'Włączony' : 'Gotowi', k.agenci_zatrzymani ? 'danger' : 'neutral')
-    ].join('');
-    // Jedna lista spraw: alerty pulpitu właściciela (kwoty, zlecenia) i alerty modułów – bez powtórek tego samego tematu.
-    const urgent = own ? own.alerts.filter(a => a.level !== 'info') : [];
-    const topics = urgent.map(a => a.text).join(' ').toLowerCase();
-    const al = [...urgent, ...d.alerts.filter(a => !(own && ((/^Zadania po terminie/.test(a.text) && /zadania po terminie/.test(topics)) || (/^Montaże po terminie/.test(a.text) && /zlecenia po terminie/.test(topics)) || (/^Faktury po terminie/.test(a.text) && /należności po terminie/.test(topics)))))];
-    const alerts = al.length ? al.map(a => `<li class="alert alert-${esc(a.level)}">${a.link ? `<button type="button" class="linkish" data-go="${a.link}">${esc(a.text)}</button>` : esc(a.text)}</li>`).join('')
-      : '<li class="alert alert-none">Nic pilnego. Wszystko pod kontrolą.</li>';
-    const tasks = d.tasks.length ? d.tasks.map(taskRow).join('') : `<p class="empty-inline">Nie masz otwartych zadań. <button type="button" class="linkish" id="cc-task2">Dodaj zadanie</button></p>`;
-    const pend = d.pending.length ? d.pending.map(a => `<li class="pend"><div><b>${esc(a.title)}</b><span class="muted small">${esc((META.operations[a.operation_type] || {}).label || a.operation_type)} · ${esc(fdt(a.created_at))}${d.admin ? ' · ' + esc(a.requested_by_label) : ''}</span></div>
-        <div class="pend-r">${a.amount != null ? `<span class="pend-amt">${esc(money(a.amount, a.currency))}</span>` : ''}${chip(a.status, AP_ST[a.status])}</div></li>`).join('')
-      : `<p class="empty-inline">${d.admin ? 'Brak decyzji do podjęcia.' : 'Nie masz wniosków w toku.'}</p>`;
+    // Jedna lista spraw: alerty firmy i alerty modułów bez powtórek tego samego tematu; najpilniejsze na górze.
+    const urgent = own ? own.alerts : [], topics = urgent.map(a => a.text).join(' ').toLowerCase();
+    const SAME = [[/^Zadania po terminie/, /zadania po terminie/], [/^Montaże po terminie/, /zlecenia po terminie/], [/^Faktury po terminie/, /należności po terminie/], [/^Polisy kończące się/, /polis/]];
+    const rank = { krytyczny: 0, ostrzezenie: 1, info: 2 };
+    const al = [...urgent, ...d.alerts.filter(a => !SAME.some(([m, o]) => m.test(a.text) && o.test(topics)))].sort((a, b) => rank[a.level] - rank[b.level]);
+    const row = a => `<li><button type="button" class="att att-${LEVEL[a.level] || 'info'}"${a.link ? ` data-go="${esc(a.link)}"` : ' disabled'}><i aria-hidden="true"></i><span>${esc(a.text)}</span>${a.link ? icon('right', 'ic ic-sm') : ''}</button></li>`;
+    const pend = d.pending.map(a => `<li><button type="button" class="att" data-go="/akceptacje"><span><b>${esc(a.title)}</b><small>${esc(d.admin ? a.requested_by_label + ' · ' : '')}${esc(fdt(a.created_at))}</small></span>${a.amount != null ? `<span class="pend-amt">${esc(money(a.amount, a.currency))}</span>` : ''}${icon('right', 'ic ic-sm')}</button></li>`).join('');
+    const SHOW = 6;
     body.innerHTML = `
-      <section class="panel"><h2 class="panel-title">Wymaga uwagi</h2><ul class="alerts">${alerts}</ul></section>
-      <section class="kpis" aria-label="Wskaźniki">${tiles}</section>
-      ${own ? ownerPanel(own) : ''}
       <div class="cols">
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania i zlecone przeze mnie</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie zadania →</button></div><div class="task-list">${tasks}</div></section>
-        <section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Oczekujące decyzje' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Wnioski →</button></div><ul class="pend-list">${pend}</ul></section>
-      </div>`;
+        <section class="panel"><div class="panel-head"><h2 class="panel-title">Wymaga uwagi</h2>${al.length ? `<span class="muted small">${al.length}</span>` : ''}</div>
+          ${al.length ? `<ul class="att-list">${al.slice(0, SHOW).map(row).join('')}</ul>${al.length > SHOW ? `<details class="att-more"><summary>Pokaż pozostałe (${al.length - SHOW})</summary><ul class="att-list">${al.slice(SHOW).map(row).join('')}</ul></details>` : ''}`
+            : '<p class="empty-inline">Nic pilnego. Wszystko pod kontrolą.</p>'}</section>
+        <div class="stack-col">
+          ${pend ? `<section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Do decyzji' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Wszystkie</button></div><ul class="att-list">${pend}</ul></section>` : ''}
+          <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie</button></div>
+            ${d.tasks.length ? `<div class="task-list">${d.tasks.map(taskRow).join('')}</div>` : '<p class="empty-inline">Nie masz otwartych zadań.</p>'}</section>
+        </div>
+      </div>
+      ${own ? F.ownerHtml(own) : ''}`;
+    if (own) F.ownerBind(body, reload);
     body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
-    const t2 = body.querySelector('#cc-task2'); if (t2) t2.addEventListener('click', () => taskForm(null, reload));
     bindTaskRows(body, d.tasks, reload);
   }
 
   // ---------- Zadania ----------
   function taskRow(t) {
-    return `<div class="task${t.overdue ? ' task-overdue' : ''}" data-task="${t.id}">
+    return `<div class="task" data-task="${t.id}">
       <div class="task-main"><button type="button" class="task-title linkish" data-edit="${t.id}">${esc(t.title)}</button>
-        <span class="muted small">${t.department_name ? esc(t.department_name) + ' · ' : ''}${t.assignee_login ? (t.assignee_type === 'agent' ? 'Agent AI: ' : 'Przypisane: ') + esc(t.assignee_login) : 'Nieprzypisane'}${t.due_date ? ' · termin ' + esc(fd(t.due_date)) : ''}${t.overdue ? ' · <b class="txt-warn">po terminie</b>' : ''}</span></div>
+        <span class="muted small">${t.department_name ? esc(t.department_name) + ' · ' : ''}${t.assignee_login ? (t.assignee_type === 'agent' ? 'Agent AI: ' : 'Przypisane: ') + esc(t.assignee_login) : 'Nieprzypisane'}${t.due_date ? ' · termin ' + esc(fd(t.due_date)) : ''}${t.overdue ? ' · <b class="txt-danger">po terminie</b>' : ''}</span></div>
       <div class="task-side">${t.assignee_type === 'agent' ? chip('soon', 'Agent AI') : ''}${chip('p-' + t.priority, PRIO[t.priority])}
         <label class="visually-hidden" for="st-${t.id}">Status zadania</label>
         <select class="status-select st-${esc(t.status)}" id="st-${t.id}" data-status="${t.id}">${Object.entries(TASK_ST).map(([k, v]) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -384,9 +328,8 @@
     const admin = has('approvals.decide');
     const body = frame(root, path, 'Wnioski', admin ? 'Wnioski pracowników do akceptacji. Pilne są na górze listy.' : 'Twoje wnioski do administratora – urlop, zakup, zaliczka, sprawy organizacyjne.',
       `<button type="button" class="btn btn-primary" id="ac-new">Nowy wniosek</button>`);
-    const reload = () => render('/akceptacje', root);
+    const reload = () => render(path, root);
     root.querySelector('#ac-new').addEventListener('click', () => requestForm(null, reload));
-    if (path !== '/akceptacje') history.replaceState({}, '', '/akceptacje');
     const tabs = admin ? [['oczekuje', 'Oczekujące'], ['historia', 'Rozpatrzone'], ['moje', 'Moje wnioski']] : [];
     if (admin && !tabs.some(t => t[0] === apTab)) apTab = 'oczekuje';
     const [list] = await Promise.all([api(!admin || apTab === 'moje' ? 'approvals/moje' : 'approvals?status=' + apTab), has('departments.view') ? meta() : null]);   // słownik tylko dla biura (bez odmowy dostępu w dzienniku)
@@ -422,7 +365,7 @@
       <section class="panel">
         <div class="panel-head"><h2 class="panel-title">Rejestr operacji</h2></div>
         <form class="toolbar" id="af">
-          <label class="visually-hidden" for="af-q">Szukaj</label><input id="af-q" name="q" class="select-sm" placeholder="Szukaj: akcja, login, zasób" value="${esc(auditFilter.q)}">
+          <label class="visually-hidden" for="af-q">Szukaj</label><input id="af-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: akcja, login, zasób" value="${esc(auditFilter.q)}">
           <label class="visually-hidden" for="af-s">Status</label><select id="af-s" name="status" class="select-sm"><option value="">Każdy status</option>${[['ok', 'OK'], ['odmowa', 'Odmowa'], ['blad', 'Błąd']].map(([k, v]) => `<option value="${k}"${auditFilter.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
           <label class="visually-hidden" for="af-a">Kto</label><select id="af-a" name="actor_type" class="select-sm"><option value="">Wszyscy</option>${[['user', 'Użytkownicy'], ['agent', 'Agenci AI'], ['system', 'System'], ['anonim', 'Niezalogowani']].map(([k, v]) => `<option value="${k}"${auditFilter.actor_type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
           <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button>
@@ -432,7 +375,7 @@
         ${logs.length ? '' : '<p class="empty-inline">Brak wpisów dla wybranych filtrów.</p>'}
       </section>
       <section class="panel panel-link"><h2 class="panel-title">Konta pracowników</h2>
-        <p class="muted">Zakładanie kont, role, powiązanie z instalatorami, wyłączanie kont i reset hasła są w module „Konta i role”.</p>
+        <p class="muted">Zakładanie kont, role, powiązanie z instalatorami, wyłączanie kont i reset hasła są w menu Zespół.</p>
         <button type="button" class="btn btn-secondary btn-sm" data-go-konta>Przejdź do kont</button></section>
       <section class="panel"><h2 class="panel-title">Role i uprawnienia</h2>
         <div class="table-wrap"><table class="table"><thead><tr><th>Uprawnienie</th>${roles.map(r => `<th class="c">${esc(M.roles[r])}</th>`).join('')}</tr></thead><tbody>
@@ -517,11 +460,11 @@
   function orgChart(agents) {
     const by = id => agents.find(a => a.id === id);
     const node = a => a ? `<div class="org-node org-${esc(a.status)}" title="${esc(a.title)}">${avatar(a)}<div><b>${esc(a.display_name)}</b><span>${esc(a.title)}</span></div></div>` : '';
-    const dep = (name, ids) => `<div class="org-dep"><p class="org-dep-name">${esc(name)}</p>${ids.length ? ids.map(id => node(by(id))).join('') : '<p class="org-none">Bez agentów AI – platforma szkoleniowa</p>'}</div>`;
+    const dep = (name, ids) => `<div class="org-dep"><p class="org-dep-name">${esc(name)}</p>${ids.length ? ids.map(id => node(by(id))).join('') : '<p class="org-none">Bez agentów AI</p>'}</div>`;
     return `<div class="org" aria-label="Struktura Zarządu AI i agentów">
       <div class="org-row">${node(by('ceo'))}</div>
       <div class="org-row org-board">${['cfo', 'coo', 'cso'].map(id => node(by(id))).join('')}</div>
-      <div class="org-deps">${dep('Podzielniki i Montaże', ['handlowiec', 'technik', 'rozliczenia'])}${dep('Sprzedaż części i eksport', ['kierownik_sprzedazy', 'eksport'])}${dep('Ubezpieczenia', [])}</div>
+      <div class="org-deps">${dep('Ciepłomierze i podzielniki', ['handlowiec', 'technik', 'rozliczenia'])}${dep('Sprzedaż części i eksport', ['kierownik_sprzedazy', 'eksport'])}${dep('Ubezpieczenia', [])}</div>
     </div>`;
   }
 
@@ -548,7 +491,7 @@
     const [ag, meetings, reports] = await Promise.all([api('ai/agenci'), api('ai/posiedzenia'), api('ai/raporty')]);
     if (!alive()) return;
     body.innerHTML = `${modeNote(ag.mode)}
-      <section class="panel panel-dark"><h2 class="panel-title">Struktura organizacji AI</h2>${orgChart(ag.agents)}</section>
+      <section class="panel"><h2 class="panel-title">Struktura organizacji AI</h2>${orgChart(ag.agents)}</section>
       <div class="cols">
         <section class="panel"><h2 class="panel-title">Posiedzenia</h2>${meetings.length ? `<ul class="meet-list">${meetings.map(m => `<li><button type="button" class="meet" data-meet="${m.id}">
           <span class="meet-t"><b>${esc(m.topic)}</b><span class="muted small">${esc(fdt(m.created_at))} · zwołał ${esc(m.convened_by_login)}${m.mode === 'test' ? ' · tryb testowy' : ''}</span></span>
@@ -615,7 +558,7 @@
     const group = (t, list) => `<section class="panel"><h2 class="panel-title">${esc(t)}</h2><div class="wf-grid">${list.map(card).join('')}</div></section>`;
     body.innerHTML = modeNote(d.mode) + (d.stopped ? '<div class="notice notice-error">Wszyscy agenci są zatrzymani wyłącznikiem bezpieczeństwa.</div>' : '') +
       group('Zarząd AI', d.agents.filter(a => a.agent_group === 'zarzad')) +
-      group('Podzielniki i Montaże', d.agents.filter(a => a.department_id === 'podzielniki-i-montaze')) +
+      group('Ciepłomierze i podzielniki', d.agents.filter(a => a.department_id === 'podzielniki-i-montaze')) +
       group('Sprzedaż części i eksport', d.agents.filter(a => a.department_id === 'sprzedaz-czesci-i-eksport')) +
       '<p class="small"><button type="button" class="linkish" data-go-sc>Karta wyników agentów →</button></p>';
     body.querySelectorAll('[data-agent]').forEach(b => b.addEventListener('click', () => { wfAgent = b.dataset.agent; reload(); }));
@@ -646,7 +589,7 @@
   // ---------- Ustawienia AI ----------
   let aiTab = 'zarzad', aiEdit = null;
   async function aiSettings(root, path, alive) {
-    const body = frame(root, path, 'Ustawienia AI', 'Konfiguracja Zarządu AI i agentów działowych. Każda zmiana jest zapisywana w rejestrze operacji.');
+    const body = frame(root, path, 'Ustawienia agentów AI', 'Konfiguracja Zarządu AI i agentów działowych. Każda zmiana jest zapisywana w rejestrze operacji.');
     const reload = () => render(path, root);
     const d = await api('ai/ustawienia');
     if (!alive()) return;
@@ -655,7 +598,7 @@
     const card = a => `<article class="set-card">${avatar(a, 'lg')}<div class="set-main"><b>${esc(a.display_name)}</b><span class="muted small">${esc(a.title)}</span>
         <span class="small">${esc((d.models[a.model] || {}).label || a.model)} · prompt v${esc(a.prompt_version)} · limit ${esc(usd(a.cost_limit))}/mies.</span></div>
         <div class="set-side">${chip(a.status, AG_ST[a.status])}<button type="button" class="btn btn-secondary btn-sm" data-edit-agent="${esc(a.id)}">Edytuj</button></div></article>`;
-    const deps = aiTab === 'dzial' ? [['podzielniki-i-montaze', 'Podzielniki i Montaże'], ['sprzedaz-czesci-i-eksport', 'Sprzedaż części i eksport']] : null;
+    const deps = aiTab === 'dzial' ? [['podzielniki-i-montaze', 'Ciepłomierze i podzielniki'], ['sprzedaz-czesci-i-eksport', 'Sprzedaż części i eksport']] : null;
     body.innerHTML = modeNote(d.mode) + `<div class="seg" role="tablist">${[['zarzad', 'Zarząd AI'], ['dzial', 'Agenci działowi']].map(([k, v]) => `<button type="button" role="tab" class="seg-b${aiTab === k ? ' seg-on' : ''}" aria-selected="${aiTab === k}" data-aitab="${k}">${v}</button>`).join('')}</div>` +
       (deps ? deps.map(([id, n]) => `<section class="panel"><h2 class="panel-title">${esc(n)}</h2><div class="set-list">${list.filter(a => a.department_id === id).map(card).join('')}</div></section>`).join('') +
         '<p class="muted small">Dział Ubezpieczenia nie ma agentów AI.</p>'
@@ -800,124 +743,28 @@
   };
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(paint))).observe(document.documentElement, { childList: true, subtree: true });
 
-  // Rejestracja modułów z innych plików (działy, CRM, finanse, wiedza, szkolenia) i wspólne komponenty UI.
-  // tab: zakładka w nawigacji modułów (i pozycja w menu); menu: tylko pozycja w menu (np. Powiadomienia).
-  function register(path, def, { tab = false, after = null, menu: inMenu = false } = {}) {
-    ROUTES[path] = def;
-    if (tab && !TABS.includes(path)) { const i = after ? TABS.indexOf(after) : -1; i >= 0 ? TABS.splice(i + 1, 0, path) : TABS.push(path); }
-    if (inMenu && !MENU_EXTRA.includes(path)) MENU_EXTRA.push(path);
-  }
-  // ---------- ramka strony działu: menu boczne, ścieżka, nagłówek zakładki; na telefonie nagłówek działu i menu dolne ----------
-  // Zakładka: [klucz, nazwa, grupa w menu bocznym (opcjonalnie), krótka nazwa do menu dolnego (opcjonalnie)].
-  const IC = {
-    kosz: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M9 7V4h6v3"/>',
-    harmonogram: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
-    serwisy: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
-    odczyty: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-4M12 5v1"/>',
-    rozliczenia: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
-    oferty: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-    rentownosc: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
-    ekipy: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6 6 0 0 1 3.5 5.5"/>',
-    budynki: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M10 21v-3h4v3"/>',
-    urzadzenia: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M10 7h4M9 12h6v4H9z"/>',
-    sprzet: '<rect x="3" y="8" width="18" height="12" rx="2"/><path d="M9 8V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V8M3 13h18M11 13v2h2v-2"/>',
-    reklamacje: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
-    kalkulacje: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/>',
-    eksport: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
-    historia: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    kursy: '<path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zM8 7h8"/>',
-    admin: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
-    postep: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
-    rozmowy: '<path d="M21 16.5v3a2 2 0 0 1-2.2 2 19.5 19.5 0 0 1-8.5-3 19 19 0 0 1-5.8-5.8 19.5 19.5 0 0 1-3-8.6A2 2 0 0 1 3.5 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.7a2 2 0 0 1-.5 2.1L7.5 9.8a15.5 15.5 0 0 0 5.8 5.8l1.3-1.3a2 2 0 0 1 2.1-.4c.8.3 1.8.6 2.7.7a2 2 0 0 1 1.6 1.9z"/>',
-    faktura: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h4"/>',
-    czat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01"/>',
-    megafon: '<path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>',
-    zgloszenia: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/>',
-    integracja: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    zlecenia: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
-    pulpit: '<path d="M3 14a9 9 0 0 1 18 0"/><path d="M12 14l4-4M3 18h18"/>',
-    stany: '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>', dokumenty: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13h6M9 17h6"/>',
-    dostawcy: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', magazyny: '<path d="M3 21V9l9-6 9 6v12"/><path d="M8 21v-6h8v6"/>',
-    kartoteka: '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17a3.5 3.5 0 0 1 7 0M14 10h4M14 14h4"/>',
-    nieobecnosci: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M9 14l6 4M15 14l-6 4"/>', czas: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-    polisy: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>', odnowienia: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
-    przypomnienia: '<path d="M6 9a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 21h4"/>', klienci: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6 6 0 0 1 3.5 5.5"/>',
-    zamowienia: '<path d="M3 4h2l2.4 11h11.2L21 8H6.3"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',
-    produkty: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
-    analityka: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', zakupy: '<path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
-    wyniki: '<path d="M3 20h18M5 16l4-5 4 3 6-8"/>', naleznosci: '<path d="M12 3v14M7 12l5 5 5-5"/><path d="M4 21h16"/>',
-    zobowiazania: '<path d="M12 17V3M7 8l5-5 5 5"/><path d="M4 21h16"/>', przeplywy: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
-    zatwierdz: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>', wiedza: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
-    ai: '<rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
-    wiecej: '<path d="M4 6h16M4 12h16M4 18h16"/>', dot: '<circle cx="12" cy="12" r="3"/>',
-    chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-    up: '<path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>', down: '<path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
-    edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', ok: '<path d="M5 12l5 5L20 7"/>',
-    search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', views: '<path d="M4 6h16M4 12h10M4 18h6"/>', all: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'
-  };
-  const IC_PATH = { rozliczenie: 'wyniki', magazyn: 'stany', faktury: 'faktura', kontrakty: 'rozliczenia', '/command-center': 'pulpit', '/zadania': 'ok', '/wnioski': 'dokumenty', '/akceptacje': 'zatwierdz', '/crm': 'klienci', '/finanse': 'wyniki',
-    '/wiedza': 'wiedza', '/komunikacja': 'czat', '/bi': 'analityka', '/ai-board': 'ai', '/ai-workforce': 'ai', '/karta-wynikow': 'rentownosc',
-    '/ustawienia-ai': 'admin', '/automatyzacje': 'przeplywy', '/bezpieczenstwo': 'polisy', '/konta': 'kartoteka', '/odczyty': 'odczyty',
-    '/moje-serwisy': 'serwisy', '/moje-montaze': 'harmonogram', '/pulpit-wlasciciela': 'wyniki', '/moj-czas': 'czas', '/finanse-firmy': 'naleznosci',
-    '/magazyn': 'stany', '/pracownicy': 'nieobecnosci', '/szkolenia': 'postep' };
-  const icon = (k, cls = 'ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k] || IC[IC_PATH[k]] || IC.dot}</svg>`;
-  function deptFrame(root, title, tabs, active, onTab) {
-    const slug = (location.pathname.match(/^\/dzial\/([a-z-]+)/) || [])[1] || '';
-    const deps = window.MXT.departments ? window.MXT.departments() : [];
-    const dep = deps.find(d => d.slug === slug) || { slug, name: title }, isDept = deps.some(d => d.slug === slug);
-    const cur = tabs.find(t => t[0] === active) || tabs[0] || [active, title];
-    const groups = [];
-    const shown = tabs.filter(t => !t[4]);
-    for (const t of shown) { const g = t[2] || ''; let G = groups.find(x => x.name === g); if (!G) groups.push(G = { name: g, items: [] }); G.items.push(t); }
-    const on = t => t[0] === cur[0];
-    const item = (t, cls, short) => `<button type="button" class="${cls}${on(t) ? ' on' : ''}" data-dtab="${esc(t[0])}"${on(t) ? ' aria-current="page"' : ''}>${icon(t[0])}<span class="ws-l">${esc(short ? t[3] || t[1] : t[1])}</span><span class="ws-badge" data-badge="${esc(t[0])}" hidden></span></button>`;
-    // W każdym dziale: skrót do Pulpitu właściciela (tylko role z dostępem do pulpitu).
-    const ownerLink = isDept && has('owner.dashboard') && ROUTES['/pulpit-wlasciciela']
-      ? `<div class="ws-group ws-owner"><button type="button" class="ws-i" data-go="/pulpit-wlasciciela">${icon('wyniki')}<span class="ws-l">Pulpit właściciela</span></button></div>` : '';
-    const navList = cls => ownerLink + groups.map(g => `<div class="ws-group">${g.name ? `<p class="ws-gname">${esc(g.name)}</p>` : ''}${g.items.map(t => item(t, cls)).join('')}</div>`).join('');
-    const logo = dep.logo ? `<img class="ws-logo" src="${esc(dep.logo.src)}" width="${dep.logo.w}" height="${dep.logo.h}" alt="${esc(dep.logo.alt)}">` : '';
-    // Przełącznik obszaru: najpierw „Firma” (Pulpit właściciela, moduły firmy), potem działy. Bieżące miejsce jest zaznaczone.
-    const onOwner = location.pathname === '/pulpit-wlasciciela', onFirm = !isDept && !onOwner && location.pathname !== '/dzialy';
-    const DEP_IC = { 'podzielniki-i-montaze': 'odczyty', 'sprzedaz-czesci-i-eksport': 'produkty', ubezpieczenia: 'polisy', 'asystent-telefoniczny': 'rozmowy' };
-    const popI = (go, ic, label, isOn) => `<button type="button" class="pop-i${isOn ? ' on' : ''}" data-go="${esc(go)}"${isOn ? ' aria-current="true"' : ''}>${icon(ic, 'ic ic-sm')}<span>${esc(label)}</span>${isOn ? icon('ok', 'ic ic-sm pop-check') : ''}</button>`;
-    const firm = [has('owner.dashboard') && ROUTES['/pulpit-wlasciciela'] ? popI('/pulpit-wlasciciela', 'wyniki', 'Pulpit właściciela', onOwner) : '',
-      allowed(me(), ROUTES['/command-center']) ? popI('/command-center', 'pulpit', 'Centrum firmy i moduły', onFirm) : ''].join('');
-    const switcher = `<div class="ws-switch"><button type="button" class="ws-switch-b" data-pop aria-haspopup="true" aria-expanded="false">
-        <span class="ws-switch-t"><span class="ws-k">${isDept ? 'Dział' : 'Firma'}</span><span class="ws-n">${esc(onOwner ? 'Pulpit właściciela' : dep.name)}</span></span>${icon('chev', 'ic ic-sm')}</button>
-      <div class="pop ws-switch-menu" hidden>
-        ${firm ? `<p class="pop-h">Firma</p>${firm}` : ''}
-        <p class="pop-h">Działy</p>${deps.map(d => popI('/dzial/' + d.slug, DEP_IC[d.slug] || 'all', d.name, d.slug === slug)).join('')}
-        ${popI('/dzialy', 'all', 'Wszystkie działy', location.pathname === '/dzialy')}</div></div>`;
-    // Menu dolne (telefon): do 5 pozycji; przy większej liczbie 4 pierwsze + „Więcej” z pełną listą.
-    const many = shown.length > 5, first = many ? shown.slice(0, 4) : shown, moreOn = many && shown.some(on) && !first.some(on);
-    root.innerHTML = `<div class="ws" data-dept="${esc(slug)}">
-      <aside class="ws-side" aria-label="Menu działu">${logo}${switcher}<nav class="ws-nav" aria-label="Funkcje działu">${navList('ws-i')}</nav></aside>
-      <div class="ws-main">
-        <div class="ws-top"><nav class="ws-crumbs" aria-label="Ścieżka">${isDept ? '<button type="button" data-go="/dzialy">Działy</button><span aria-hidden="true">/</span>' : ''}
-          ${tabs.length > 1 ? `<button type="button" data-dtab-home>${esc(dep.name)}</button><span aria-hidden="true">/</span><b>${esc(cur[1])}</b>` : `<b>${esc(dep.name)}</b>`}</nav></div>
-        <div class="ws-mhead">${logo}${switcher}</div>
-        <div class="ws-content">
-          <header class="ws-head"><div class="ws-head-t"><h1 class="ws-title">${esc(tabs.length > 1 ? cur[1] : dep.name)}</h1><p class="ws-sub" hidden></p></div><div class="ws-actions"></div></header>
-          <div class="mod-body" id="mod-body"><p class="muted loading">Wczytywanie…</p></div>
-        </div>
-      </div>
-      ${shown.length && tabs.length > 1 ? `<nav class="ws-bnav" aria-label="Funkcje działu">${first.map(t => item(t, 'ws-b', true)).join('')}
-        ${many ? `<button type="button" class="ws-b${moreOn ? ' on' : ''}" data-pop aria-haspopup="true" aria-expanded="false">${icon('wiecej')}<span class="ws-l">Więcej</span><span class="ws-badge" data-badge="__more" hidden></span></button>
-        <div class="pop ws-more" role="dialog" aria-label="Wszystkie funkcje działu" hidden><nav class="ws-nav">${navList('ws-i')}</nav></div>` : ''}</nav>` : ''}
-    </div>`;
-    root.querySelectorAll('[data-dtab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.dtab !== cur[0]) onTab(b.dataset.dtab); }));
-    const home = root.querySelector('[data-dtab-home]'); if (home) home.addEventListener('click', () => onTab(tabs[0][0]));
-    root.querySelectorAll('.ws [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
-    return root.querySelector('#mod-body');
-  }
-  // Licznik przy pozycji menu działu (np. serwisy do przydzielenia); tone: warn | danger.
-  function wsBadge(root, key, n, tone = 'warn') {
-    const set = (k, v, t) => root.querySelectorAll(`[data-badge="${k}"]`).forEach(b => { b.hidden = !v; b.textContent = v > 99 ? '99+' : String(v || ''); b.className = 'ws-badge ws-badge-' + t; });
-    set(key, n, tone);
-    // „Więcej” w menu dolnym sumuje liczniki ukrytych tam pozycji.
-    const more = root.querySelector('[data-badge="__more"]');
-    if (more) { let sum = 0, t = 'warn'; root.querySelectorAll('.ws-more [data-badge]').forEach(b => { const inBar = root.querySelector(`.ws-bnav > [data-dtab="${b.dataset.badge}"]`); if (!b.hidden && !inBar) { sum += parseInt(b.textContent, 10) || 0; if (b.classList.contains('ws-badge-danger')) t = 'danger'; } }); set('__more', sum, t); }
-  }
+  // Rejestracja modułów z innych plików (działy, klienci, finanse, wiedza, szkolenia).
+  const register = (path, def) => { ROUTES[path] = def; };
+  const { allowTabs, pickTab, icon, deptFrame, frame, urlParams, wsBadge } = window.MXT_SHELL;   // układ strony i menu: public/shell.js
+  // Wspólna tabela: na telefonie każdy wiersz jest kartą z nazwami kolumn; puste pola („–”) się wtedy nie pokazują.
+  const td = (label, html, cls = '') => { const c = [cls, /^(–|<span class="muted">–<\/span>)?$/.test(String(html).trim()) ? 'td-empty' : ''].filter(Boolean).join(' '); return `<td data-label="${esc(label)}"${c ? ` class="${c}"` : ''}>${html}</td>`; };
+  const ctable = (head, rows, empty, foot) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t === undefined ? h : h.t)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody>${foot || ''}</table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
+
+  // Filtry działają od razu: lista odświeża się po wyborze pola, a na komputerze także w trakcie pisania (na telefonie – „Szukaj” na klawiaturze).
+  const isFilter = f => !!f && f.matches('#mod-body form.toolbar:not([data-save])');
+  document.addEventListener('change', e => {
+    const t = e.target, f = t.form;
+    if (!isFilter(f) || t.name === 'q' || (t.type === 'date' && t.value && t.value < '2000')) return;   // data w trakcie wpisywania ma rok 0002, 0020…
+    f.requestSubmit();
+  });
+  let typing = 0;
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (t.name !== 'q' || !isFilter(t.form) || !matchMedia('(pointer: fine)').matches) return;
+    clearTimeout(typing);
+    typing = setTimeout(() => { if (t.isConnected && !t.closest('.ws-hold')) t.form.requestSubmit(); }, 350);
+  });
+
   // Treść zakładki może podać podtytuł i przyciski nagłówka: <p data-ws-sub> i <div data-ws-actions> (przenoszone do nagłówka).
   function wsHoist(root) {
     const a = root.querySelector('.ws-actions'), s = root.querySelector('.ws-sub');
@@ -1019,13 +866,6 @@
     holder.querySelector('[data-pop]').addEventListener('click', load);
   }
 
-  // Parametry adresu dla ekranu działu. „tab” z linku (powiadomienie, wyszukiwarka) działa raz: usuwany z adresu od razu,
-  // przed wczytaniem danych – inaczej po błędzie wczytywania każde przełączenie zakładki wracałoby do zakładki z linku.
-  function urlParams() {
-    const sp = new URLSearchParams(location.search);
-    if (sp.has('tab')) { const q = new URLSearchParams(sp); q.delete('tab'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '')); }
-    return sp;
-  }
   // Lista ucięta po stronie serwera (domyślna porcja): „Pokazano X z Y” i „Pokaż więcej” – zamiast cichego znikania starszych rekordów.
   function moreBar(host, list, onMore) {
     const total = list && list.length ? Number(list[0].total_count) || 0 : 0;
@@ -1114,33 +954,7 @@
   const firm = v => String(v || '').replace(/sp[óo][łl]ka\s+z\s+ograniczon[ąa]\s+odpowiedzialno[śs]ci[ąa]/gi, 'sp. z o.o.').replace(/sp[óo][łl]ka\s+akcyjna/gi, 'S.A.')
     .replace(/sp[óo][łl]ka\s+komandytowa/gi, 'sp.k.').replace(/sp[óo][łl]ka\s+jawna/gi, 'sp.j.').replace(/^["„”](.+?)["„”](?=\s|$)/, '$1').replace(/\s{2,}/g, ' ').trim();
 
-  window.MXT_UI = { firm, delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
+  window.MXT_UI = { td, ctable, firm, delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, allowTabs, pickTab, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
 
-  // Połączenie kilku modułów w jeden z zakładkami (np. „Agenci AI”). Dawne adresy prowadzą do właściwej zakładki.
-  // parts: [[klucz, nazwa zakładki, dawna ścieżka]] – każda część zachowuje swoje uprawnienie i sposób wyświetlania.
-  function combine(main, title, perm, parts, { admin = false } = {}) {
-    const subs = parts.map(([k, label, p]) => ({ k, label, p, def: ROUTES[p] })).filter(s => s.def);
-    let cur = subs[0].k;
-    async function renderCombo(root, path, alive) {
-      const s0 = subs.find(x => x.p === path);
-      if (path !== main) { if (s0) cur = s0.k; history.replaceState({}, '', main + location.search); }
-      const avail = subs.filter(s => allowed(me(), s.def));
-      const s = avail.find(x => x.k === cur) || avail[0]; cur = s.k;
-      await s.def.render(root, main, alive);
-      if (!alive()) return;
-      const h = root.querySelector('.ws-title'); if (h) h.textContent = title;
-      const crumb = root.querySelector('.ws-crumbs b'); if (crumb) crumb.textContent = title;
-      const body = root.querySelector('#mod-body');
-      if (body && avail.length > 1 && !body.querySelector(':scope > .combo-tabs')) {
-        body.insertAdjacentHTML('afterbegin', `<div class="seg combo-tabs" role="tablist">${avail.map(x => `<button type="button" role="tab" class="seg-b${x.k === cur ? ' seg-on' : ''}" aria-selected="${x.k === cur}" data-combo="${x.k}">${esc(x.label)}</button>`).join('')}</div>`);
-        body.querySelectorAll('[data-combo]').forEach(b => b.addEventListener('click', () => { cur = b.dataset.combo; render(main, root); }));
-      }
-    }
-    for (const s of subs) {
-      ROUTES[s.p] = { title, perm, render: renderCombo, admin };
-      if (s.p !== main) { const i = TABS.indexOf(s.p); if (i >= 0) TABS.splice(i, 1); const j = MENU_EXTRA.indexOf(s.p); if (j >= 0) MENU_EXTRA.splice(j, 1); }
-    }
-  }
-
-  window.MXT_MODULES = { routes: ROUTES, render, menu, register, combine };
+  window.MXT_MODULES = { routes: ROUTES, render, allowed, register };
 })();

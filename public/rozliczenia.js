@@ -1,8 +1,7 @@
 'use strict';
-// Rozliczenie projektów – zakładka działu Ciepłomierze i podzielniki (nad „Faktury”).
-// Lista: projekty z przychodem netto, kosztami, zyskiem i marżą; wyszukiwanie, status, sortowanie – podsumowanie przelicza się od razu.
-// Panel projektu: KPI, koszty wg kategorii (z budżetem), fakturowanie i płatności, wynik w czasie, zestawienie finansowe z dokumentami.
-// Liczby z serwera (lib/erp/projekt.js) – te same co w karcie projektu, kontraktach, rentowności i fakturach.
+// Projekty działu Ciepłomierze i podzielniki – jedna lista (dawne „Rozliczenie projektów” i „Kontrakty”): status, wartość umowy,
+// a dla ról finansowych także przychód netto, koszty, zysk i marża. Kliknięcie otwiera rozliczenie projektu (bez finansów – kartę projektu).
+// Liczby z serwera (lib/erp/projekt.js) – te same co w karcie projektu i fakturach.
 (() => {
   const U = () => window.MXT_UI, B = () => window.MXT_BIZ;
   const esc = v => U().esc(v), api = (...a) => U().api(...a), chip = (a, b) => U().chip(a, b), fd = v => U().fd(v);
@@ -17,47 +16,71 @@
   const SORT = [['nowe', 'Najnowsze'], ['zysk', 'Największy zysk'], ['marza', 'Najniższa marża'], ['przychod', 'Największy przychód']];
 
   async function tab(body, reload, alive) {
-    const sp = U().urlParams(); if (sp.get('p')) st.sel = sp.get('p');
-    if (st.sel) return panel(body, reload, alive);
-    const list = await api('d1/rozliczenie-projektow');
+    const fin = U().has('finance.view'), sp = U().urlParams(); if (fin && sp.get('p')) st.sel = sp.get('p');
+    if (fin && st.sel) return panel(body, reload, alive);
+    const list = await api('d1/kontrakty');
     if (!alive()) return;
-    body.innerHTML = `<p data-ws-sub>Przychód netto, koszty i zysk każdego projektu – liczone na bieżąco z faktur, materiałów i czasu pracy</p>
+    body.innerHTML = `<p data-ws-sub>${fin ? 'Przychód netto, koszty i zysk liczone na bieżąco z faktur, materiałów i czasu pracy' : 'Umowy działu i postęp montaży'}</p>
+      <div data-ws-actions hidden>${U().has('export.xlsx') ? '<a class="btn btn-secondary" href="/api/eksport/d1/kontrakty" download>Excel</a>' : ''}<button type="button" class="btn btn-primary" id="k-new">Nowy projekt</button></div>
       <div class="rp-bar">
         <label class="visually-hidden" for="rp-q">Szukaj projektu</label><input id="rp-q" type="search" class="rp-search" placeholder="Szukaj: numer, nazwa, klient" value="${esc(st.q)}" autocomplete="off">
         <div class="hs-chips rp-st" role="group" aria-label="Status">${FILT.map(([k, v]) => `<button type="button" class="hs-chip${st.status === k ? ' hs-on' : ''}" data-st="${k}" aria-pressed="${st.status === k}">${v}</button>`).join('')}</div>
-        <label class="visually-hidden" for="rp-sort">Sortuj</label><select id="rp-sort" class="select-sm">${SORT.map(([k, v]) => `<option value="${k}"${st.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        ${fin ? `<label class="visually-hidden" for="rp-sort">Sortuj</label><select id="rp-sort" class="select-sm">${SORT.map(([k, v]) => `<option value="${k}"${st.sort === k ? ' selected' : ''}>${v}</option>`).join('')}</select>` : ''}
       </div>
-      <section class="rp-kpis" id="rp-kpis"></section>
-      <section class="panel rp-list-p"><div class="rp-list" id="rp-list" role="list"></div></section>`;
+      ${fin ? '<section class="rp-kpis" id="rp-kpis"></section>' : ''}
+      <section class="panel" id="rp-list"></section>`;
+    const td = (l, html, cls) => `<td data-label="${l}"${cls ? ` class="${cls}"` : ''}>${html}</td>`, num = 'class="num"';
     const draw = () => {
       const f = st.q.toLowerCase();
       let rows = list.filter(x => st.status === 'wszystkie' ? true : st.status === 'aktywne' ? ['w_realizacji', 'oferta'].includes(x.status) : ['zakonczony', 'rozliczony'].includes(x.status))
         .filter(x => !f || [x.number, x.title, x.customer_name].join(' ').toLowerCase().includes(f));
-      const key = { zysk: x => -x.money.marza, marza: x => x.money.marza_pct == null ? 1e9 : x.money.marza_pct, przychod: x => -x.money.przychod }[st.sort];
+      const key = fin && { zysk: x => -x.marza, marza: x => x.marza_pct == null ? 1e9 : x.marza_pct, przychod: x => -x.przychod }[st.sort];
       if (key) rows = [...rows].sort((a, b) => key(a) - key(b));
-      // Podsumowanie wybranych projektów – przelicza się przy każdej zmianie filtra.
-      const sum = k => rows.reduce((s, x) => s + x.money[k], 0), P = sum('przychod'), K = sum('koszt'), Z = P - K;
-      body.querySelector('#rp-kpis').innerHTML = kpi('Przychód netto', pln(P), `${rows.length} ${rows.length === 1 ? 'projekt' : 'projektów'}`)
-        + kpi('Koszty', pln(K), 'faktury, materiały, robocizna') + kpi('Zysk', pln(Z), '', Z < 0 ? 'neg' : 'pos') + kpi('Marża', P > 0 ? pct(Z / P * 100) : '–', 'zysk / przychód netto', P > 0 ? tone(Z / P * 100) : '');
-      const maxAbs = Math.max(1, ...rows.map(x => Math.max(x.money.przychod, x.money.koszt)));
-      body.querySelector('#rp-list').innerHTML = rows.length ? rows.map(x => { const m = x.money;
-        return `<button type="button" class="rp-row" data-p="${esc(x.id)}" role="listitem">
-          <span class="rp-name"><b>${esc(x.number)}</b> <span class="rp-title">${esc(x.title)}</span>
-            <span class="rp-sub">${esc(window.MXT_UI.firm(x.customer_name) || 'bez klienta')} · ${chip(ST_CLS[x.status], ST[x.status] || x.status)}${x.value_net ? ` · umowa ${esc(pln(x.value_net))}` : ''}</span></span>
-          <span class="rp-num"><span class="rp-l">Przychód</span>${esc(pln(m.przychod))}</span>
-          <span class="rp-num"><span class="rp-l">Koszty</span>${esc(pln(m.koszt))}</span>
-          <span class="rp-num rp-z ${m.marza < 0 ? 'neg' : 'pos'}"><span class="rp-l">Zysk</span>${esc(pln(m.marza))}</span>
-          <span class="rp-m"><span class="rp-mp ${tone(m.marza_pct)}">${esc(pct(m.marza_pct))}</span>
-            <span class="rp-bars" aria-hidden="true"><i class="rb-rev" data-w="${Math.round(m.przychod / maxAbs * 100)}"></i><i class="rb-cost" data-w="${Math.round(m.koszt / maxAbs * 100)}"></i></span></span>
-        </button>`; }).join('') : `<p class="empty-inline">${list.length ? 'Brak projektów dla wybranych filtrów.' : 'Brak projektów. Projekt (kontrakt) dodasz w zakładce Kontrakty.'}</p>`;
-      body.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => { st.sel = b.dataset.p; st.lf = ''; st.lq = ''; reload(); }));
+      if (fin) {   // podsumowanie wybranych projektów – przelicza się przy każdej zmianie filtra
+        const sum = k => rows.reduce((s, x) => s + x[k], 0), P = sum('przychod'), K = sum('koszt'), Z = P - K;
+        body.querySelector('#rp-kpis').innerHTML = kpi('Przychód netto', pln(P), `${rows.length} ${rows.length === 1 ? 'projekt' : 'projektów'}`)
+          + kpi('Koszty', pln(K), 'faktury, materiały, robocizna') + kpi('Zysk', pln(Z), '', Z < 0 ? 'neg' : 'pos') + kpi('Marża', P > 0 ? pct(Z / P * 100) : '–', 'zysk / przychód netto', P > 0 ? tone(Z / P * 100) : '');
+      }
+      body.querySelector('#rp-list').innerHTML = rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr><th>Projekt</th><th>Status</th><th ${num}>Umowa</th>${fin ? `<th ${num}>Przychód</th><th ${num}>Koszty</th><th ${num}>Zysk</th><th ${num}>Marża</th>` : ''}<th ${num}>Montaże</th></tr></thead><tbody>${rows.map(x => `<tr class="rp-row" data-p="${esc(x.id)}">
+        ${td('Projekt', `<button type="button" class="linkish"><b>${esc(x.number)}</b> ${esc(x.title)}</button><div class="muted small">${esc(U().firm(x.customer_name) || 'bez klienta')}${x.document_id ? ' · ' + B().pdfLink('/api/dokumenty/' + x.document_id + '/plik', 'umowa') : ''}</div>`, 'td-wide')}
+        ${td('Status', `<label class="visually-hidden" for="ks-${x.id}">Status</label><select class="status-select" id="ks-${x.id}" data-ks="${x.id}">${Object.entries(ST).map(([s, v]) => `<option value="${s}"${s === x.status ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
+        ${td('Umowa', x.value_net > 0 ? esc(pln(x.value_net)) + (fin && x.do_zafakturowania ? `<div class="muted small">do faktury ${esc(pln(x.do_zafakturowania))}</div>` : '') : `<button type="button" class="linkish" data-kval="${x.id}">Uzupełnij wartość</button>`, 'num')}
+        ${fin ? td('Przychód', esc(pln(x.przychod)), 'num') + td('Koszty', esc(pln(x.koszt)), 'num') + td('Zysk', `<b${x.marza < 0 ? ' class="txt-danger"' : ''}>${esc(pln(x.marza))}</b>`, 'num') + td('Marża', `<span class="rp-mp ${tone(x.marza_pct)}">${esc(pct(x.marza_pct))}</span>`, 'num') : ''}
+        ${td('Montaże', `${esc(x.installations_done)}/${esc(x.installations)}`, 'num')}</tr>`).join('')}</tbody></table></div>`
+        : `<p class="empty-inline">${list.length ? 'Brak projektów dla wybranych filtrów.' : 'Brak projektów. Dodaj pierwszy przyciskiem „Nowy projekt”.'}</p>`;
     };
     draw();
+    const box = body.querySelector('#rp-list');
+    box.addEventListener('click', e => {
+      if (e.target.closest('select, a, label')) return;
+      const v = e.target.closest('[data-kval]'), r = e.target.closest('[data-p]');
+      if (v) return valueForm(list.find(x => x.id === v.dataset.kval), reload);
+      if (!r) return;
+      if (!fin) return window.MXT_PROJEKT.open(r.dataset.p, reload);
+      st.sel = r.dataset.p; st.lf = ''; st.lq = ''; reload(); window.scrollTo(0, 0);
+    });
+    box.addEventListener('change', async e => {
+      const id = e.target.dataset.ks; if (!id) return;
+      try { await api('d1/kontrakty/' + id, { status: e.target.value }, 'PATCH'); list.find(x => x.id === id).status = e.target.value; U().toast('Status projektu zmieniony.'); } catch (x) { U().toast(x.message); reload(); }
+    });
     const q = body.querySelector('#rp-q');
     q.addEventListener('input', () => { st.q = q.value; draw(); });
     body.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => {
       st.status = b.dataset.st; body.querySelectorAll('[data-st]').forEach(x => { x.classList.toggle('hs-on', x === b); x.setAttribute('aria-pressed', x === b); }); draw(); }));
-    body.querySelector('#rp-sort').addEventListener('change', e => { st.sort = e.target.value; draw(); });
+    if (fin) body.querySelector('#rp-sort').addEventListener('change', e => { st.sort = e.target.value; draw(); });
+    body.querySelector('#k-new').addEventListener('click', () => projectForm(reload).catch(e => U().toast(e.message)));
+  }
+  function valueForm(k, reload) {
+    U().modal('Wartość umowy ' + k.number, `<p class="muted">${esc(k.title)}</p>${U().field('kv-v', 'Wartość umowy netto (PLN)', '<input id="kv-v" name="value_net" type="number" min="0.01" step="0.01" inputmode="decimal" required>')}
+      <p class="muted small">Od tej kwoty liczy się, ile zostało do zafakturowania. Pozostałe dane zmienisz w karcie projektu → Ustawienia projektu.</p>`,
+    { submit: 'Zapisz', onSubmit: async f => { await api('d1/kontrakty/' + k.id, { value_net: U().val(f, 'value_net'), updated_at: k.updated_at }, 'PATCH'); U().toast('Wartość umowy zapisana.'); reload(); } });
+  }
+  async function projectForm(reload) {
+    const cust = await api('klienci'), field = U().field, val = U().val;
+    U().modal('Nowy projekt', `${field('k-c', 'Klient', `<select id="k-c" name="customer_id" required>${B().opts(cust, null, c => c.name, c => c.id, '– wybierz klienta –')}</select>`)}
+      ${field('k-t', 'Nazwa projektu', '<input id="k-t" name="title" required maxlength="200" placeholder="np. Wymiana podzielników – Słoneczna 12">')}
+      <div class="field-row">${field('k-v', 'Wartość netto (PLN)', '<input id="k-v" name="value_net" type="number" min="0" step="0.01">')}${field('k-s', 'Początek', '<input id="k-s" name="start_date" type="date">')}${field('k-e', 'Koniec', '<input id="k-e" name="end_date" type="date">')}</div>`,
+    { submit: 'Dodaj projekt', onSubmit: async f => { await api('d1/kontrakty', { customer_id: val(f, 'customer_id'), title: val(f, 'title'), value_net: val(f, 'value_net'), start_date: val(f, 'start_date'), end_date: val(f, 'end_date') }); U().toast('Projekt dodany.'); reload(); } });
   }
   const kpi = (l, v, sub, t) => `<div class="rp-kpi${t ? ' rp-' + t : ''}"><span class="rp-kl">${esc(l)}</span><b>${esc(v)}</b>${sub ? `<span class="rp-ks">${esc(sub)}</span>` : ''}</div>`;
 
@@ -138,7 +161,7 @@
     body.querySelector('#rp-back').addEventListener('click', back);
     body.querySelector('#rp-add').addEventListener('click', () => B().financeForm({ department_id: DEP, project_id: d.id }, reload));
     body.querySelector('#rp-imp').addEventListener('click', () => window.MXT_FV.importDialog(DEP, reload, { project_id: d.id, project_label: d.number + ' – ' + d.title }));
-    body.querySelector('#rp-card').addEventListener('click', () => window.MXT_PROJEKT && window.MXT_PROJEKT.open(d.id, reload));
+    body.querySelector('#rp-card').addEventListener('click', () => window.MXT_PROJEKT.open(d.id, reload));
   }
 
   window.MXT_ROZL = { tab, open: id => { st.sel = id; } };

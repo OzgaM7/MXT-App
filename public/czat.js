@@ -205,5 +205,5 @@
     else await messenger(inner, alive, rerender);
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Komunikator', perm: 'chat.use', render: hubPage, topbar: true });   // otwierany z górnego paska (public/app.js), bez pozycji w menu
+  window.MXT_MODULES.register(PATH, { title: 'Komunikator', perm: 'chat.use', render: hubPage });   // otwierany z górnego paska (public/app.js), bez pozycji w menu
 })();

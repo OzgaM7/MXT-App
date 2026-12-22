@@ -1,8 +1,8 @@
 // Service worker MXT: zapamiętuje pliki aplikacji, żeby działała jak zainstalowana (PWA), i pokazuje powiadomienia push.
 // Zapytania /api/* zawsze idą do serwera (bez cache).
-const CACHE = 'mxt-v59';
-const SHELL = ['/', '/app.css', '/app.js', '/modules.js', '/biznes.js', '/dzial1.js', '/dzial2.js', '/szkolenia.js', '/etap4.js', '/czat.js', '/konta.js', '/teren.js', '/serwisy.js', '/odczyty.js', '/montaze-import.js', '/asystent.js', '/ghost.js', '/erp-operacje.js', '/erp-magazyn.js', '/erp-pracownicy.js', '/erp-ubezpieczenia.js', '/erp-czesci.js', '/erp-finanse.js', '/faktury.js', '/rozliczenia.js', '/powierzony.js',
-  '/logo.png', '/logos/podzielniki.png', '/logos/express-parts.png', '/logos/ubezpieczenia.png', '/logos/asystent-telefoniczny.png', '/logos/ghost.webp', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
+// Listę plików i skrót wersji wstawia serwer (lib/statyczne.js), więc każde wydanie ma własną, spójną pamięć.
+const CACHE = 'mxt-v60-__WERSJA__';
+const SHELL = ['/', /*PLIKI*/, '/logo.png', '/logos/podzielniki.png', '/logos/express-parts.png', '/logos/ubezpieczenia.png', '/logos/asystent-telefoniczny.png', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,10 +20,12 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(e.request).catch(() => caches.match('/')));
     return;
   }
-  // Pliki statyczne: z pamięci, w tle odświeżane z sieci.
+  // Pliki z wersją w adresie i czcionki się nie zmieniają: z pamięci. Pozostałe (loga, ikony): z pamięci, w tle odświeżane z sieci.
+  const fixed = url.searchParams.has('v') || url.pathname.endsWith('.woff2');
   e.respondWith(caches.match(e.request).then(hit => {
+    if (hit && fixed) return hit;
     const net = fetch(e.request).then(r => {
-      if (r.ok) caches.open(CACHE).then(c => c.put(e.request, r.clone()));
+      if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return r;
     }).catch(() => hit);
     return hit || net;

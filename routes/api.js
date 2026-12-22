@@ -301,11 +301,6 @@ r.post('/security/agents-stop', requirePerm('security.audit'), wrap(async (req, 
 }));
 
 // ---------- warstwa AI (etap 2): routes/ai.js ----------
-// Zgodność z etapem 1: /api/ai-settings = skrót Ustawień AI (tylko administratorzy).
-r.get('/ai-settings', requirePerm('ai.settings'), wrap(async (req, res) => {
-  const q = await pool.query(`SELECT a.id, s.display_name, s.model, s.is_active FROM agents a JOIN agent_settings s ON s.agent_id = a.id ORDER BY a.sort_order`);
-  res.json({ agents: q.rows });
-}));
 r.use('/ai', require('./ai'));
 
 // ---------- ERP: rejestr zleceń, projekty, lokale, urządzenia, odczyty per urządzenie, magazyn, pracownicy ----------

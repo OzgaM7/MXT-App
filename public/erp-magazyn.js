@@ -12,17 +12,16 @@
   const WK = { glowny: 'Główny', samochod: 'Samochód serwisowy', punkt: 'Punkt sprzedaży', inny: 'Inny' };
   const DEPT = { '': 'Wspólne', 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części' };
   const VEH = { '': '–', osobowe: 'Osobowe', ciezarowe: 'Ciężarowe', uniwersalne: 'Uniwersalne' };
-  const TABS = [['stany', 'Stany i pozycje', 'Magazyn', 'Stany'], ['dokumenty', 'Dokumenty', 'Magazyn'], ['zakupy', 'Zamówienia zakupu', 'Zakupy', 'Zakupy'], ['dostawcy', 'Dostawcy', 'Zakupy'], ['magazyny', 'Magazyny', 'Ustawienia']];
+  const TABS = [['stany', 'Stany', [['stany', 'Pozycje'], ['magazyny', 'Magazyny']]], ['dokumenty', 'Dokumenty'], ['zakupy', 'Zakupy', [['zakupy', 'Zamówienia'], ['dostawcy', 'Dostawcy']]]];
   const zakupy = (...a) => window.MXT_CZESCI.zakupy(...a);
-  const td = (label, html, cls) => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
-  const ctable = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
+  const { td, ctable } = window.MXT_UI;
   let tab = 'stany';
   const st = { q: '', rodzaj: '', dzial: '', ponizej: '', drodzaj: '', limit: '', dlimit: '' };
 
   async function page(root, path, alive) {
     const sp = U().urlParams();
-    if (sp.get('tab') && TABS.some(t => t[0] === sp.get('tab'))) tab = sp.get('tab');
-    const body = U().deptFrame(root, 'Magazyn', TABS, tab, t => { tab = t; reload(); });
+    tab = U().pickTab(TABS, sp.get('tab'), tab);
+    const body = U().deptFrame(root, 'Magazyn firmy', TABS, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     const panel = document.createElement('div'); panel.className = 'mod-body';
     await ({ stany, dokumenty, zakupy, dostawcy, magazyny }[tab])(panel, reload, alive);
@@ -44,7 +43,7 @@
     body.innerHTML = `<p data-ws-sub>${items.length} pozycji · wartość zapasu ${esc(pln(value))}${low ? ` · ${low} poniżej minimum` : ''}</p>
       <div data-ws-actions hidden>${manage ? `<button type="button" class="btn btn-secondary" data-doc="PZ">Przyjęcie (PZ)</button><button type="button" class="btn btn-secondary" data-doc="RW">Wydanie (RW)</button>` : ''}
         ${manage || purch ? '<button type="button" class="btn btn-primary" id="it-new">Nowa pozycja</button>' : ''}</div>
-      <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Indeks, nazwa, nr katalogowy, zamiennik, producent" value="${esc(st.q)}">
+      <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" enterkeyhint="search" class="select-sm" placeholder="Indeks, nazwa, nr katalogowy, zamiennik, producent" value="${esc(st.q)}">
         <label class="visually-hidden" for="sk">Rodzaj</label><select id="sk" name="rodzaj" class="select-sm"><option value="">Każdy rodzaj</option>${Object.entries(KIND).map(([k, v]) => `<option value="${k}"${st.rodzaj === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="visually-hidden" for="sd">Dział</label><select id="sd" name="dzial" class="select-sm"><option value="">Wszystkie działy</option>${Object.entries(DEPT).filter(([k]) => k).map(([k, v]) => `<option value="${k}"${st.dzial === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="toggle"><input type="checkbox" name="ponizej"${st.ponizej ? ' checked' : ''}> Poniżej minimum</label>
@@ -139,6 +138,7 @@
     const items = await api('magazyn/pozycje'), sup = kind === 'PZ' ? await api('magazyn/dostawcy').catch(() => []) : [];
     const act = (whs || await api('magazyn/magazyny')).filter(w => w.is_active);
     const orderSel = ['RW', 'ZW'].includes(kind) ? await api('d1/zlecenia?status=otwarte').then(d => d.rows.filter(o => o.type !== 'odczyt')).catch(() => []) : [];
+    const LINES = Array.from({ length: 12 }, (_, i) => i);
     const line = i => `<div class="field-row is-line">${field('df-i' + i, i ? 'Pozycja ' + (i + 1) : 'Pozycja', `<select id="df-i${i}" name="item${i}"${i ? '' : ' required'}><option value="">– wybierz –</option>${items.map(x => `<option value="${esc(x.id)}">${esc(x.sku + ' · ' + x.name + ' (wolne ' + num(x.free) + ')')}</option>`).join('')}</select>`)}
       ${kind === 'INW' ? field('df-c' + i, 'Stan policzony', `<input id="df-c${i}" name="cnt${i}" type="number" min="0" step="0.001"${i ? '' : ' required'}>`) : field('df-q' + i, 'Ilość', `<input id="df-q${i}" name="qty${i}" type="number" min="0.001" step="0.001"${i ? '' : ' required'}>`)}
       ${kind === 'PZ' ? field('df-p' + i, 'Cena zakupu netto', `<input id="df-p${i}" name="price${i}" type="number" min="0" step="0.01"${i ? '' : ' required'}>`) : ''}
@@ -150,10 +150,10 @@
         ${kind === 'PZ' ? field('df-sup', 'Dostawca', `<select id="df-sup" name="sup"><option value="">– wybierz –</option>${sup.filter(s => s.is_active).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>`) : ''}
         ${['RW', 'ZW'].includes(kind) ? field('df-o', 'Zlecenie', `<select id="df-o" name="ord" required><option value="">– wybierz –</option>${orderSel.map(o => `<option value="${o.type === 'montaz' ? 'installation' : 'service_order'}:${esc(o.id)}">${esc((o.type === 'montaz' ? 'Montaż ' : 'Serwis ') + o.number + ' – ' + (o.object_name || ''))}</option>`).join('')}</select>`) : ''}</div>
       ${kind === 'PZ' ? `<div class="field-row">${field('df-inv', 'Faktura dostawcy', '<input id="df-inv" name="inv" maxlength="60">')}${field('df-due', 'Termin płatności', `<input id="df-due" name="due" type="date" value="${due}">`)}</div>` : ''}
-      ${[0, 1, 2, 3].map(line).join('')}
+      ${LINES.map(line).join('')}
       ${field('df-n', 'Uwagi', '<input id="df-n" name="note" maxlength="1000">')}`,
     { submit: 'Zatwierdź dokument', wide: true, onSubmit: async f => {
-      const lines = [0, 1, 2, 3].map(i => ({ item_id: val(f, 'item' + i), qty: val(f, 'qty' + i), counted: val(f, 'cnt' + i), unit_cost: val(f, 'price' + i), unit_price: val(f, 'sale' + i) || null }))
+      const lines = LINES.map(i => ({ item_id: val(f, 'item' + i), qty: val(f, 'qty' + i), counted: val(f, 'cnt' + i), unit_cost: val(f, 'price' + i), unit_price: val(f, 'sale' + i) || null }))
         .filter(l => l.item_id && (kind === 'INW' ? l.counted !== '' : l.qty));
       const b = { kind, warehouse_id: val(f, 'wh'), to_warehouse_id: val(f, 'to') || null, supplier_id: val(f, 'sup') || null, invoice_no: val(f, 'inv') || '', due_date: val(f, 'due') || null, note: val(f, 'note'), lines };
       if (['RW', 'ZW'].includes(kind)) [b.related_type, b.related_id] = val(f, 'ord').split(':');
@@ -234,5 +234,5 @@
   }
 
   window.MXT_MAGAZYN = { itemCard, docForm, itemForm };
-  window.MXT_MODULES.register(PATH, { title: 'Magazyn', perm: 'stock.view', render: page, ws: true }, { menu: true });
+  window.MXT_MODULES.register(PATH, { title: 'Magazyn firmy', perm: 'stock.view', render: page });
 })();

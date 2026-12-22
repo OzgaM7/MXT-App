@@ -37,12 +37,11 @@
         ${kpi('W ciągu 30 dni', sum.w_30_dni, 'blue', 'najblizsze')}${kpi('Bez osoby odpowiedzialnej', sum.bez_osoby, 'warn', 'aktywne')}
         ${kpi('Wykonane w tym miesiącu', sum.wykonane_w_miesiacu, 'ok')}${kpi('Obiekty aktywne', sum.aktywne, 'neutral', 'aktywne')}</section>
       <div class="seg seg-wrap" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.widok === k ? ' seg-on' : ''}" data-view="${k}" role="tab" aria-selected="${st.widok === k}">${v}</button>`).join('')}</div>
-      <form class="toolbar" id="rf"><label class="visually-hidden" for="rq">Szukaj</label><input id="rq" name="q" class="select-sm" placeholder="Szukaj: budynek, adres, miasto, klient" value="${esc(st.q)}">
+      <form class="toolbar" id="rf"><label class="visually-hidden" for="rq">Szukaj</label><input id="rq" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: budynek, adres, miasto, klient" value="${esc(st.q)}">
         <label class="visually-hidden" for="ro">Osoba</label><select id="ro" name="osoba" class="select-sm"><option value="">Każda osoba</option><option value="brak"${st.osoba === 'brak' ? ' selected' : ''}>Bez osoby</option>${opt(people, st.osoba, p => (p.full_name || p.login) + ' (' + p.obiekty + ')', p => p.id)}</select>
         <label class="visually-hidden" for="rz">Zakres</label><select id="rz" name="zakres" class="select-sm"><option value="">Każdy zakres</option>${Object.entries(SCOPE).map(([k, v]) => `<option value="${k}"${st.zakres === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="r-new">Dodaj obiekt</button>
-        <a class="btn btn-secondary btn-sm btn-xl" href="/api/odczyty/eksport" download>Eksport do Excela</a>
-        ${U().has('readings.admin') ? '<button type="button" class="btn btn-ghost btn-sm" id="r-set">Przypomnienia</button>' : ''}</form>
+        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
+      <div data-ws-actions hidden>${U().has('readings.admin') ? '<button type="button" class="btn btn-secondary" id="r-set">Przypomnienia</button>' : ''}<a class="btn btn-secondary" href="/api/odczyty/eksport" download>Excel</a><button type="button" class="btn btn-primary" id="r-new">Dodaj obiekt</button></div>
       <p class="muted small">Przypomnienie przychodzi ${esc(days(sum.remind_days))} przed terminem (albo z wyprzedzeniem ustawionym przy obiekcie) do osoby odpowiedzialnej; po terminie także do kierownika.</p>
       <section class="panel">${list.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr><th>Obiekt</th><th>Zakres</th><th>Ostatni odczyt</th><th>Kolejny termin</th><th>Odpowiedzialny</th><th></th></tr></thead><tbody>
         ${list.map(s => `<tr class="${s.is_active ? '' : 'row-off'}">
@@ -193,5 +192,5 @@
   // Nowy obiekt do odczytów (harmonogram) spoza zakładki Odczyty.
   const newObject = async after => { const [sum, people] = await Promise.all([api('odczyty/podsumowanie'), api('odczyty/osoby')]); return objectForm(null, people, sum, after); };
   window.MXT_ODCZYTY = { tab, newObject };
-  window.MXT_MODULES.register('/odczyty', { title: 'Odczyty', perm: 'readings.manage', render: page }, { tab: true });
+  window.MXT_MODULES.register('/odczyty', { title: 'Odczyty', perm: 'readings.manage', render: page });
 })();

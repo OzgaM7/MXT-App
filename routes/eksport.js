@@ -162,7 +162,7 @@ r.get('/d1/:lista', exp, wrap(async (req, res) => {
   const sheets = await LISTS[name](req);
   // Budynki, montaże i kontrakty eksportuje też biuro i kierownik – bez kolumn finansowych.
   if (!can(req.user, 'finance.view')) for (const s of sheets) s.columns = s.columns.filter(c => !FIN_COLS.includes(c.key));
-  const buf = await xlsx.build(sheets, { title: 'MXT – Podzielniki i Montaże – ' + TITLES[name] });
+  const buf = await xlsx.build(sheets, { title: 'MXT – Ciepłomierze i podzielniki – ' + TITLES[name] });
   await audit(req, 'eksport.xlsx', { resource: 'eksport/d1/' + name, details: { zestawienie: TITLES[name], wiersze: sheets.reduce((s, x) => s + x.rows.length, 0),
     filtry: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, String(v).slice(0, 60)])) } });
   xlsx.send(res, buf, 'Podzielniki_' + name);

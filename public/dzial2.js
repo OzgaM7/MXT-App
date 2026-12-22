@@ -8,9 +8,8 @@
   const fd = v => U().fd(v), fdt = v => U().fdt(v), field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), modal = (...a) => U().modal(...a), money = (a, c) => U().money(a, c);
   const pln = n => B().pln(n), table = (...a) => B().table(...a), opts = (...a) => B().opts(...a);
   const DEP = 'sprzedaz-czesci-i-eksport', PATH = '/dzial/' + DEP;
-  const TABS = [['zamowienia', 'Zamówienia', 'Sprzedaż', 'Zamówienia'], ['produkty', 'Produkty i ceny', 'Sprzedaż', 'Produkty'], ['oferty', 'Oferty', 'Sprzedaż'],
-    ['analityka', 'Analityka', 'Analizy', 'Analityka'], ['historia', 'Historia sprzedaży i reklamacji', 'Analizy', 'Historia'],
-    ['kalkulacje', 'Kalkulacje wielowalutowe', 'Eksport', 'Kalkulacje'], ['eksport', 'Dokumenty eksportowe i celne', 'Eksport', 'Eksport']];
+  const TABS = [['zamowienia', 'Zamówienia', [['zamowienia', 'Zamówienia'], ['oferty', 'Oferty'], ['historia', 'Sprzedaż i reklamacje']]], ['produkty', 'Produkty i ceny'],
+    ['eksport', 'Eksport', [['eksport', 'Dokumenty celne'], ['kalkulacje', 'Kursy i kalkulator']]], ['analityka', 'Analityka']];
   const C = () => window.MXT_CZESCI;
   const zamowienia = (...a) => C().zamowienia(...a), produkty = (...a) => C().produkty(...a), analityka = (...a) => C().analityka(...a);
   const EXP = { faktura_eksportowa: 'Faktura eksportowa (commercial invoice)', specyfikacja_wysylkowa: 'Specyfikacja wysyłkowa (packing list)', dane_celne: 'Dane do zgłoszenia celnego' };
@@ -21,10 +20,9 @@
   async function page(root, path, alive) {
     const sp = U().urlParams();
     // Zamówienia, produkty i analityka wymagają uprawnienia sprzedaży części (backend i tak je sprawdza).
-    const tabs = TABS.filter(t => !['zamowienia', 'produkty', 'analityka'].includes(t[0]) || U().has('parts.sell'));
-    if (sp.get('tab') && tabs.some(t => t[0] === sp.get('tab'))) tab = sp.get('tab');
-    if (!tabs.some(t => t[0] === tab)) tab = tabs[0][0];
-    const body = U().deptFrame(root, 'Sprzedaż części samochodowych', tabs, tab, t => { tab = t; reload(); });
+    const tabs = U().allowTabs(TABS, { zamowienia: 'parts.sell', produkty: 'parts.sell', analityka: 'parts.sell' });
+    tab = U().pickTab(tabs, sp.get('tab'), tab);
+    const body = U().deptFrame(root, 'Części samochodowe', tabs, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     const panel = document.createElement('div'); panel.className = 'mod-body';
     await ({ zamowienia, produkty, analityka, oferty, kalkulacje, eksport, historia }[tab])(panel, reload, alive);
@@ -83,7 +81,7 @@
   async function eksport(body, reload, alive) {
     const [docs, sales, offers] = await Promise.all([api('eksport'), api('sprzedaz'), api('oferty?dzial=' + DEP)]);
     if (!alive()) return;
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="e-new">Nowy dokument</button><span class="muted small">Dokumenty powstają z danych sprzedaży lub oferty i są przechowywane w wersjach.</span></div>
+    body.innerHTML = `<p data-ws-sub>Dokumenty powstają z danych sprzedaży lub oferty i są przechowywane w wersjach</p><div data-ws-actions hidden><button type="button" class="btn btn-primary" id="e-new">Nowy dokument</button></div>
       <section class="panel">${table(['Numer', 'Rodzaj', 'Klient', 'Kraj', 'Incoterms', 'Źródło', 'Utworzono', ''], docs.map(d => `<tr><td class="nowrap"><b>${esc(d.number)}</b></td><td>${esc(EXP[d.kind])}</td><td>${esc(window.MXT_UI.firm(d.customer_name))}</td>
         <td>${esc(d.destination_country || '–')}</td><td>${esc(d.incoterms)}</td><td class="small">${esc(d.sale_number || d.offer_number || '–')}</td><td class="nowrap">${esc(fdt(d.created_at))} · ${esc(d.created_by_login || '')}</td>
         <td>${B().pdfLink('/api/dokumenty/' + d.document_id + '/plik', 'PDF')}</td></tr>`), 'Brak dokumentów eksportowych.')}</section>`;
@@ -118,5 +116,5 @@
     await B().complaintsPanel(body, DEP, reload, { sales });
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Sprzedaż części i eksport', perm: 'departments.view', render: page });
+  window.MXT_MODULES.register(PATH, { title: 'Części samochodowe', perm: 'departments.view', render: page });
 })();

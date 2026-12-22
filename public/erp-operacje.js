@@ -26,8 +26,7 @@
   const monthLabel = m => MON[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4);
   const closeModal = () => { document.getElementById('modal').hidden = true; };
   // Tabela, która na telefonie zamienia się w karty (etykiety kolumn z data-label).
-  const ctable = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
-  const td = (label, html, cls) => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
+  const { td, ctable } = window.MXT_UI;
 
   // ======================= pulpit działu =======================
   const pst = { miesiac: curMonth() };
@@ -40,7 +39,7 @@
       <div data-ws-actions hidden><label class="visually-hidden" for="pu-m">Miesiąc</label><input type="month" id="pu-m" class="select-sm" value="${esc(pst.miesiac)}">
         ${has('employees.manage') ? '<button type="button" class="btn btn-secondary" id="pu-plan">Plan miesiąca</button>' : ''}</div>
       <section class="hm-kpis" aria-label="Zlecenia">
-        ${tile('Aktywne projekty', k.projekty_aktywne, '', '', 'data-gotab="rozliczenia"')}
+        ${tile('Aktywne projekty', k.projekty_aktywne, '', '', 'data-gotab="projekty"')}
         ${tile('Otwarte serwisy', k.serwisy_otwarte, '', '', 'data-zl="serwis"')}
         ${tile('Odczyty w miesiącu', `${k.odczyty_wykonane}/${k.odczyty_zaplanowane + k.odczyty_wykonane}`, '', 'wykonane / wszystkie', '')}
         ${tile('Po terminie', k.po_terminie, 'danger', k.po_terminie ? 'wymaga reakcji' : '', k.po_terminie ? 'data-zl-termin="po_terminie"' : '')}
@@ -62,7 +61,7 @@
       <section class="panel"><h2 class="panel-title">Obciążenie pracowników terenowych</h2>
         ${ctable(['Pracownik', { t: 'Montaże', num: 1 }, { t: 'Otwarte serwisy', num: 1 }, { t: 'Odczyty do miesiąca', num: 1 }, { t: 'Godziny w miesiącu', num: 1 }, 'Dostępność'], d.load.map(x => `<tr>
           ${td('Pracownik', `<b>${esc(x.name)}</b>`)}${td('Montaże', esc(x.montaze), 'num')}${td('Otwarte serwisy', esc(x.serwisy), 'num')}${td('Odczyty', esc(x.odczyty), 'num')}${td('Godziny', esc(String(x.godziny).replace('.', ',')), 'num')}
-          ${td('Dostępność', x.nieobecny ? chip('warn', 'nieobecny dziś') : chip('ok', 'dostępny'))}</tr>`), 'Brak pracowników z funkcją Monter lub Serwisant. Zaznacz funkcje w Ewidencja → Pracownicy.')}</section>
+          ${td('Dostępność', x.nieobecny ? chip('warn', 'nieobecny dziś') : chip('ok', 'dostępny'))}</tr>`), 'Brak pracowników z funkcją Monter lub Serwisant. Zaznacz funkcje w menu Zespół.')}</section>
       ${!f ? '' : `<section class="panel"><h2 class="panel-title">Rentowność projektów</h2>
         ${ctable(['Projekt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }, { t: 'Budżet kosztów', num: 1 }], d.projects.map(p => `<tr>
           ${td('Projekt', `<button type="button" class="linkish" data-proj="${esc(p.id)}">${esc(p.number)}</button><div class="muted small">${esc(p.title)}</div>`)}
@@ -104,7 +103,7 @@
         ${sel('zf-s', 'status', 'Status', [['otwarte', 'Otwarte'], ['', 'Wszystkie statusy'], ...Object.entries(ST)])}
         ${sel('zf-d', 'termin', 'Termin', [['', 'Każdy termin'], ['po_terminie', 'Po terminie'], ['7dni', 'Termin w 7 dni'], ['miesiac', 'W tym miesiącu']])}
         ${sel('zf-r', 'rozliczenie', 'Rozliczenie', [['', 'Rozliczone i nie'], ['do_rozliczenia', 'Do rozliczenia'], ['rozliczone', 'Rozliczone']])}
-        <label class="visually-hidden" for="zf-q">Szukaj</label><input id="zf-q" name="q" class="select-sm" placeholder="Numer, obiekt, adres" value="${esc(zst.q)}">
+        <label class="visually-hidden" for="zf-q">Szukaj</label><input id="zf-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Numer, obiekt, adres" value="${esc(zst.q)}">
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><div class="zl-sv"></div></form>
       <section class="panel">${ctable(['Typ', 'Numer', 'Obiekt', 'Status', 'Termin', 'Wykonawca', 'Projekt', 'Rozliczenie', ''], d.rows.map(x => `<tr class="${x.overdue ? 'row-deny' : ''}">
         ${td('Typ', chip(TYPE_CLS[x.type], TYPES[x.type]))}
@@ -120,8 +119,7 @@
           ${!['rozliczone', 'zamkniete', 'anulowane'].includes(x.status) && (x.type !== 'odczyt' || x.raw_status === 'zaplanowany') ? `<button type="button" class="btn btn-ghost btn-sm" data-assign-p="${esc(x.id)}">Projekt</button>` : ''}`, 'td-actions')}</tr>`),
       'Brak zleceń dla wybranych filtrów.')}</section>`;
     const rows = d.rows, byId = id => rows.find(x => x.id === id);
-    body.querySelectorAll('[data-f]').forEach(s => s.addEventListener('change', () => { zst[s.dataset.f] = s.value; reload(); }));
-    body.querySelector('#zl-f').addEventListener('submit', e => { e.preventDefault(); zst.q = val(e.target, 'q').trim(); reload(); });
+    body.querySelector('#zl-f').addEventListener('submit', e => { e.preventDefault(); body.querySelectorAll('[data-f]').forEach(s => { zst[s.dataset.f] = s.value; }); zst.q = val(e.target, 'q').trim(); reload(); });
     U().savedViews(body.querySelector('.zl-sv'), 'zlecenia', () => ({ ...zst }), p => { for (const k of Object.keys(zst)) zst[k] = typeof p[k] === 'string' ? p[k] : ''; reload(); });
     body.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openOrder(byId(b.dataset.open), reload)));
     body.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => projectCard(b.dataset.proj, reload)));
@@ -235,16 +233,17 @@
   async function issueForm({ project, related_type, related_id, title }, after) {
     const [whs, items] = await Promise.all([api('magazyn/magazyny'), api('magazyn/pozycje?dzial=' + DEP)]);
     const act = whs.filter(w => w.is_active), orders = project ? project.orders.filter(o => o.type !== 'odczyt' && !['rozliczone', 'zamkniete', 'anulowane'].includes(o.status)) : [];
+    const LINES = Array.from({ length: 12 }, (_, i) => i);
     const line = i => `<div class="field-row is-line">${field('is-i' + i, i ? 'Pozycja ' + (i + 1) : 'Materiał', `<select id="is-i${i}" name="item${i}"${i ? '' : ' required'}><option value="">– wybierz –</option>${items.map(x => `<option value="${esc(x.id)}">${esc(x.sku + ' · ' + x.name + ' (wolne: ' + x.free + ' ' + x.unit + ')')}</option>`).join('')}</select>`)}
       ${field('is-q' + i, 'Ilość', `<input id="is-q${i}" name="qty${i}" type="number" min="0.001" step="0.001" inputmode="decimal"${i ? '' : ' required'}>`)}</div>`;
     modal('Wydaj materiał' + (title ? ' – ' + title : project ? ' – ' + project.number : ''), `
       <div class="field-row">${field('is-w', 'Magazyn', `<select id="is-w" name="wh">${act.map(w => `<option value="${esc(w.id)}">${esc(w.code + ' – ' + w.name)}</option>`).join('')}</select>`)}
         ${project ? field('is-o', 'Na co', `<select id="is-o" name="ord"><option value="project">Projekt ${esc(project.number)} (ogólnie)</option>${orders.map(o => `<option value="${o.type === 'montaz' ? 'installation' : 'service_order'}:${esc(o.id)}">${esc(TYPES[o.type] + ' ' + o.number + ' – ' + (o.object_name || ''))}</option>`).join('')}</select>`) : ''}</div>
-      ${[0, 1, 2].map(line).join('')}
+      ${LINES.map(line).join('')}
       ${field('is-n', 'Uwagi', '<input id="is-n" name="note" maxlength="300">')}
       <p class="muted small">Materiał zostaje wydany po średnim koszcie zakupu i trafia do kosztów ${project ? 'projektu' : 'zlecenia'}. Zwrot niewykorzystanego materiału – w module Magazyn (dokument ZW).</p>`,
     { submit: 'Wydaj (RW)', wide: true, onSubmit: async f => {
-      const lines = [0, 1, 2].map(i => ({ item_id: val(f, 'item' + i), qty: val(f, 'qty' + i) })).filter(l => l.item_id && l.qty);
+      const lines = LINES.map(i => ({ item_id: val(f, 'item' + i), qty: val(f, 'qty' + i) })).filter(l => l.item_id && l.qty);
       let rt = related_type, rid = related_id;
       if (project) { const o = val(f, 'ord'); if (o === 'project') { rt = 'project'; rid = project.id; } else [rt, rid] = o.split(':'); }
       const d = await api('magazyn/dokumenty', { kind: 'RW', warehouse_id: val(f, 'wh'), related_type: rt, related_id: rid, project_id: project ? project.id : null, lines, note: val(f, 'note') });

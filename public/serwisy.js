@@ -158,9 +158,9 @@
       <div data-ws-actions hidden>${xl ? `<div class="dd"><button type="button" class="btn btn-secondary btn-icon" data-pop aria-haspopup="true" aria-expanded="false" aria-label="Więcej: eksport" title="Eksport">⋯</button><div class="pop dd-menu" hidden>${xl}</div></div>` : ''}
         <button type="button" class="btn btn-primary ws-fab" id="s-new">${U().icon('plus')}Nowe zlecenie</button></div>
       <nav class="hs-chips" aria-label="Status zleceń">${F.map(([k, l, n]) => `<button type="button" class="hs-chip${st.widok === k ? ' hs-on' : ''}${k === 'do_przydzielenia' && n ? ' hs-warn' : ''}" data-view="${k}" aria-pressed="${st.widok === k}">${l}<span class="hs-n">${esc(n || 0)}</span></button>`).join('')}</nav>
-      <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
+      <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: numer, klient, adres, telefon, opis" value="${esc(st.q)}">
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
-      ${techs.length ? '' : '<p class="notice">Brak serwisantów. Zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
+      ${techs.length ? '' : '<p class="notice">Brak serwisantów. Zaznacz funkcję „Serwisant” przy pracowniku w menu Zespół.</p>'}
       <section class="panel">${list.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Zlecenie</th><th>Miejsce serwisu</th><th>Status</th><th>Serwisant / termin</th><th></th></tr></thead><tbody>
         ${list.map(o => `<tr><td class="nowrap"><button type="button" class="linkish" data-open="${o.id}"><b>${esc(o.number)}</b></button><div class="muted small">otrzymano ${esc(fd(o.received_at))}</div></td>
           <td>${esc(o.client_name || o.contact_name || '–')}<div class="muted small">${esc(addr(o))}${o.contact_phone ? ' · ' + esc(o.contact_phone) : ''}</div>${o.customer_name ? `<div class="muted small">zleceniodawca: <b>${esc(window.MXT_UI.firm(o.customer_name))}</b></div>` : ''}</td>
@@ -192,7 +192,7 @@
     const more = !!(o && (o.due_date || o.contact_email || o.received_at !== today()));
     modal(isNew ? 'Nowe zlecenie serwisowe' : 'Edycja zlecenia ' + o.number, `
       <div class="field-row">${field('o-cust', 'Klient (zleceniodawca)', `<select id="o-cust" name="customer_id" required><option value="">– wybierz z listy Klienci –</option>${custs.map(c => `<option value="${c.id}"${d.customer_id === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>`)}
-        <div class="field"><span class="flabel">&nbsp;</span><button type="button" class="btn btn-ghost btn-sm" id="o-newc">Nowy klient w CRM</button></div></div>
+        <div class="field"><button type="button" class="btn btn-secondary" id="o-newc">Nowy klient</button></div></div>
       <fieldset class="o-site"><legend class="flabel">Miejsce serwisu</legend>
         ${field('o-cl', 'Imię i nazwisko (osoba pod adresem)', `<input id="o-cl" name="client_name" maxlength="200" autocomplete="off" value="${esc(person)}" placeholder="np. Anna Kowalska">`)}
         ${field('o-a', 'Adres serwisu', `<input id="o-a" name="address" required maxlength="300" value="${esc(fullAddr)}" placeholder="np. Leśna 4/12, Zielona Góra">`)}
@@ -239,7 +239,7 @@
     modal('Zlecenie serwisowe ' + o.number, cardHtml(o, base, { office: true }), { wide: true });
     const open = !['zatwierdzone', 'rozliczone', 'zamkniete', 'anulowane'].includes(o.status), assigned = ['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status);
     const assignForm = () => modal(o.assigned_to || o.worker_id ? 'Zmień serwisanta' : 'Przydziel serwisanta', `
-      ${techs.length ? '' : '<p class="notice">Brak serwisantów – zaznacz funkcję „Serwisant” przy pracowniku w Ewidencja → Pracownicy.</p>'}
+      ${techs.length ? '' : '<p class="notice">Brak serwisantów – zaznacz funkcję „Serwisant” przy pracowniku w menu Zespół.</p>'}
       ${field('a-t', 'Serwisant (w nawiasie – otwarte zlecenia)', `<select id="a-t" name="worker_id" required>${techs.map(t => `<option value="${t.id}"${o.worker_id === t.id || (!o.worker_id && o.assigned_to && o.assigned_to === t.user_id) ? ' selected' : ''}>${esc(t.name)} (${t.otwarte})${t.user_login ? '' : ' – bez konta'}</option>`).join('')}</select>`)}
       ${field('a-d', 'Termin wizyty (opcjonalnie)', `<input id="a-d" name="planned_date" type="date" value="${esc(o.planned_date || '')}">`)}
       <p class="muted small">Termin przydziału: ${esc(fd(o.assign_due))}. Pracownik z kontem w aplikacji dostanie powiadomienie i zobaczy zlecenie w „Moje serwisy”.</p>`,
@@ -344,5 +344,5 @@
   // Nowe zlecenie serwisowe spoza zakładki Serwisy (np. „Dodaj zlecenie” we Wszystkich zleceniach).
   const newOrder = async after => orderForm(null, (await api('serwisy/pracownicy')).filter(t => t.is_serwisant), after);
   window.MXT_SERWIS = { officeTab, newOrder };
-  window.MXT_MODULES.register('/moje-serwisy', { title: 'Moje serwisy', perm: 'service.own', render: myPage }, { tab: true });
+  window.MXT_MODULES.register('/moje-serwisy', { title: 'Moje serwisy', perm: 'service.own', render: myPage });
 })();

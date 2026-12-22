@@ -112,13 +112,13 @@
     list = list.map(x => ({ ...x, buildings_done: Math.min(x.buildings_total, Number(x.buildings_done) + pendingFor(x.id).length) }));
     if (!me.installer) {
       body.innerHTML = `<section class="panel"><h2 class="panel-title">Konto nie jest powiązane z pracownikiem</h2>
-        <p>Poproś administratora, aby w module „Konta i role” powiązał Twoje konto z pracownikiem z listy Pracownicy. Potem zobaczysz tu montaże, do których jesteś przydzielony.</p></section>`;
+        <p>Poproś administratora, aby w menu Zespół powiązał Twoje konto z pracownikiem. Potem zobaczysz tu montaże, do których jesteś przydzielony.</p></section>`;
       return;
     }
     body.innerHTML = `${offlineHtml(offAt)}
-      <section class="panel field-me"><div>${me.installer.crew_name ? `<p class="label-sm">Ekipa</p><b>${esc(me.installer.crew_name)}</b>` : `<p class="label-sm">Pracownik</p><b>${esc(me.installer.name)}</b>`}
+      ${me.installer.crew_name || me.team.length > 1 ? `<section class="panel field-me"><div>${me.installer.crew_name ? `<p class="label-sm">Ekipa</p><b>${esc(me.installer.crew_name)}</b>` : `<p class="label-sm">Pracownik</p><b>${esc(me.installer.name)}</b>`}
         ${me.installer.leader ? `<span class="muted small"> · brygadzista: ${esc(me.installer.leader)}</span>` : ''}</div>
-        <div class="field-team">${me.team.map(t => t.phone ? `<a class="chip chip-link" href="tel:${esc(tel(t.phone))}">${esc(t.name)} ☎</a>` : `<span class="chip">${esc(t.name)}</span>`).join('')}</div></section>
+        <div class="field-team">${me.team.map(t => t.phone ? `<a class="chip chip-link" href="tel:${esc(tel(t.phone))}">${esc(t.name)} ☎</a>` : `<span class="chip">${esc(t.name)}</span>`).join('')}</div></section>` : ''}
       <div class="seg" role="tablist" aria-label="Zakres">
         <button type="button" class="seg-b${st.zakres === 'nadchodzace' ? ' seg-on' : ''}" data-z="nadchodzace" role="tab" aria-selected="${st.zakres === 'nadchodzace'}">Do zrobienia</button>
         <button type="button" class="seg-b${st.zakres === 'wszystkie' ? ' seg-on' : ''}" data-z="wszystkie" role="tab" aria-selected="${st.zakres === 'wszystkie'}">Ostatnie 90 dni i plan</button></div>
@@ -229,5 +229,5 @@
   }
 
   window.MXT_TEREN = { net, store, who, hm };   // wspólne z „Moje serwisy”
-  window.MXT_MODULES.register('/moje-montaze', { title: 'Moje montaże', perm: 'field.own', render: page }, { tab: true });
+  window.MXT_MODULES.register('/moje-montaze', { title: 'Moje montaże', perm: 'field.own', render: page });
 })();

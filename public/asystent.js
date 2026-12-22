@@ -6,7 +6,7 @@
   const esc = v => U().esc(v), api = (...a) => U().api(...a), go = p => U().go(p), toast = m => U().toast(m), modal = (...a) => U().modal(...a);
   const field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), chip = (...a) => U().chip(...a), fdt = v => U().fdt(v);
   const PATH = '/dzial/asystent-telefoniczny';
-  const TABS = [['rozmowy', 'Rozmowy'], ['zgloszenia', 'Zgłoszenia'], ['integracja', 'Integracja z botem', '', 'Integracja']];
+  const TABS = [['rozmowy', 'Rozmowy'], ['zgloszenia', 'Zgłoszenia'], ['integracja', 'Integracja z botem']];
   const DEPT = { podzielniki: 'Podzielniki', ubezpieczenia: 'Ubezpieczenia', czesci: 'Części', inne: 'Inne' };
   const OUT = { rezerwacja: 'Rezerwacja', zgloszenie: 'Zgłoszenie', oddzwonienie: 'Oddzwonienie', przekazanie: 'Przekazana', informacja: 'Informacja', przerwana: 'Przerwana' };
   const OUT_CLS = { rezerwacja: 'ok', zgloszenie: 'ok', oddzwonienie: 'ok', przekazanie: 'w_toku', informacja: 'off', przerwana: 'warn' };
@@ -62,7 +62,7 @@
         ${kpi('Czas odpowiedzi asystentki', ms == null ? '–' : (ms / 1000).toFixed(1).replace('.', ',') + ' s', ms == null ? 'neutral' : ms < c.czas_odpowiedzi_ms ? 'ok' : 'warn', 'cel: poniżej 1,5 s')}
         ${kpi('Do przejrzenia', sum.do_przejrzenia, 'warn', 'transkrypcje bez oceny', 'nowa')}
       </section>
-      <form class="toolbar" id="af"><label class="visually-hidden" for="a-q">Szukaj</label><input id="a-q" name="q" class="select-sm" placeholder="Szukaj: telefon, treść podsumowania" value="${esc(st.q)}">
+      <form class="toolbar" id="af"><label class="visually-hidden" for="a-q">Szukaj</label><input id="a-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: telefon, treść podsumowania" value="${esc(st.q)}">
         <label class="visually-hidden" for="a-d">Dział</label><select id="a-d" name="dzial" class="select-sm">${opts(DEPT, st.dzial, 'Każdy dział')}</select>
         <label class="visually-hidden" for="a-w">Wynik</label><select id="a-w" name="wynik" class="select-sm">${opts(OUT, st.wynik, 'Każdy wynik')}</select>
         <label class="visually-hidden" for="a-p">Przegląd</label><select id="a-p" name="przeglad" class="select-sm">${opts(REV, st.przeglad, 'Przegląd: wszystkie')}</select>
@@ -122,7 +122,7 @@
     if (!alive()) return;
     const VIEWS = [['otwarte', 'Do załatwienia'], ['nowe', 'Nowe'], ['w_toku', 'W toku'], ['zalatwione', 'Załatwione'], ['anulowane', 'Anulowane'], ['wszystkie', 'Wszystkie']];
     body.innerHTML = `<div class="seg seg-wrap" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.zst === k ? ' seg-on' : ''}" data-v="${k}" role="tab" aria-selected="${st.zst === k}">${v}</button>`).join('')}</div>
-      <form class="toolbar" id="zf"><label class="visually-hidden" for="z-q">Szukaj</label><input id="z-q" name="q" class="select-sm" placeholder="Szukaj: klient, telefon, adres, opis" value="${esc(st.zq)}">
+      <form class="toolbar" id="zf"><label class="visually-hidden" for="z-q">Szukaj</label><input id="z-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: klient, telefon, adres, opis" value="${esc(st.zq)}">
         <label class="visually-hidden" for="z-d">Dział</label><select id="z-d" name="dzial" class="select-sm">${opts(DEPT, st.zdzial, 'Każdy dział')}</select>
         <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
       <p class="muted small">Wizyty serwisowe umówione przez asystentkę trafiają od razu do modułu Serwisy (status „Nowe”, do weryfikacji). Tu zostają sprawy do oddzwonienia i załatwienia przez biuro.</p>
@@ -176,7 +176,7 @@
       <section class="panel"><h3 class="panel-sub">Ustawienia bota (plik .env)</h3>
         <pre class="ast-pre">MXT_APP_WEBHOOK_URL=${esc(s.adres)}\nMXT_APP_WEBHOOK_TOKEN=${k.ustawiony ? '&lt;klucz wygenerowany powyżej&gt;' : '&lt;najpierw wygeneruj klucz&gt;'}</pre></section>
       <section class="panel"><h3 class="panel-sub">Przechowywanie transkrypcji (RODO)</h3>
-        <form class="toolbar" id="i-ret">${field('i-d', 'Usuwaj transkrypcje starsze niż (dni)', `<input id="i-d" name="dni" type="number" min="7" max="3650" inputmode="numeric" value="${esc(s.retencja_dni)}"${adm ? '' : ' disabled'}>`)}
+        <form class="toolbar" id="i-ret" data-save>${field('i-d', 'Usuwaj transkrypcje starsze niż (dni)', `<input id="i-d" name="dni" type="number" min="7" max="3650" inputmode="numeric" value="${esc(s.retencja_dni)}"${adm ? '' : ' disabled'}>`)}
           ${adm ? '<button type="submit" class="btn btn-secondary btn-sm">Zapisz</button>' : ''}</form>
         <p class="muted small">Plan wdrożenia zakłada 90 dni. Podsumowanie, wynik i zgłoszenia zostają; usuwana jest tylko treść rozmowy.</p></section>
       <section class="panel"><h3 class="panel-sub">Format danych od bota</h3>

@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express'), cookieParser = require('cookie-parser'), bcrypt = require('bcryptjs'),
-  crypto = require('crypto'), path = require('path');
+  crypto = require('crypto');
 const { pool } = require('./db');
 const { audit } = require('./lib/audit');
 const { permsOf, rolesOf, ROLES } = require('./lib/rbac');
@@ -38,7 +38,7 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
     // HSTS: przeglądarka łączy się wyłącznie przez HTTPS (bez przekierowania z http, które da się przechwycić). Tylko na połączeniach HTTPS.
     ...(process.env.COOKIE_SECURE === '1' || req.secure || req.get('x-forwarded-proto') === 'https' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; " +
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; " +
       "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; media-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
   });
   next();
@@ -179,14 +179,7 @@ app.use('/api', require('./routes/api'));
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'Nie znaleziono' }));
 
-app.use(express.static(path.join(__dirname, 'public'), {
-  setHeaders(res, p) {
-    if (p.endsWith('sw.js') || p.endsWith('index.html')) res.set('Cache-Control', 'no-cache');
-    if (p.endsWith('.webmanifest')) res.set('Content-Type', 'application/manifest+json');
-  }
-}));
-// Każdy inny adres (np. odświeżenie na /dzial/...) zwraca aplikację.
-app.use((req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
+require('./lib/statyczne')(app);
 
 app.use((err, req, res, next) => {
   // Błędy klienta z parsera JSON (nie są awarią serwera): uszkodzony JSON → 400, za duże dane → 413.

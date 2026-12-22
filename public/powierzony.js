@@ -9,8 +9,7 @@
   const esc = v => U().esc(v), api = (...a) => U().api(...a), toast = m => U().toast(m), chip = (a, b) => U().chip(a, b), has = p => U().has(p);
   const fd = v => U().fd(v), field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), modal = (...a) => U().modal(...a);
   const num = n => (Math.round(Number(n || 0) * 1000) / 1000).toLocaleString('pl-PL', { maximumFractionDigits: 3 });
-  const td = (label, html, cls) => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
-  const ctable = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
+  const { td, ctable } = window.MXT_UI;
   const KIND = { PRZ: 'Przyjęcie od zleceniodawcy', WYD: 'Wydanie pracownikowi', ZWR: 'Zwrot od pracownika', ZUZ: 'Zużycie (zamontowano)', ZWZ: 'Zwrot do zleceniodawcy', KOR: 'Korekta stanu' };
   const SHORT = { PRZ: 'Przyjęcie', WYD: 'Wydanie', ZWR: 'Zwrot od pracownika', ZUZ: 'Zużycie', ZWZ: 'Zwrot do zleceniodawcy', KOR: 'Korekta' };
   const KCLS = { PRZ: 'ok', WYD: 'w_toku', ZWR: 'soon', ZUZ: 'ok', ZWZ: 'off', KOR: 'warn' };
@@ -54,7 +53,7 @@
     const imp = body.querySelector('#mp-imp'); if (imp) imp.addEventListener('click', () => importDoc(ctx));
     const more = body.querySelector('#mp-more');
     if (more) more.addEventListener('click', () => {
-      const box = modal('Inne ruchy materiału – ' + K.name, `<div class="mp-kinds">${['ZWR', 'ZUZ', 'ZWZ', 'KOR'].map(k => `<button type="button" class="btn btn-secondary" data-k2="${k}"><b>${esc(SHORT[k])}</b><span class="muted small">${esc({ ZWR: 'pracownik oddaje niezamontowany materiał na magazyn projektu', ZUZ: 'pracownik zamontował materiał – schodzi z jego stanu', ZWZ: 'oddajemy materiał zleceniodawcy (z magazynu projektu)', KOR: 'inwentaryzacja: stan magazynu projektu + albo −' }[k])}</span></button>`).join('')}</div>`);
+      const box = modal('Inne ruchy materiału – ' + window.MXT_UI.firm(K.name), `<div class="mp-kinds">${['ZWR', 'ZUZ', 'ZWZ', 'KOR'].map(k => `<button type="button" class="btn btn-secondary" data-k2="${k}"><b>${esc(SHORT[k])}</b><span class="muted small">${esc({ ZWR: 'pracownik oddaje niezamontowany materiał na magazyn projektu', ZUZ: 'pracownik zamontował materiał – schodzi z jego stanu', ZWZ: 'oddajemy materiał zleceniodawcy (z magazynu projektu)', KOR: 'inwentaryzacja: stan magazynu projektu + albo −' }[k])}</span></button>`).join('')}</div>`);
       box.querySelectorAll('[data-k2]').forEach(b => b.addEventListener('click', () => docForm(b.dataset.k2, ctx)));
     });
     const view = body.querySelector('#mp-view');
@@ -96,7 +95,7 @@
     box.innerHTML = `<div class="toolbar">${projSelect(projects, 'mp-p')}</div>
       <section class="rp-kpis">${kpi('Przyjęto', num(sum('przyjeto')), sum('korekty') ? `od zleceniodawcy · korekty ${num(sum('korekty'))}` : 'od zleceniodawcy')}${kpi('Na magazynie', num(sum('magazyn')), 'gotowe do wydania', 'pos')}
         ${kpi('U pracowników', num(sum('u_pracownikow')), 'wydane, niezamontowane', sum('u_pracownikow') > 0 ? 'mid' : '')}${kpi('Zużyto', num(sum('zuzyto')), 'zamontowane')}</section>
-      ${cards || `<section class="panel"><p class="empty-inline">${projects.length ? 'Brak ruchów materiału. Zacznij od „Przyjmij ręcznie” albo „Wczytaj dokument z towarem” – przyjęcie od zleceniodawcy pod projekt.' : 'Ten zleceniodawca nie ma projektów w dziale. Dodaj projekt w zakładce Kontrakty.'}</p></section>`}`;
+      ${cards || `<section class="panel"><p class="empty-inline">${projects.length ? 'Brak ruchów materiału. Zacznij od „Przyjmij ręcznie” albo „Wczytaj dokument z towarem” – przyjęcie od zleceniodawcy pod projekt.' : 'Ten zleceniodawca nie ma projektów w dziale. Dodaj projekt w zakładce Projekty.'}</p></section>`}`;
     onProj(box, '#mp-p', reload);
   }
 
@@ -143,7 +142,7 @@
   // ex – dokument do edycji (te same pola, prefill); bez ex – nowy dokument.
   async function docForm(kind, { K, projects, reload }, ex) {
     const act = projects.filter(p => p.status !== 'anulowany' || (ex && p.id === ex.project_id));
-    if (!act.length) return toast('Ten zleceniodawca nie ma aktywnego projektu. Dodaj projekt w zakładce Kontrakty.');
+    if (!act.length) return toast('Ten zleceniodawca nie ma aktywnego projektu. Dodaj projekt w zakładce Projekty.');
     const [items, prac, s] = await Promise.all([api('d1/mp/pozycje?klient=' + K.id), WORKER.includes(kind) ? api('d1/mp/pracownicy') : [], api('d1/mp/stany?klient=' + K.id)]);
     const its = items.filter(i => i.is_active || (ex && ex.lines.some(l => l.item_id === i.id)));
     if (!its.length) return toast('Brak pozycji w katalogu zleceniodawcy. Dodaj je w widoku „Pozycje zleceniodawcy”.');
@@ -165,14 +164,13 @@
     const hint = { PRZ: 'Materiał od zleceniodawcy trafia na magazyn wybranego projektu.', WYD: 'Wydanie z magazynu projektu. Pracownik może zamontować materiał tylko w tym projekcie.',
       ZWR: 'Pracownik oddaje niezamontowany materiał na magazyn tego samego projektu.', ZUZ: 'Materiał zamontowany – schodzi ze stanu pracownika.',
       ZWZ: 'Zwrot materiału zleceniodawcy z magazynu projektu.', KOR: 'Korekta po inwentaryzacji: wpisz +2 (nadwyżka) albo −1 (brak).' }[kind];
-    let n = Math.max(3, pre.length + 1);
-    const box = modal((ex ? `Edytuj ${ex.number} – ` : '') + KIND[kind] + ' – ' + K.name, `<p class="muted">${esc(ex ? 'Popraw dane dokumentu. Stany przeliczą się po zapisie; zmiana nie przejdzie, jeśli któryś stan zszedłby poniżej zera.' : hint)}</p>
+    let n = pre.length + 1;
+    const box = modal((ex ? `Edytuj ${ex.number} – ` : '') + KIND[kind] + ' – ' + window.MXT_UI.firm(K.name), `<p class="muted">${esc(ex ? 'Popraw dane dokumentu. Stany przeliczą się po zapisie; zmiana nie przejdzie, jeśli któryś stan zszedłby poniżej zera.' : hint)}</p>
       <div class="field-row">${field('mf-p', 'Projekt (podmagazyn)', `<select id="mf-p" name="p" required>${act.map(p => `<option value="${esc(p.id)}"${p.id === pid0 ? ' selected' : ''}>${esc(projLabel(p))}</option>`).join('')}</select>`)}
         ${field('mf-d', 'Data', `<input id="mf-d" name="d" type="date" value="${esc(ex ? String(ex.doc_date).slice(0, 10) : today())}" required>`)}</div>
       ${WORKER.includes(kind) ? field('mf-w', 'Pracownik', `<select id="mf-w" name="w" required><option value="">– wybierz –</option>${prac.map(w => `<option value="${esc(w.id)}"${ex && ex.installer_id === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select>`) : ''}
       ${['PRZ', 'ZWZ'].includes(kind) ? field('mf-x', 'Numer dokumentu zleceniodawcy (WZ, protokół)', `<input id="mf-x" name="x" maxlength="60" placeholder="opcjonalnie" value="${esc(ex ? ex.ext_no : '')}">`) : ''}
       <div id="mf-lines">${Array.from({ length: n }, (_, i) => line(i, pre[i])).join('')}</div>
-      <button type="button" class="btn btn-ghost btn-sm" id="mf-add">+ Kolejna pozycja</button>
       ${field('mf-n', 'Uwagi', `<input id="mf-n" name="n" maxlength="1000" value="${esc(ex ? ex.note : '')}">`)}`,
     { submit: ex ? 'Zapisz zmiany' : 'Zatwierdź ' + SHORT[kind].toLowerCase(), wide: true, onSubmit: async f => {
       const lines = [];
@@ -183,6 +181,7 @@
       const d = await api('d1/mp/dokumenty', { kind, ...body });
       toast(`Zatwierdzono ${d.number}.`); st.p = d.project_id; reload();
     } });
+    const add = () => { box.querySelector('#mf-lines').insertAdjacentHTML('beforeend', line(n)); n++; };   // nowy wiersz po wybraniu pozycji w ostatnim
     const upd = () => {
       const pid = box.querySelector('#mf-p').value, w = box.querySelector('#mf-w'), wid = w ? w.value : null;
       box.querySelectorAll('.mp-line').forEach(l => {
@@ -191,10 +190,9 @@
         a.textContent = v == null ? '' : (kind === 'ZWR' || kind === 'ZUZ') ? (wid ? `u pracownika: ${num(v)} ${unit}` : 'wybierz pracownika') : `na magazynie projektu: ${num(v)} ${unit}`;
       });
     };
-    box.querySelector('#mf-lines').addEventListener('change', upd);
+    box.querySelector('#mf-lines').addEventListener('change', e => { if (e.target.matches(`#ml-i${n - 1}`) && e.target.value) add(); upd(); });
     box.querySelector('#mf-p').addEventListener('change', upd);
     const w = box.querySelector('#mf-w'); if (w) w.addEventListener('change', upd);
-    box.querySelector('#mf-add').addEventListener('click', () => { box.querySelector('#mf-lines').insertAdjacentHTML('beforeend', line(n)); n++; });
     upd();
   }
 
@@ -202,9 +200,9 @@
   // Harmonogram montaży to inny dokument – wczytuje się go w zakładce „Harmonogram montaży”.
   async function importDoc(ctx) {
     const { K } = ctx;
-    if (!ctx.projects.some(p => p.status !== 'anulowany')) return toast('Ten zleceniodawca nie ma aktywnego projektu. Dodaj projekt w zakładce Kontrakty.');
+    if (!ctx.projects.some(p => p.status !== 'anulowany')) return toast('Ten zleceniodawca nie ma aktywnego projektu. Dodaj projekt w zakładce Projekty.');
     const av = await api('d1/mp/dostepnosc').catch(() => ({ ai: false }));
-    modal('Wczytaj dokument z towarem – ' + K.name, `<p class="muted">WZ, protokół przekazania materiału albo specyfikacja dostawy od ${esc(K.name.replace(/\.$/, ""))}. Pozycje zobaczysz i poprawisz przed przyjęciem na magazyn.</p>
+    modal('Wczytaj dokument z towarem – ' + window.MXT_UI.firm(K.name), `<p class="muted">WZ, protokół przekazania materiału albo specyfikacja dostawy od ${esc(K.name.replace(/\.$/, ""))}. Pozycje zobaczysz i poprawisz przed przyjęciem na magazyn.</p>
       <p class="notice mp-sep">To nie jest import harmonogramu. Harmonogram montaży (terminy, budynki) wczytujesz w zakładce „Harmonogram montaży”.</p>
       <label class="fv-drop" for="mi-file"><input id="mi-file" name="file" type="file" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,text/csv" required>
         <span><b>Wybierz plik</b> – PDF, skan lub zdjęcie (JPG, PNG)${av.ai ? ' – odczyt automatyczny' : ''}, albo Excel / CSV (kolumny: Oznaczenie, Nazwa, Ilość, J.m.)</span></label>
@@ -233,7 +231,7 @@
         ${td('J.m.', `<input name="un${i}" maxlength="10" value="${esc(x.unit || 'szt.')}" class="mp-un" aria-label="Jednostka"${x.item_id ? ' disabled' : ''}>`)}
         ${td('Ilość', `<input name="qt${i}" type="number" min="0" step="0.001" inputmode="decimal" value="${x.qty == null ? '' : esc(x.qty)}" class="mp-qt" aria-label="Ilość">`, 'num')}
         ${td('', `<button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" aria-label="Usuń wiersz">✕</button>`, 'td-actions')}</tr>`;
-    const box = modal('Sprawdź przyjęcie – ' + K.name, `
+    const box = modal('Sprawdź przyjęcie – ' + window.MXT_UI.firm(K.name), `
       ${r.duplikat ? `<p class="notice notice-error">${esc(r.duplikat)}</p>` : ''}
       ${P.ostrzezenie ? `<p class="notice notice-error">${esc(P.ostrzezenie)}</p>` : ''}
       ${r.uwaga ? `<p class="notice">${esc(r.uwaga)}</p>` : ''}

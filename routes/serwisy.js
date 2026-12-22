@@ -121,7 +121,7 @@ office.get('/podsumowanie', manage, wrap(async (req, res) => {
   res.json({ ...q.rows[0], termin_przydzialu_dni: (await S.settings()).assign_days });
 }));
 office.get('/serwisanci', manage, wrap(async (req, res) => res.json(await S.technicians())));
-// Serwisanci z listy Pracownicy (Ewidencja → Pracownicy); w nawiasie – otwarte zlecenia serwisowe.
+// Serwisanci z listy Zespół; w nawiasie – otwarte zlecenia serwisowe.
 office.get('/pracownicy', manage, wrap(async (req, res) => {
   res.json((await pool.query(`SELECT i.id, i.name, i.position, i.phone, i.user_id, i.is_serwisant, i.is_monter, u.login AS user_login,
       (SELECT count(*)::int FROM service_orders o WHERE (o.worker_id = i.id OR (o.worker_id IS NULL AND i.user_id IS NOT NULL AND o.assigned_to = i.user_id))

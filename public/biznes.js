@@ -8,7 +8,8 @@
   const field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), modal = (...a) => U().modal(...a);
   const pln = n => money(n, 'PLN');
   const KIND = { osoba_prywatna: 'Osoba prywatna', firma: 'Firma', wspolnota: 'Wspólnota mieszkaniowa', spoldzielnia: 'Spółdzielnia', zarzadca: 'Zarządca nieruchomości', klient_zagraniczny: 'Klient zagraniczny', inny: 'Inny' };
-  const DEP = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych', ubezpieczenia: 'Ubezpieczenia' };
+  const DEP = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Części samochodowe', ubezpieczenia: 'Ubezpieczenia' };
+  const PROJ_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
   const SRV_ST = { nowe: 'Nowe', oczekuje: 'Do przydzielenia', przypisane: 'Przydzielone', zaplanowane: 'Zaplanowane', w_realizacji: 'W realizacji', ponowna_wizyta: 'Ponowna wizyta',
     wykonane: 'Wykonane', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
   const INST_LBL = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany', anulowany: 'Anulowany' };
@@ -56,14 +57,14 @@
   async function customerCard(id, after) {
     const c = await api('klienci/' + id);
     const sec = (t, html) => `<h3 class="panel-sub">${esc(t)}</h3>${html}`;
-    const box = modal(c.name, `<p class="muted">${esc(KIND[c.kind])} · ${esc(c.country)}${c.tax_id ? ' · NIP/VAT ' + esc(c.tax_id) : ''}${c.address ? ' · ' + esc(c.address) : ''}</p>
+    const box = modal(window.MXT_UI.firm(c.name), `<p class="muted">${esc(KIND[c.kind])} · ${esc(c.country)}${c.tax_id ? ' · NIP/VAT ' + esc(c.tax_id) : ''}${c.address ? ' · ' + esc(c.address) : ''}</p>
       <p class="small">${c.email ? 'E-mail: <span class="sel">' + esc(c.email) + '</span> ' : ''}${c.phone ? ' · Telefon: <span class="sel">' + esc(c.phone) + '</span>' : ''}</p>
       ${c.contacts.length ? sec('Osoby kontaktowe', `<ul class="tool-list">${c.contacts.map(x => `<li><b>${esc(x.imie)}</b>${x.funkcja ? ' – ' + esc(x.funkcja) : ''}${x.email ? ' · ' + esc(x.email) : ''}${x.telefon ? ' · ' + esc(x.telefon) : ''}</li>`).join('')}</ul>`) : ''}
       ${!c.finance ? '' : `<div class="kpis kpis-3"><div class="kpi kpi-blue"><span class="kpi-v">${esc(pln(c.finance.przychod))}</span><span class="kpi-l">Przychody</span></div>
         <div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(c.finance.przychod - c.finance.koszt))}</span><span class="kpi-l">Marża</span></div>
         <div class="kpi ${c.finance.nieoplacone ? 'kpi-warn' : 'kpi-neutral'}"><span class="kpi-v">${esc(pln(c.finance.nieoplacone))}</span><span class="kpi-l">Nieopłacone faktury</span></div></div>`}
       ${c.buildings.length ? sec('Budynki', table(['Budynek', 'Adres', { t: 'Lokale', num: 1 }], c.buildings.map(b => `<tr><td>${esc(b.name)}</td><td>${esc(b.address)}${b.city ? ', ' + esc(b.city) : ''}</td><td class="num">${esc(b.units_count)}</td></tr>`), '')) : ''}
-      ${c.projects.length ? sec('Kontrakty', table(['Numer', 'Nazwa', 'Status', { t: 'Wartość', num: 1 }], c.projects.map(p => `<tr><td>${esc(p.number)}</td><td>${esc(p.title)}</td><td>${esc(p.status)}</td><td class="num">${esc(money(p.value_net, p.currency))}</td></tr>`), '')) : ''}
+      ${c.projects.length ? sec('Projekty', table(['Numer', 'Nazwa', 'Status', { t: 'Wartość', num: 1 }], c.projects.map(p => `<tr><td>${esc(p.number)}</td><td>${esc(p.title)}</td><td>${esc(PROJ_ST[p.status] || p.status)}</td><td class="num">${esc(money(p.value_net, p.currency))}</td></tr>`), '')) : ''}
       ${sec('Oferty', table(['Numer', 'Temat', 'Status', { t: 'Kwota', num: 1 }], c.offers.map(o => `<tr><td>${esc(o.number)} <span class="muted small">v${esc(o.version)}</span></td><td>${esc(o.title)}</td><td>${chip(o.status, OFFER_ST[o.status])}</td><td class="num">${esc(money(o.total, o.currency))}</td></tr>`), 'Brak ofert.'))}
       ${c.sales.length ? sec('Sprzedaż', table(['Numer', 'Data', { t: 'Kwota', num: 1 }, 'Status'], c.sales.map(x => `<tr><td>${esc(x.number)}</td><td>${esc(fd(x.sale_date))}</td><td class="num">${esc(money(x.total, x.currency))}</td><td>${esc(x.status)}</td></tr>`), '')) : ''}
       ${c.complaints.length ? sec('Reklamacje', table(['Numer', 'Tytuł', 'Status', 'Zgłoszono'], c.complaints.map(x => `<tr><td>${esc(x.number)}</td><td>${esc(x.title)}</td><td>${chip(x.status, CPL_ST[x.status])}</td><td>${esc(fd(x.reported_at))}</td></tr>`), '')) : ''}
@@ -99,7 +100,7 @@
       ${field('an-r', 'Podstawa (np. „żądanie klienta z 24.11.2026”)', '<input id="an-r" name="r" required maxlength="300">')}`,
       { submit: 'Anonimizuj dane', danger: true, onSubmit: async f => { await api('klienci/' + c.id + '/anonimizuj', { powod: val(f, 'r') }); done('Dane osobowe klienta zanonimizowane.'); } }));
     box.querySelectorAll('[data-goto]').forEach(b => b.addEventListener('click', () => { document.getElementById('modal').hidden = true; U().go(b.dataset.goto); }));
-    box.querySelector('#cc-note').addEventListener('click', () => modal('Nowy wpis – ' + c.name, `
+    box.querySelector('#cc-note').addEventListener('click', () => modal('Nowy wpis – ' + window.MXT_UI.firm(c.name), `
       <div class="field-row">${field('n-ch', 'Kanał', `<select id="n-ch" name="channel">${['telefon', 'email', 'spotkanie', 'notatka'].map(k => `<option value="${k}">${CHAN[k]}</option>`).join('')}</select>`)}
         ${field('n-dir', 'Kierunek', '<select id="n-dir" name="direction"><option value="wychodzaca">Wychodząca</option><option value="przychodzaca">Przychodząca</option><option value="wewnetrzna">Notatka wewnętrzna</option></select>')}</div>
       ${field('n-sub', 'Temat', '<input id="n-sub" name="subject" required maxlength="300">')}${field('n-body', 'Treść', '<textarea id="n-body" name="body" rows="4"></textarea>')}`,
@@ -107,7 +108,7 @@
   }
   const crmFilter = { q: '', rodzaj: '', archiwum: '', limit: '' };
   async function crmPage(root, path, alive) {
-    const body = U().frame(root, path, 'CRM', 'Klienci, osoby kontaktowe i historia współpracy we wszystkich działach.', '<button type="button" class="btn btn-primary" id="crm-new">Nowy klient</button>');
+    const body = U().frame(root, path, 'Klienci', '', '<button type="button" class="btn btn-primary" id="crm-new">Nowy klient</button>');
     const reload = () => U().render(path, root);
     root.querySelector('#crm-new').addEventListener('click', () => customerForm(null, reload));
     // Link z wyszukiwania lub innej karty: /crm?klient=<id> otwiera kartę klienta.
@@ -120,7 +121,7 @@
     const q = new URLSearchParams(Object.entries(crmFilter).filter(([, v]) => v));
     const list = await api('klienci?' + q);
     if (!alive()) return;
-    body.innerHTML = `<form class="toolbar" id="crm-f"><label class="visually-hidden" for="crm-q">Szukaj</label><input id="crm-q" name="q" class="select-sm" placeholder="Szukaj: nazwa, NIP, adres, e-mail" value="${esc(crmFilter.q)}">
+    body.innerHTML = `<form class="toolbar" id="crm-f"><label class="visually-hidden" for="crm-q">Szukaj</label><input id="crm-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: nazwa, NIP, adres, e-mail" value="${esc(crmFilter.q)}">
         <label class="visually-hidden" for="crm-k">Rodzaj</label><select id="crm-k" name="rodzaj" class="select-sm"><option value="">Wszyscy klienci</option>${Object.entries(KIND).map(([k, v]) => `<option value="${k}"${crmFilter.rodzaj === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="visually-hidden" for="crm-a">Archiwum</label><select id="crm-a" name="archiwum" class="select-sm"><option value="">Aktywni</option><option value="1"${crmFilter.archiwum ? ' selected' : ''}>Archiwum</option></select>
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
@@ -128,7 +129,7 @@
         <td><button type="button" class="linkish" data-cust="${c.id}" title="${esc(c.name)}">${esc(U().firm(c.name))}</button>${c.departments.length ? `<div class="muted small">${c.departments.map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
         <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${[c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`].filter(Boolean).join('<br>') || '–'}</td><td class="num">${esc(c.buildings)}</td><td class="num">${esc(c.offers)}</td>
         <td>${c.open_complaints ? chip('warn', c.open_complaints + ' otwarte') : '<span class="muted">–</span>'}</td>
-        <td class="nowrap">${c.anonymized_at ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-cedit="${c.id}">Edytuj</button>`}<button type="button" class="btn btn-ghost btn-sm" data-cust="${c.id}">Karta</button></td></tr>`),
+        <td class="nowrap">${c.anonymized_at ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-cedit="${c.id}">Edytuj</button>`}</td></tr>`),
       crmFilter.archiwum ? 'Archiwum jest puste.' : 'Brak klientów. Dodaj pierwszego klienta przyciskiem „Nowy klient”.')}</section>`;
     body.querySelector('#crm-f').addEventListener('submit', e => { e.preventDefault(); crmFilter.q = val(e.target, 'q').trim(); crmFilter.rodzaj = val(e.target, 'rodzaj'); crmFilter.archiwum = val(e.target, 'archiwum'); crmFilter.limit = ''; reload(); });
     U().moreBar(body, list, n => { crmFilter.limit = n; reload(); });
@@ -149,7 +150,7 @@
       <div class="field-row">${field('f-amount', 'Kwota netto', '<input id="f-amount" name="amount" type="number" min="0.01" step="0.01" required inputmode="decimal">')}
         ${field('f-cur', 'Waluta (kurs NBP z dnia wpisu)', `<select id="f-cur" name="currency"><option>PLN</option>${rates.map(r => `<option>${esc(r.code)}</option>`).join('')}</select>`)}</div>
       <div class="field-row">${field('f-inv', 'Numer faktury', '<input id="f-inv" name="invoice_no" maxlength="60">')}${field('f-due', 'Termin płatności', '<input id="f-due" name="due_date" type="date">')}${field('f-paid', 'Zapłacono (data)', '<input id="f-paid" name="paid_at" type="date">')}</div>
-      <div class="field-row">${field('f-proj', 'Kontrakt (dział 1)', `<select id="f-proj" name="project_id">${opts(projects, defaults.project_id, p => p.number + ' – ' + p.title, p => p.id, '– brak –')}</select>`)}
+      <div class="field-row">${field('f-proj', 'Projekt', `<select id="f-proj" name="project_id">${opts(projects, defaults.project_id, p => p.number + ' – ' + p.title, p => p.id, '– brak –')}</select>`)}
         ${field('f-bud', 'Budynek (dział 1)', `<select id="f-bud" name="building_id">${opts(buildings, defaults.building_id, b => b.name + ', ' + b.address, b => b.id, '– brak –')}</select>`)}</div>
       ${defaults.installation_id ? `<input type="hidden" name="installation_id" value="${esc(defaults.installation_id)}"><p class="muted small">Wpis zostanie przypisany do zlecenia montażowego.</p>` : ''}`,
     { submit: 'Zapisz wpis', wide: true, onSubmit: async f => {
@@ -166,12 +167,12 @@
       toast('Wpis zapisany.'); if (after) after();
     } });
   }
-  function financeRows(list, reload, box) {
-    const html = table(['Data', 'Dział', 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }, { t: 'PLN', num: 1 }, 'Płatność', ''], list.map(x => {
+  function financeRows(list, reload, box, noDept) {
+    const html = table(['Data', ...(noDept ? [] : ['Dział']), 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }, 'Płatność', ''], list.map(x => {
       const overdue = x.kind === 'przychod' && !x.paid_at && x.due_date && x.due_date < U().today();
-      return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td><td class="small">${esc(DEP[x.department_id])}</td><td>${chip(x.kind === 'przychod' ? 'ok' : 'warn', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
+      return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td>${noDept ? '' : `<td class="small">${esc(DEP[x.department_id])}</td>`}<td>${chip(x.kind === 'przychod' ? 'ok' : 'lvl2', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
         <td>${esc(x.description || x.category || '–')}<div class="muted small">${[x.customer_name || x.counterparty, x.building_name, x.project_number, x.installation_number].filter(Boolean).map(esc).join(' · ')}</div></td>
-        <td class="small">${esc(x.invoice_no || '–')}${x.invoice_file_id ? `<div><a class="linkish small" href="/api/faktury/${esc(x.invoice_file_id)}/plik" target="_blank" rel="noopener">PDF</a></div>` : ''}</td><td class="num">${esc(money(x.amount, x.currency))}</td><td class="num">${esc(pln(x.amount_pln))}</td>
+        <td class="small">${esc(x.invoice_no || '–')}${x.invoice_file_id ? `<div><a class="linkish small" href="/api/faktury/${esc(x.invoice_file_id)}/plik" target="_blank" rel="noopener">PDF</a></div>` : ''}</td><td class="num"><b>${esc(pln(x.amount_pln))}</b>${x.currency && x.currency !== 'PLN' ? `<div class="muted small">${esc(money(x.amount, x.currency))}</div>` : ''}</td>
         <td class="small">${!x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : (x.due_date ? 'do ' + esc(fd(x.due_date)) : 'nieopłacona')} <button type="button" class="linkish" data-paid="${x.id}">Zapłacono</button>`}</td>
         <td>${has('finance.cancel') ? `<button type="button" class="btn btn-ghost btn-sm" data-fdel="${x.id}" aria-label="Anuluj wpis">Anuluj</button>` : ''}</td></tr>`;
     }), 'Brak wpisów finansowych.');
@@ -218,12 +219,12 @@
     box.querySelector('#kb-ver').addEventListener('click', () => kbForm(d, after));
   }
   async function kbPage(root, path, alive) {
-    const body = U().frame(root, path, 'Baza wiedzy', 'Dokumenty, procedury i wiedza firmowa – także dla agentów AI. Oddzielna od platformy szkoleniowej.', '<button type="button" class="btn btn-primary" id="kb-new">Nowy dokument</button>');
+    const body = U().frame(root, path, 'Baza wiedzy', '', '<button type="button" class="btn btn-primary" id="kb-new">Nowy dokument</button>');
     const reload = () => U().render(path, root);
     root.querySelector('#kb-new').addEventListener('click', () => kbForm(null, reload));
     const list = await api('wiedza?' + new URLSearchParams(kbFilter.q ? { q: kbFilter.q } : {}));
     if (!alive()) return;
-    body.innerHTML = `<form class="toolbar" id="kb-f"><label class="visually-hidden" for="kb-q">Szukaj</label><input id="kb-q" name="q" class="select-sm" placeholder="Szukaj w tytułach i treści" value="${esc(kbFilter.q)}"><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
+    body.innerHTML = `<form class="toolbar" id="kb-f"><label class="visually-hidden" for="kb-q">Szukaj</label><input id="kb-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj w tytułach i treści" value="${esc(kbFilter.q)}"><button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${list.length ? `<div class="kb-list">${list.map(x => `<button type="button" class="kb-item" data-kb="${x.id}"><span class="kb-t"><b>${esc(x.title)}</b>
         <span class="muted small">${esc(x.kind === 'procedura' ? 'Procedura' : 'Wiedza')} · ${esc(x.department_id ? DEP[x.department_id] : 'cała firma')} · v${esc(x.current_version)} · ${esc(fdt(x.updated_at))}${x.file_name ? ' · PDF' : ''}</span>
         <span class="small">${esc(x.excerpt)}</span></span>${x.for_agents ? chip('soon', 'dla agentów') : ''}</button>`).join('')}</div>`
@@ -315,7 +316,7 @@
   }
   async function offersPanel(body, dep, reload) {
     const list = await api('oferty?dzial=' + dep);
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="of-new">Nowa oferta</button><span class="muted small">Oferty liczone automatycznie z kosztu, marży i kursu NBP. Wysyłka po akceptacji administratora.</span></div>
+    body.innerHTML = `<p data-ws-sub>Liczone z kosztu, marży i kursu NBP. Wysyłka po akceptacji administratora.</p><div data-ws-actions hidden><button type="button" class="btn btn-primary" id="of-new">Nowa oferta</button></div>
       <section class="panel">${table(['Numer', 'Klient', 'Temat', 'Status', { t: 'Kwota', num: 1 }, { t: 'PLN', num: 1 }, 'Utworzona'], list.map(o => `<tr>
         <td><button type="button" class="linkish" data-of="${o.id}">${esc(o.number)}</button> <span class="muted small">v${esc(o.version)}</span></td><td>${esc(window.MXT_UI.firm(o.customer_name))}</td><td>${esc(o.title)}${o.created_by_agent ? ' ' + chip('soon', 'agent AI') : ''}</td>
         <td>${chip(o.status, OFFER_ST[o.status])}${o.status === 'do_akceptacji' && o.approval_status === 'zatwierdzona' ? ' ' + chip('zatwierdzona', 'zgoda') : ''}</td><td class="num">${esc(money(o.total, o.currency))}</td><td class="num">${esc(pln(o.total_pln))}</td><td class="nowrap">${esc(fd(o.created_at))}</td></tr>`), 'Brak ofert. Przygotuj pierwszą ofertę przyciskiem „Nowa oferta”.')}</section>`;
@@ -357,7 +358,7 @@
   // ---------- komponent: agenci działu ----------
   // where: 'afterbegin' (nad treścią) albo 'beforeend' (pod treścią – np. pod harmonogramem, który jest najważniejszy).
   async function agentsStrip(body, dep, where = 'afterbegin') {
-    if (!U().has('command.view')) return;   // agenci AI: tylko role z podglądem Centrum firmy (bez zbędnych odmów 403)
+    if (!U().has('command.view')) return;   // agenci AI: tylko role z podglądem firmy (bez zbędnych odmów 403)
     let d; try { d = await api('ai/agenci'); } catch (e) { return; }
     const list = d.agents.filter(a => a.department_id === dep);
     if (!list.length) return;
@@ -371,7 +372,7 @@
 
   window.MXT_BIZ = { offersPanel, complaintsPanel, agentsStrip, customerForm, customerCard, crmList, financeForm, financeRows, table, opts, pdfLink, fileToB64, DEP, OFFER_ST, CPL_ST, pln };
   const reg = window.MXT_MODULES.register;
-  reg('/crm', { title: 'CRM', perm: 'tasks.use', render: crmPage }, { tab: true, after: '/ai-workforce' });
+  reg('/crm', { title: 'Klienci', perm: 'tasks.use', render: crmPage });
   // Finanse (dawne Finanse + Finanse firmy) – public/erp-finanse.js.
-  reg('/wiedza', { title: 'Baza wiedzy', perm: 'tasks.use', render: kbPage }, { tab: true, after: '/crm' });
+  reg('/wiedza', { title: 'Baza wiedzy', perm: 'tasks.use', render: kbPage });
 })();

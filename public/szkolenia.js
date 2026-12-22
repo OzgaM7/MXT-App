@@ -11,11 +11,13 @@
 
   async function page(root, path, alive) {
     const admin = U().has('training.admin');
-    const tabs = [['kursy', 'Moje kursy'], ...(admin ? [['admin', 'Panel administratora', '', 'Administracja'], ['postep', 'Postęp pracowników', '', 'Postęp']] : [])];
+    const tabs = [['kursy', 'Moje kursy'], ...(admin ? [['admin', 'Kursy – edycja'], ['postep', 'Postęp pracowników']] : [])];
+    const want = U().urlParams().get('tab'); if (tabs.some(([k]) => k === want)) view = { mode: want };
     const active = ['kurs', 'lekcja', 'test'].includes(view.mode) ? 'kursy' : view.mode === 'edytor' ? 'admin' : view.mode;
     const body = U().deptFrame(root, 'Szkolenia', tabs, active, t => { view = { mode: t }; reload(); });
     const reload = () => U().render(path, root);
     await ({ kursy, kurs, lekcja, test, admin: adminPanel, edytor, postep }[view.mode])(body, reload, alive);
+    if (alive()) U().wsHoist(root);
   }
   const go = (v, reload) => { view = v; reload(); };
 
@@ -29,7 +31,7 @@
         <p class="small">${esc(c.progress.done)}/${esc(c.progress.lessons)} lekcji · testy ${esc(c.progress.passed)}/${esc(c.progress.quizzes)} · <b>${esc(c.progress.pct)}%</b></p>${bar(c.progress.pct)}
         <div class="ap-actions"><button type="button" class="btn btn-primary btn-sm" data-c="${c.id}">${c.progress.pct ? 'Kontynuuj' : 'Rozpocznij'}</button>
           ${c.progress.complete ? `<a class="btn btn-secondary btn-sm" href="/api/szkolenia/kursy/${esc(c.id)}/zaswiadczenie" target="_blank" rel="noopener">Zaświadczenie PDF</a>` : ''}</div></article>`).join('')}</div>`
-      : '<section class="panel"><p class="empty-inline">Brak opublikowanych kursów. Kursy dodaje administrator w panelu administratora.</p></section>';
+      : '<section class="panel"><p class="empty-inline">Brak opublikowanych kursów. Kursy dodaje administrator w widoku „Kursy – edycja”.</p></section>';
     body.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => go({ mode: 'kurs', id: b.dataset.c }, reload)));
   }
   async function kurs(body, reload, alive) {
@@ -94,7 +96,7 @@
   async function adminPanel(body, reload, alive) {
     const list = await api('szkolenia/kursy');
     if (!alive()) return;
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="c-new">Nowy kurs</button></div>
+    body.innerHTML = `<div data-ws-actions hidden><button type="button" class="btn btn-primary" id="c-new">Nowy kurs</button></div>
       <section class="panel">${B().table(['Kurs', 'Moduły', 'Status', ''], list.map(c => `<tr><td><b>${esc(c.title)}</b><div class="muted small">${esc(c.description || '')}</div></td><td class="num">${esc(c.modules)}</td>
         <td>${c.is_published ? chip('ok', 'Opublikowany') : chip('off', 'Szkic')}</td><td class="nowrap"><button type="button" class="btn btn-secondary btn-sm" data-e="${c.id}">Edytuj treść</button>
         <button type="button" class="btn btn-ghost btn-sm" data-p="${c.id}">${c.is_published ? 'Wycofaj publikację' : 'Opublikuj'}</button></td></tr>`), 'Brak kursów. Utwórz pierwszy kurs.')}</section>`;
@@ -182,5 +184,5 @@
       </tbody></table></div>` : '<p class="empty-inline">Brak kursów.</p>'}<p class="muted small">Postęp szkoleń śledzi także COO (Zarząd AI) przez narzędzie „postęp szkoleń”.</p></section>`;
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Szkolenia', perm: 'departments.view', render: page, ws: true }, { menu: true });
+  window.MXT_MODULES.register(PATH, { title: 'Szkolenia', perm: 'departments.view', render: page });
 })();

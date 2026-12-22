@@ -38,14 +38,14 @@ const login = async l => { const r = await call('login', { login: l, password: '
     r = await call('me', null, S['k.kretkowska'].cookie); eq(r.s, 200); eq(r.j.login, 'k.kretkowska');
 
     // --- 2. RBAC: użytkownicy bez dostępu do Ustawień AI, Approval Center, Security & Audit (bezpośrednie API) ---
-    const ADMIN_ONLY = [['ai-settings'], ['approvals'], ['approvals?status=oczekuje'], ['approval-rules'], ['audit'], ['security/agents-stop'],
+    const ADMIN_ONLY = [['ai/ustawienia'], ['approvals'], ['approvals?status=oczekuje'], ['approval-rules'], ['audit'], ['security/agents-stop'],
       ['security/agents-stop', { stopped: true, reason: 'x' }], ['approval-rules', { operation_type: 'cena.zmiana', max_amount: 1, max_per_day: 1, valid_until: '2099-01-01' }]];
     for (const l of ['m.ozga1', 'k.kretkowska']) {
       for (const [p, b] of ADMIN_ONLY) eq((await call(p, b, S[l].cookie)).s, 403, `${l} → ${b ? 'POST' : 'GET'} /api/${p} = 403`);
       ok(!S[l].user.permissions.includes('approvals.decide') && !S[l].user.permissions.includes('ai.settings'), l + ': brak uprawnień admina w sesji');
     }
     for (const l of ['m.ozga', 'p.krajewski']) {
-      eq((await call('ai-settings', null, S[l].cookie)).s, 200, l + ' → Ustawienia AI');
+      eq((await call('ai/ustawienia', null, S[l].cookie)).s, 200, l + ' → Ustawienia AI');
       eq((await call('approvals', null, S[l].cookie)).s, 200, l + ' → Approval Center');
       eq((await call('audit', null, S[l].cookie)).s, 200, l + ' → Security & Audit');
     }

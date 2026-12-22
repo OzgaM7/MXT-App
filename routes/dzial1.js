@@ -689,7 +689,7 @@ usun.register(r, '/urzadzenia', use, { table: 'devices', action: 'urzadzenie.usu
   hint: 'Zmień status urządzenia (np. „Zdemontowane” albo „Wadliwe”) – historia urządzenia zostanie.' });
 usun.register(r, '/ekipy', use, { table: 'crews', action: 'ekipa.usuniecie', what: x => `Ekipa ${x.name}`,
   hint: 'Wyłącz ekipę – jej montaże zostaną w historii, a ekipa zniknie z list wyboru.' });
-// ---------- sprzęt wydany pracownikom (Ewidencja → Sprzęt) ----------
+// ---------- sprzęt wydany pracownikom (Magazyn → Sprzęt) ----------
 function equipmentFields(b, partial) {
   const o = {}, has = k => !partial || b[k] !== undefined;
   if (has('name')) o.name = V.str(b.name, 200, true, 'Nazwa sprzętu');
@@ -730,7 +730,7 @@ usun.register(r, '/sprzet', use, { table: 'equipment', action: 'sprzet.usuniecie
 
 usun.register(r, '/instalatorzy', use, { table: 'installers', action: 'instalator.usuniecie', what: x => `Pracownik ${x.name}`,
   extra: [['przydziały do montaży', 'SELECT count(*)::int FROM installation_workers WHERE installer_id = $1']],
-  blockers: x => x.user_id ? ['powiązane konto pracownika – najpierw odłącz je w Konta i role'] : [],
+  blockers: x => x.user_id ? ['powiązane konto pracownika – najpierw odłącz je w menu Zespół'] : [],
   hint: 'Wyłącz pracownika (odznacz „Aktywny”) – przydziały zostaną w historii.' });
 usun.register(r, '/kontrakty', use, { table: 'projects', action: 'kontrakt.usuniecie', what: x => `Kontrakt ${x.number}`,
   extra: [['dokumenty (protokoły)', `SELECT count(*)::int FROM documents WHERE related_type = 'project' AND related_id = $1`]],

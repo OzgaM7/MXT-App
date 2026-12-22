@@ -54,7 +54,7 @@
         : 'Po wczytaniu przepiszesz dane (zamawiający, terminy, liczba urządzeń, stawki, kary) do formularza – dokument otworzysz przyciskiem „Otwórz dokument”.'} Nic nie zapisze się bez Twojego zatwierdzenia.</p>
       ${av.ai ? '' : `<p class="notice">Automatyczny odczyt jest wyłączony${U().has('ai.settings') && av.przyczyna ? ' – ' + esc(av.przyczyna) : ''}.</p>`}
       ${field('d-f', 'Dokument (PDF, JPG lub PNG, do 10 MB)', '<input id="d-f" name="plik" type="file" accept=".pdf,application/pdf,image/jpeg,image/png" required>')}
-      <p class="muted small">${av.ai ? 'Odczyt trwa zwykle do minuty. ' : ''}Dokument zostanie dołączony do kontraktu.</p>`,
+      <p class="muted small">${av.ai ? 'Odczyt trwa zwykle do minuty. ' : ''}Dokument zostanie dołączony do projektu.</p>`,
     { submit: 'Wczytaj dokument', onSubmit: async f => {
       const file = f.querySelector('[name=plik]').files[0];
       if (!file) throw new Error('Wybierz plik.');
@@ -94,9 +94,9 @@
       <fieldset class="imp-sec"><legend>Inwestor / właściciel budynków (opcjonalnie)</legend>
         ${field('in-id', 'Klient z ewidencji', custSel('in-id', inv && inv.id, '+ Nowy (nazwa poniżej) / brak'))}
         <div class="in-new"${inv && inv.id ? ' hidden' : ''}>${field('in-n', 'Nazwa (np. spółdzielnia mieszkaniowa)', `<input id="in-n" name="in_name" maxlength="200" value="${esc(inv && !inv.id ? inv.name : '')}">`)}</div></fieldset>
-      <fieldset class="imp-sec"><legend>Kontrakt</legend>
-        ${field('kt-m', 'Kontrakt', `<select id="kt-m" name="kt_mode"><option value="new">Utwórz nowy kontrakt (dane poniżej)</option>${opt(kt.filter(x => !['anulowany', 'rozliczony'].includes(x.status)), '', x => 'Istniejący: ' + x.number + ' – ' + x.title, x => x.id)}<option value="">Bez kontraktu</option></select>`)}
-        <div class="kt-new">${field('kt-t', 'Nazwa kontraktu', `<input id="kt-t" name="kt_title" maxlength="200" value="${esc(k.title || '')}">`)}
+      <fieldset class="imp-sec"><legend>Projekt</legend>
+        ${field('kt-m', 'Projekt', `<select id="kt-m" name="kt_mode"><option value="new">Utwórz nowy projekt (dane poniżej)</option>${opt(kt.filter(x => !['anulowany', 'rozliczony'].includes(x.status)), '', x => 'Istniejący: ' + x.number + ' – ' + x.title, x => x.id)}<option value="">Bez kontraktu</option></select>`)}
+        <div class="kt-new">${field('kt-t', 'Nazwa projektu', `<input id="kt-t" name="kt_title" maxlength="200" value="${esc(k.title || '')}">`)}
           <div class="field-row">${field('kt-v', 'Wartość netto (zł)', `<input id="kt-v" name="kt_value" type="number" min="0" step="0.01" value="${esc(k.value_net == null ? '' : k.value_net)}">`)}
             ${field('kt-s', 'Od', `<input id="kt-s" name="kt_start" type="date" value="${esc(k.start_date || '')}">`)}${field('kt-e', 'Do', `<input id="kt-e" name="kt_end" type="date" value="${esc(k.end_date || '')}">`)}</div>
           ${field('kt-u', 'Warunki z dokumentu (umowa, stawki, kary, obowiązki)', `<textarea id="kt-u" name="kt_notes" rows="5" maxlength="4000">${esc(k.notes || '')}</textarea>`)}</div></fieldset>
@@ -113,7 +113,7 @@
         obiekty: rowsEl.map(el => ({ building_id: q(el, 'o_building') || null, name: q(el, 'o_name'), address: q(el, 'o_address'), city: q(el, 'o_city'), units_count: q(el, 'o_units'),
           planned_date: q(el, 'o_from'), planned_end: q(el, 'o_to') || null, devices_planned: q(el, 'o_devices'), crew_id: q(el, 'o_crew') || null, scope: q(el, 'o_scope') }))
       };
-      if (val(f, 'kt_mode') === 'new' && !body.kontrakt.title.trim()) throw new Error('Podaj nazwę kontraktu.');
+      if (val(f, 'kt_mode') === 'new' && !body.kontrakt.title.trim()) throw new Error('Podaj nazwę projektu.');
       const res = await api('d1/import/dokument/' + r.id + '/zatwierdz', body);
       toast(`Zapisano${res.project_number ? ' kontrakt ' + res.project_number : ''}${res.installations.length ? ' i montaże: ' + res.installations.join(', ') : ''}. Dokument dołączony.`); reload();
     } });

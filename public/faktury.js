@@ -6,7 +6,7 @@
   const esc = v => U().esc(v), api = (...a) => U().api(...a), toast = m => U().toast(m), modal = (...a) => U().modal(...a), field = (...a) => U().field(...a);
   const MAX = 10 * 1024 * 1024;
   const toB64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });
-  const DEPS = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych' };
+  const DEPS = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Części samochodowe' };
 
   async function importDialog(dep, after, opts = {}) {
     const av = await api('faktury/dostepnosc').catch(() => ({ ai: false }));

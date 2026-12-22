@@ -9,10 +9,8 @@
   const PATH = '/dzial/ubezpieczenia';
   const ST_CLS = { aktywna: 'ok', konczy_sie: 'warn', zakonczona: 'off', odnowiona: 'zatwierdzona', anulowana: 'deny' };
   const ST = { aktywna: 'Aktywna', konczy_sie: 'Zbliża się koniec', zakonczona: 'Zakończona', odnowiona: 'Odnowiona', anulowana: 'Anulowana' };
-  const TABS = [['pulpit', 'Pulpit', '', 'Pulpit'], ['polisy', 'Polisy', '', 'Polisy'], ['odnowienia', 'Polisy do odnowienia', '', 'Odnowienia'], ['przypomnienia', 'Przypomnienia', '', 'Przypomn.'], ['klienci', 'Klienci', '', 'Klienci']];
-  const IC_EXTRA = { odnowienia: 'odczyty', przypomnienia: 'czas', klienci: 'ekipy', polisy: 'rozliczenia', pulpit: 'pulpit' };
-  const td = (label, html, cls) => `<td data-label="${esc(label)}"${cls ? ` class="${cls}"` : ''}>${html}</td>`;
-  const ctable = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table table-cards"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
+  const TABS = [['pulpit', 'Pulpit'], ['polisy', 'Polisy', [['polisy', 'Wszystkie'], ['odnowienia', 'Do odnowienia'], ['przypomnienia', 'Przypomnienia']]], ['klienci', 'Klienci']];
+  const { td, ctable } = window.MXT_UI;
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const addDays = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
   const plusYear = s => { const d = new Date(s + 'T12:00:00Z'); d.setUTCFullYear(d.getUTCFullYear() + 1); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
@@ -32,7 +30,7 @@
 
   async function page(root, path, alive) {
     const sp = U().urlParams();
-    if (sp.get('tab') && TABS.some(t => t[0] === sp.get('tab'))) tab = sp.get('tab');
+    tab = U().pickTab(TABS, sp.get('tab'), tab);
     const body = U().deptFrame(root, 'Ubezpieczenia', TABS, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     const panel = document.createElement('div'); panel.className = 'mod-body';
@@ -46,7 +44,6 @@
     if (location.search) history.replaceState({}, '', location.pathname);
     if (sp.get('p')) policyCard(sp.get('p'), reload);
     api('polisy/podsumowanie').then(s => { U().wsBadge(root, 'odnowienia', s.do_odnowienia, 'warn'); U().wsBadge(root, 'przypomnienia', s.przypomnienia_nowe, 'danger'); }).catch(() => {});
-    void IC_EXTRA;
   }
 
   // ---------- pulpit ----------
@@ -96,7 +93,7 @@
     const sum = list.reduce((a, p) => ({ k: a.k + p.total_amount, z: a.z + p.profit }), { k: 0, z: 0 });
     const sel = (id, k, label, o) => `<label class="visually-hidden" for="${id}">${label}</label><select id="${id}" class="select-sm" name="${k}">${o.map(([v, t]) => `<option value="${esc(v)}"${st[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     body.innerHTML = `<p data-ws-sub>${list.length} polis · kwota ${esc(pln(sum.k))} · zysk MXT ${esc(pln(sum.z))}${st.klient_name ? ' · klient: ' + esc(st.klient_name) : ''}</p>
-      <form class="toolbar" id="lf"><label class="visually-hidden" for="lq">Szukaj</label><input id="lq" name="q" class="select-sm" placeholder="Numer polisy, klient, towarzystwo, opis" value="${esc(st.q)}">
+      <form class="toolbar" id="lf"><label class="visually-hidden" for="lq">Szukaj</label><input id="lq" name="q" enterkeyhint="search" class="select-sm" placeholder="Numer polisy, klient, towarzystwo, opis" value="${esc(st.q)}">
         ${sel('ls', 'status', 'Status', [['', 'Każdy status'], ...Object.entries(ST)])}
         ${sel('lt', 'towarzystwo', 'Towarzystwo', [['', 'Wszystkie towarzystwa'], ...dict.insurers.map(i => [i, i])])}
         ${sel('lr', 'rodzaj', 'Rodzaj', [['', 'Każdy rodzaj'], ...dict.types.map(i => [i, i])])}

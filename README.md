@@ -8,6 +8,26 @@ Moduły działów będą dodawane w kolejnych etapach.
 - **Hasła:** wyłącznie hash bcrypt (koszt 12)
 - **Sesja:** losowy token w ciasteczku httpOnly; w bazie zapisany jest tylko jego skrót SHA-256. Logowanie jest pamiętane 30 dni.
 
+## Układ aplikacji (od 22.12.2026, wersja 60)
+
+Jedno stałe menu z lewej (na telefonie: pasek na dole i pełne menu pod ikoną), jedna strona **Start** i jeden wygląd wszystkich ekranów.
+Starsze rozdziały poniżej opisują działanie modułów; nazwy ekranów, które się zmieniły:
+
+| Dawniej | Teraz |
+|---|---|
+| Wybór działu, Command Center / Centrum firmy, Pulpit właściciela | **Start** (`/start`): sprawy do załatwienia, moje zadania, decyzje, wyniki firmy |
+| Konta, kartoteka pracowników, zakładka „Pracownicy” działu | **Zespół** (`/pracownicy`): jedna lista i jedna karta osoby (dane, funkcje, kadry, konto) |
+| Kontrakty, Rozliczenie projektów | **Projekty** w dziale: jedna lista i karta projektu |
+| Klienci w dziale i CRM | **Klienci** (`/crm`) |
+| Analizy (BI) | widok w **Finansach** |
+
+Stare adresy nadal działają – przekierowują na nowe ekrany.
+
+- `public/shell.js` – menu, nagłówek strony, zakładki i ich adresy (`?tab=`), pasek na telefonie.
+- `public/app.css` – jeden zestaw stylów; kolory i wymiary tylko przez zmienne w `:root`. Krój Inter z `public/fonts/` (bez zewnętrznych serwerów).
+- `lib/statyczne.js` – pliki z sumą kontrolną w adresie (`?v=…`): przeglądarka trzyma je w pamięci, a po wdrożeniu od razu pobiera nowe.
+- Filtry list działają po wyborze i w trakcie pisania. Formularze z pozycjami pokazują kolejny wiersz po wybraniu poprzedniego.
+
 ## MXT ERP – zarządzanie firmą (etapy ERP 3–9)
 
 Rozbudowa istniejącej aplikacji o pełne zarządzanie firmą: trzy obszary działalności i moduły wspólne. Audyt, architektura,
@@ -84,7 +104,7 @@ wprost albo przez zlecenie projektu (montaż, serwis, odczyt); te same wartości
 | Sprzedaż części samochodowych | `/dzial/sprzedaz-czesci-i-eksport` | zamówienia (rezerwacja → WZ → faktura → zapłata), zwroty i reklamacje, produkty z zamiennikami i marżą, analityka; dotychczasowe oferty, kalkulacje walutowe, dokumenty eksportowe |
 | Magazyn i zakupy | `/magazyn` | wiele magazynów, dokumenty PZ/WZ/RW/ZW/MM/INW, rezerwacje, minima, dostawcy, zamówienia zakupu z propozycjami z minimów |
 | Finanse (dawne Finance Intelligence + Finanse firmy) | `/finanse` | Podsumowanie (wyniki działów), Przychody i koszty (wpisy, faktury, zapłaty, anulowanie), Należności z wiekowaniem, Zobowiązania, plik XLSX dla księgowości. Dawny adres `/finanse-firmy` prowadzi tutaj |
-| Pulpit właściciela | `/pulpit-wlasciciela` | cała firma w okresie, alerty z linkami, operacje, polisy, części, magazyn, obciążenie zespołu |
+| Wyniki firmy na stronie Start | `/start` | cała firma w okresie, alerty z linkami, operacje, polisy, części, magazyn, obciążenie zespołu |
 | Pracownicy | `/pracownicy` | kartoteka i stawki, nieobecności, ewidencja czasu (koszt robocizny). „Mój czas pracy” usunięty z menu (01.12.2026) |
 | CRM, wyszukiwanie, widoki | Ctrl+K | karta klienta 360°, globalne wyszukiwanie, zapisane widoki list |
 

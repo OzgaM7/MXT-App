@@ -24,11 +24,6 @@ r.get('/', use, wrap(async (req, res) => {
     ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY m.created_at DESC LIMIT 200`, p);
   res.json(q.rows);
 }));
-r.get('/wysylka', use, wrap(async (req, res) => {
-  const q = await pool.query(`SELECT o.id, o.to_addr, o.subject, o.status, o.error, o.created_at, o.sent_at, o.related_type, jsonb_array_length(o.attachments) AS attachments,
-      c.name AS customer_name, u.login AS created_by_login FROM mail_outbox o LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN users u ON u.id = o.created_by ORDER BY o.created_at DESC LIMIT 200`);
-  res.json({ configured: mail.configured(), items: q.rows });
-}));
 // Wiadomość e-mail do klienta, napisana i wysłana przez człowieka (zapis w CRM + kolejka wysyłki).
 r.post('/email', use, wrap(async (req, res) => {
   const b = req.body || {};

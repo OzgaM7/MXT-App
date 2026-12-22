@@ -6,16 +6,15 @@
   const fd = v => U().fd(v), fdt = v => U().fdt(v), field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), modal = (...a) => U().modal(...a);
   const pln = n => B().pln(n), table = (...a) => B().table(...a), opts = (...a) => B().opts(...a);
   const DEP = 'podzielniki-i-montaze', PATH = '/dzial/' + DEP;
-  // Menu działu w trzech grupach: planowanie (harmonogram – ekran startowy, serwisy, odczyty), rozliczenia i ewidencja.
-  // Czwarty element: krótka nazwa w menu dolnym na telefonie (4 pierwsze pozycje + „Więcej”).
-  const TABS = [['zlecenia', 'Wszystkie zlecenia', 'Planowanie', 'Zlecenia'], ['harmonogram', 'Harmonogram montaży', 'Planowanie', 'Harmonogram'], ['serwisy', 'Serwisy', 'Planowanie'],
-    ['odczyty', 'Odczyty', 'Planowanie'], ['pulpit', 'Pulpit działu', 'Planowanie', 'Pulpit'],
-    ['rozliczenie', 'Rozliczenie projektów', 'Rozliczenia', 'Projekty'], ['faktury', 'Faktury', 'Rozliczenia', 'Faktury'], ['kontrakty', 'Kontrakty', 'Rozliczenia'], ['oferty', 'Oferty', 'Rozliczenia'],
-    ['klienci', 'Klienci', 'Ewidencja', 'Klienci'], ['ekipy', 'Pracownicy', 'Ewidencja', 'Pracownicy'], ['magazyn', 'Magazyn', 'Ewidencja', 'Magazyn'], ['sprzet', 'Sprzęt', 'Ewidencja']];
+  const TABS = [['harmonogram', 'Harmonogram'], ['serwisy', 'Serwisy'], ['odczyty', 'Odczyty'], ['pulpit', 'Przegląd', [['pulpit', 'Pulpit'], ['zlecenia', 'Wszystkie zlecenia']]],
+    ['projekty', 'Projekty', [['projekty', 'Projekty'], ['rentownosc', 'Rentowność'], ['oferty', 'Oferty']]], ['faktury', 'Faktury'],
+    ['magazyn', 'Magazyn', [['magazyn', 'Materiał'], ['sprzet', 'Sprzęt']]]];
+  const NEED = { faktury: 'finance.view', rentownosc: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view' };
+  // Dawne adresy zakładek (powiadomienia, wyszukiwarka, zapisane linki).
+  const OLD = { rozliczenia: 'projekty', rozliczenie: 'projekty', kontrakty: 'projekty' };
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
   const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
-  const KT_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
   let tab = 'harmonogram', S = null;
   const st = { eqQ: '', eqW: '' };   // filtry listy sprzętu
   // Przycisk eksportu do Excela (te same filtry co na ekranie); tylko dla ról z uprawnieniem export.xlsx.
@@ -26,14 +25,9 @@
     // Link z powiadomienia lub wyszukiwania może wskazać zakładkę i rekord:
     // ?tab=serwisy&z=<zlecenie>, ?b=<budynek> (karta budynku – zakładki budynków nie ma w menu), ?tab=harmonogram&m=<montaż>.
     const sp = U().urlParams();
-    // Dawne zakładki „Projekty i rozliczenia” i „Rentowność” → Kontrakty (rentowność jest na dole zakładki Kontrakty).
-    const want = { rozliczenia: 'kontrakty', rentownosc: 'kontrakty' }[sp.get('tab')] || sp.get('tab');
-    // Faktury (finanse działu) – tylko role z dostępem do finansów.
-    // Serwisy i Odczyty – tylko role z dostępem do tych modułów (np. Księgowość ich nie widzi).
-    const NEED = { faktury: 'finance.view', rozliczenie: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view' };
-    const tabs = TABS.filter(t => !NEED[t[0]] || U().has(NEED[t[0]]));
-    if (want && tabs.some(([k]) => k === want)) tab = want;
-    if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
+    const tabs = U().allowTabs(TABS, NEED);
+    if (sp.get('pracownik')) { st.eqQ = ''; st.eqW = sp.get('pracownik'); }   // Zespół → liczba sprzętu przy osobie
+    tab = U().pickTab(tabs, OLD[sp.get('tab')] || sp.get('tab'), tab);
     const body = U().deptFrame(root, 'Ciepłomierze i podzielniki', tabs, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     // Liczby działu: KPI harmonogramu i liczniki w menu (serwisy do przydzielenia, odczyty po terminie).
@@ -49,8 +43,8 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    const rozliczenie = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al), magazyn = (p, rl, al) => window.MXT_MP.tab(p, rl, al);
-    await ({ klienci, sprzet, harmonogram, serwisy, odczyty, ekipy, rozliczenie, magazyn, faktury, kontrakty, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    const projekty = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al), magazyn = (p, rl, al) => window.MXT_MP.tab(p, rl, al);
+    await ({ sprzet, harmonogram, serwisy, odczyty, projekty, rentownosc, magazyn, faktury, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     U().wsHoist(root);
@@ -60,7 +54,7 @@
     // Budynek z wyszukiwarki lub karty klienta: karta budynku w oknie nad bieżącą zakładką (bez osobnej zakładki „Budynki i lokale”).
     if (ub) buildingCard(ub, reload).catch(e => toast(e.message));
     if (um && tab === 'harmonogram') api('d1/montaze/' + um).then(x => installationForm(x, reload)).catch(e => toast(e.message));
-    if (uk && tab === 'kontrakty' && window.MXT_PROJEKT) window.MXT_PROJEKT.open(uk, reload);
+    if (uk && tab === 'projekty') window.MXT_PROJEKT.open(uk, reload);
     // Agenci AI działu – na dole Pulpitu działu.
     if (tab === 'pulpit') await B().agentsStrip(panel, DEP, 'beforeend');
   }
@@ -137,15 +131,6 @@
       toast('Dodano urządzeń: ' + r.added + '.'); reload();
     } });
   }
-  // ---------- klienci (CRM w dziale: ta sama lista i karta klienta co w module CRM) ----------
-  async function klienci(body, reload, alive) {
-    const box = document.createElement('div');
-    body.innerHTML = `<p data-ws-sub>Klienci, osoby kontaktowe i historia współpracy.</p>
-      <div data-ws-actions hidden><button type="button" class="btn btn-primary ws-fab" id="crm-new">${U().icon('plus')}Dodaj klienta</button></div>`;
-    body.append(box);
-    body.querySelector('#crm-new').addEventListener('click', () => B().customerForm(null, reload, { kind: 'firma', departments: [DEP] }));
-    await B().crmList(box, reload, alive);
-  }
 
   // ---------- sprzęt wydany pracownikom (zakładka „Sprzęt”) ----------
   // Proste wydanie: nazwa, pracownik, ilość, numer seryjny / inwentarzowy (opcjonalnie), data wydania, uwagi.
@@ -159,7 +144,7 @@
       <div class="field-row">${field('eq-s', 'Numer seryjny / inwentarzowy (opcjonalnie)', `<input id="eq-s" name="serial_no" maxlength="100" value="${esc(d.serial_no || '')}">`)}
         ${field('eq-d', 'Data wydania', `<input id="eq-d" name="issued_at" type="date" value="${esc(d.issued_at || '')}">`)}</div>
       ${field('eq-o', 'Uwagi', `<textarea id="eq-o" name="notes" rows="2" maxlength="2000">${esc(d.notes || '')}</textarea>`)}
-      ${wsOpts.length ? '' : '<p class="muted small">Brak pracowników – dodaj ich w zakładce Pracownicy.</p>'}
+      ${wsOpts.length ? '' : '<p class="muted small">Brak pracowników – dodaj ich w menu Zespół.</p>'}
       ${e ? `<div class="ap-actions">${U().delBtn('d1/sprzet/' + e.id, 'Sprzęt ' + e.name, '', 'Usuń sprzęt')}</div>` : ''}`,
     { submit: e ? 'Zapisz' : 'Wydaj sprzęt', onSubmit: async f => {
       const b = { name: val(f, 'name'), installer_id: val(f, 'installer_id') || null, quantity: val(f, 'quantity'), serial_no: val(f, 'serial_no'), issued_at: val(f, 'issued_at') || null, notes: val(f, 'notes') };
@@ -172,9 +157,9 @@
     const [list, ws] = await Promise.all([api('d1/sprzet?' + qs), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
     const filtered = !!(st.eqQ || st.eqW);
-    body.innerHTML = `<form class="toolbar" id="eqf"><label class="visually-hidden" for="eqq">Szukaj</label><input id="eqq" name="q" class="select-sm" placeholder="Szukaj: nazwa, numer, uwagi" value="${esc(st.eqQ)}">
+    body.innerHTML = `<form class="toolbar" id="eqf"><label class="visually-hidden" for="eqq">Szukaj</label><input id="eqq" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: nazwa, numer, uwagi" value="${esc(st.eqQ)}">
         <label class="visually-hidden" for="eqw">Pracownik</label><select id="eqw" name="w" class="select-sm"><option value="">Wszyscy pracownicy</option>${ws.map(w => `<option value="${w.id}"${st.eqW === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}<option value="brak"${st.eqW === 'brak' ? ' selected' : ''}>Nie wydany (na stanie)</option></select>
-        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button><button type="button" class="btn btn-primary btn-sm" id="eq-new">Wydaj sprzęt</button></form>
+        <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form><div data-ws-actions hidden><button type="button" class="btn btn-primary" id="eq-new">Wydaj sprzęt</button></div>
       <section class="panel">${table(['Sprzęt', 'Pracownik', { t: 'Ilość', num: 1 }, 'Nr seryjny / inw.', 'Data wydania', 'Uwagi', ''], list.map(x => `<tr>
         <td><button type="button" class="linkish" data-eq="${x.id}"><b>${esc(x.name)}</b></button></td>
         <td>${x.worker_name ? esc(x.worker_name) + (x.worker_active === false ? ' ' + chip('off', 'nieaktywny') : '') : '<span class="muted">na stanie</span>'}</td>
@@ -182,7 +167,6 @@
         <td><button type="button" class="btn btn-ghost btn-sm" data-eq="${x.id}">Edytuj</button></td></tr>`),
         filtered ? 'Brak sprzętu dla wybranych filtrów.' : 'Brak sprzętu. Dodaj go przyciskiem „Wydaj sprzęt” i wybierz pracownika.')}</section>`;
     body.querySelector('#eqf').addEventListener('submit', ev => { ev.preventDefault(); st.eqQ = val(ev.target, 'q').trim(); st.eqW = val(ev.target, 'w'); reload(); });
-    body.querySelector('#eqw').addEventListener('change', ev => { st.eqW = ev.target.value; reload(); });
     body.querySelector('#eq-new').addEventListener('click', () => equipmentForm(null, reload, st.eqW && st.eqW !== 'brak' ? st.eqW : ''));
     body.querySelectorAll('[data-eq]').forEach(b => b.addEventListener('click', () => equipmentForm(list.find(x => x.id === b.dataset.eq), reload)));
   }
@@ -191,10 +175,10 @@
   const matText = m => (m || []).map(x => `${x.nazwa}; ${x.ilosc}; ${x.jm}`).join('\n');
   const matParse = t => String(t || '').split('\n').map(l => l.split(';').map(s => s.trim())).filter(a => a[0]).map(([nazwa, ilosc, jm]) => ({ nazwa, ilosc: Number(ilosc || 1), jm: jm || 'szt.' }));
   // Dodaj nowy montaż / Edytuj montaż. Montaż obejmuje osiedle: firma zlecająca z CRM, nazwa osiedla, adresy (jeden na linię)
-  // i liczba budynków. Wykonawców wybiera się z listy pracowników (Ewidencja → Pracownicy); dostają powiadomienie i widzą montaż w „Moje montaże”.
+  // i liczba budynków. Wykonawców wybiera się z listy pracowników (Zespół); dostają powiadomienie i widzą montaż w „Moje montaże”.
   const workersBox = (ws, chosen) => ws.length
     ? `<div class="wk-pick">${ws.map(w => `<label class="toggle wk-item"><input type="checkbox" name="worker" value="${w.id}"${chosen.includes(w.id) ? ' checked' : ''}> <span>${esc(w.name)}${w.position ? ' <small class="muted">· ' + esc(w.position) + '</small>' : ''}${w.user_login ? '' : ' <small class="muted">(bez konta)</small>'}</span></label>`).join('')}</div>`
-    : '<p class="muted small">Brak monterów. Zaznacz funkcję „Monter” przy pracowniku w Ewidencja → Pracownicy.</p>';
+    : '<p class="muted small">Brak monterów. Zaznacz funkcję „Monter” przy pracowniku w menu Zespół.</p>';
   const pickedWorkers = f => [...f.querySelectorAll('[name=worker]:checked')].map(i => i.value);
   async function installationForm(x, reload, draft) {
     const [cust, ws] = await Promise.all([api('klienci'), api('d1/pracownicy-dzialu')]);
@@ -214,7 +198,7 @@
     };
     modal(x ? 'Edytuj montaż ' + x.number : 'Dodaj nowy montaż', `
       <div class="field-row">${field('i-cust', 'Firma zlecająca', `<select id="i-cust" name="customer_id"${x ? '' : ' required'}>${opts(cust, d0.customer_id, c => c.name, c => c.id, '– wybierz z CRM –')}</select>`)}
-        <div class="field"><span class="flabel">&nbsp;</span><button type="button" class="btn btn-ghost btn-sm" id="i-newc">Nowa firma w CRM</button></div></div>
+        <div class="field"><button type="button" class="btn btn-secondary" id="i-newc">Nowa firma</button></div></div>
       ${legacy ? `<p class="muted small">Budynek z ewidencji: <b>${esc(x.building_name)}</b>${x.address ? ', ' + esc(x.address) : ''}. Możesz wpisać osiedle i adresy – zastąpią go w harmonogramie.</p>` : ''}
       <div class="field-row">${field('i-site', 'Osiedle / lokalizacja', `<input id="i-site" name="site_name" maxlength="200"${legacy ? '' : ' required'} value="${esc(d0.site_name || '')}" placeholder="np. Osiedle Słoneczne, Kraków">`)}
         ${field('i-bc', 'Liczba budynków', `<input id="i-bc" name="buildings_count" type="number" min="0" inputmode="numeric" value="${esc(d0.buildings_count ?? '')}">`)}</div>
@@ -549,56 +533,6 @@
     });
   }
 
-  // ---------- pracownicy (zakładka „ekipy” – adres bez zmian dla zapisanych linków) ----------
-  // Pracownik: imię i nazwisko, dział, stanowisko, telefon, e-mail. Przydzielany do montaży w harmonogramie.
-  const WDEPT = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części samochodowych', ubezpieczenia: 'Ubezpieczenia', biuro: 'Biuro' };
-  const ROLE_FN = { is_monter: ['monter', 'Monter', 'przydział do montaży, „Moje montaże”'], is_serwisant: ['serwisant', 'Serwisant', 'przydział do serwisów, „Moje serwisy”'] };
-  // Konto w aplikacji dla pracownika (administrator): formularz konta z danymi pracownika, po zapisie konto jest powiązane.
-  async function createAccount(w, reload) {
-    const [M, inst] = await Promise.all([U().meta(), api('konta/instalatorzy')]);
-    window.MXT_KONTA.accountForm(null, M, inst, reload, { full_name: w.name, phone: w.phone, email: w.email, installer_id: w.id,
-      role: 'pracownik', extra_roles: [] });
-  }
-  function workerForm(w, reload) {
-    const v = w || { department_id: DEP };
-    modal(w ? 'Pracownik ' + w.name : 'Dodaj pracownika', `${field('w-n', 'Imię i nazwisko', `<input id="w-n" name="name" required maxlength="120" value="${esc(v.name || '')}">`)}
-      <div class="field-row">${field('w-d', 'Dział', `<select id="w-d" name="department_id">${Object.entries(WDEPT).map(([k, t]) => `<option value="${k}"${(v.department_id || DEP) === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`)}
-        ${field('w-s', 'Stanowisko', `<input id="w-s" name="position" maxlength="120" value="${esc(v.position || '')}" placeholder="np. Monter instalacji">`)}</div>
-      <div class="field-row">${field('w-p', 'Numer telefonu', `<input id="w-p" name="phone" type="tel" maxlength="50" value="${esc(v.phone || '')}">`)}
-        ${field('w-e', 'Adres e-mail', `<input id="w-e" name="email" type="email" maxlength="200" value="${esc(v.email || '')}">`)}</div>
-      <fieldset class="checks"><legend class="flabel">Funkcje (do czego można przydzielić)</legend>${Object.entries(ROLE_FN).map(([k, [, label, hint]]) =>
-        `<label class="toggle"><input type="checkbox" name="${k}"${v[k] ? ' checked' : ''}> <span><b>${label}</b> <small class="muted">– ${hint}</small></span></label>`).join('')}</fieldset>
-      ${w ? `<label class="toggle"><input type="checkbox" name="active"${w.is_active ? ' checked' : ''}> Pracownik aktywny</label>
-        <p class="muted small">${w.user_login ? 'Konto w aplikacji: <b>' + esc(w.user_login) + '</b> – powiadomienia o przydziałach; z rolą Pracownik widzi „Moje montaże” i „Moje serwisy”.' : 'Bez konta w aplikacji – pracownika można przydzielać, ale nie dostaje powiadomień.'}
-          ${!w.user_login && U().has('users.manage') ? ' <button type="button" class="btn btn-secondary btn-sm" id="w-acc">Załóż konto w aplikacji</button>' : ''}</p>
-        <div class="ap-actions">${U().delBtn('d1/instalatorzy/' + w.id, 'Pracownik ' + w.name, 'Odznacz „Pracownik aktywny” – przydziały zostaną w historii.', 'Usuń pracownika')}</div>` : ''}`,
-    { submit: w ? 'Zapisz' : 'Dodaj pracownika', onSubmit: async f => {
-      const d = { name: val(f, 'name'), department_id: val(f, 'department_id'), position: val(f, 'position'), phone: val(f, 'phone'), email: val(f, 'email'),
-        is_monter: f.elements.is_monter.checked, is_serwisant: f.elements.is_serwisant.checked };
-      if (w) await api('d1/instalatorzy/' + w.id, { ...d, is_active: f.elements.active.checked, updated_at: w.updated_at }, 'PATCH'); else await api('d1/instalatorzy', d);
-      toast(w ? 'Pracownik zapisany.' : 'Pracownik dodany.'); reload();
-    } });
-    const acc = document.querySelector('#modal-box #w-acc');
-    if (acc) acc.addEventListener('click', () => createAccount(w, reload).catch(e => toast(e.message)));
-  }
-  async function ekipy(body, reload, alive) {
-    const ws = await api('d1/pracownicy-dzialu');
-    if (!alive()) return;
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="w-new">${U().icon('plus')}Dodaj pracownika</button></div>
-      <section class="panel">${ws.length ? table(['Imię i nazwisko', 'Funkcje', 'Stanowisko', 'Telefon', 'E-mail', 'Montaże', 'Sprzęt', ''], ws.map(w => `<tr${w.is_active ? '' : ' class="row-off"'}>
-        <td><button type="button" class="linkish" data-wk="${w.id}"><b>${esc(w.name)}</b></button>${w.is_active ? '' : ' ' + chip('off', 'nieaktywny')}${w.user_login ? `<div class="muted small">konto: ${esc(w.user_login)}</div>` : ''}</td>
-        <td>${[w.is_monter && chip('teal', 'Monter'), w.is_serwisant && chip('w_toku', 'Serwisant')].filter(Boolean).join(' ') || '<span class="muted small">brak – oznacz w „Edytuj”</span>'}<div class="muted small">${esc(WDEPT[w.department_id] || w.department_id)}</div></td><td>${esc(w.position || '–')}</td>
-        <td>${w.phone ? `<a href="tel:${esc(w.phone.replace(/\s/g, ''))}">${esc(w.phone)}</a>` : '–'}</td><td>${w.email ? `<a href="mailto:${esc(w.email)}">${esc(w.email)}</a>` : '–'}</td>
-        <td class="num">${esc(w.upcoming)}</td><td class="num">${w.equipment ? `<button type="button" class="linkish" data-weq="${w.id}">${esc(w.equipment)} szt.</button>` : '0'}</td>
-        <td><button type="button" class="btn btn-ghost btn-sm" data-wk="${w.id}">Edytuj</button></td></tr>`))
-        : '<p class="empty-inline">Brak pracowników. Dodaj pierwszego pracownika – potem przydzielisz go do montażu w harmonogramie.</p>'}</section>
-      <p class="muted small">Jedna lista pracowników: konta z panelu głównego są tu automatycznie. Funkcje Monter / Serwisant decydują, do czego można pracownika przydzielić. „Montaże” – liczba nadchodzących montaży, do których pracownik jest przydzielony; „Sprzęt” – wydany sprzęt (kliknij, aby zobaczyć listę). Kliknij nazwisko, aby edytować dane lub usunąć pracownika.</p>`;
-    body.querySelector('#w-new').addEventListener('click', () => workerForm(null, reload));
-    body.querySelectorAll('[data-wk]').forEach(b => b.addEventListener('click', () => workerForm(ws.find(x => x.id === b.dataset.wk), reload)));
-    body.querySelectorAll('[data-weq]').forEach(b => b.addEventListener('click', () => { st.eqQ = ''; st.eqW = b.dataset.weq; tab = 'sprzet'; reload(); }));
-  }
-
-
   // ---------- faktury działu: kafelki, import (PDF / skan), filtry, lista ----------
   const fvF = { f: '' };
   const FV_F = [['', 'Wszystkie'], ['sprzedaz', 'Sprzedaż'], ['koszty', 'Koszty'], ['nieoplacone', 'Nieopłacone'], ['po_terminie', 'Po terminie']];
@@ -608,57 +542,29 @@
     if (!alive()) return;
     const tile = (l, v, sub, tone, f) => `<button type="button" class="fv-tile${tone ? ' fv-' + tone : ''}${fvF.f === f ? ' on' : ''}" data-fvf="${f}"><span class="fv-tl">${esc(l)}</span><b>${esc(pln(v))}</b>${sub ? `<span class="fv-ts">${esc(sub)}</span>` : ''}</button>`;
     body.innerHTML = `<p data-ws-sub>Faktury sprzedaży i koszty działu – import z PDF lub skanu</p>
-      <div class="fv-actions"><button type="button" class="btn btn-primary" id="fv-imp">Importuj faktury</button><button type="button" class="btn btn-secondary" id="f-new">Dodaj ręcznie</button>${xl('finanse')}</div>
+      <div data-ws-actions hidden>${xl('finanse')}<button type="button" class="btn btn-secondary" id="f-new">Dodaj ręcznie</button><button type="button" class="btn btn-primary" id="fv-imp">Importuj faktury</button></div>
       <section class="fv-tiles">${tile('Sprzedaż w tym miesiącu', s.sprzedaz_mies, 'netto', '', 'sprzedaz')}${tile('Koszty w tym miesiącu', s.koszty_mies, 'netto', '', 'koszty')}
         ${tile('Nieopłacone', s.nieoplacone, `${s.nieoplacone_n} faktur${s.po_terminie_n ? ' · po terminie ' + s.po_terminie_n : ''}`, s.po_terminie_n ? 'danger' : s.nieoplacone_n ? 'warn' : '', 'nieoplacone')}</section>
       <div class="hs-chips" role="group" aria-label="Filtr">${FV_F.map(([k, v]) => `<button type="button" class="hs-chip${fvF.f === k ? ' hs-on' : ''}" data-fvf="${k}" aria-pressed="${fvF.f === k}">${esc(v)}</button>`).join('')}</div>
       <section class="panel" id="fv-rows"></section>`;
-    const rows = body.querySelector('#fv-rows'); rows.innerHTML = B().financeRows(list, reload, rows);
+    const rows = body.querySelector('#fv-rows'); rows.innerHTML = B().financeRows(list, reload, rows, true);
     body.querySelectorAll('[data-fvf]').forEach(b => b.addEventListener('click', () => { fvF.f = fvF.f === b.dataset.fvf && b.classList.contains('fv-tile') ? '' : b.dataset.fvf; fvF.limit = ''; reload(); }));
     body.querySelector('#fv-imp').addEventListener('click', () => window.MXT_FV.importDialog(DEP, reload));
     body.querySelector('#f-new').addEventListener('click', () => B().financeForm({ department_id: DEP }, reload));
     U().moreBar(body, list, n => { fvF.limit = n; reload(); });
   }
 
-  // ---------- kontrakty (rentowność na dole – tylko role finansowe) ----------
-  async function kontrakty(body, reload, alive) {
-    const finOk = U().has('finance.view');
-    const [kt, rent] = await Promise.all([api('d1/kontrakty'), finOk ? api('d1/rentownosc').catch(() => null) : Promise.resolve(null)]);
-    if (!alive()) return;
-    body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="k-new">Nowy kontrakt</button>${xl('kontrakty')}</div>
-      <section class="panel"><h2 class="panel-title">Kontrakty</h2>${table(['Kontrakt', 'Status', { t: 'Wartość', num: 1 }, ...(finOk ? [{ t: 'Zafakturowano', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }] : []), { t: 'Montaże', num: 1 }], kt.map(k => `<tr>
-        <td class="td-wide"><button type="button" class="linkish" data-proj="${k.id}"><b>${esc(k.number)}</b></button><div class="small">${esc(k.title)}</div>${k.customer_name ? `<div class="muted small">${esc(window.MXT_UI.firm(k.customer_name))}</div>` : ''}${k.document_id ? B().pdfLink('/api/dokumenty/' + k.document_id + '/plik', 'Umowa / harmonogram') : ''}</td>
-        <td><label class="visually-hidden" for="ks-${k.id}">Status</label><select class="status-select" id="ks-${k.id}" data-ks="${k.id}">${Object.entries(KT_ST).map(([s, v]) => `<option value="${s}"${s === k.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-        <td class="num">${k.value_net > 0 ? esc(pln(k.value_net)) : `<button type="button" class="linkish" data-kval="${k.id}">Uzupełnij wartość</button>`}</td>${finOk ? `<td class="num">${esc(pln(k.zafakturowano))}${k.zafakturowano ? `<div class="small muted">zapłacono ${esc(pln(k.zaplacono))}</div>` : ''}${k.do_zafakturowania ? `<div class="small muted">zostało ${esc(pln(k.do_zafakturowania))}</div>` : ''}</td>
-        <td class="num">${esc(pln(k.koszt))}</td><td class="num"><b>${esc(pln(k.marza))}</b></td>` : ''}<td class="num">${esc(k.installations_done)}/${esc(k.installations)}</td></tr>`), 'Brak kontraktów.')}</section>
-      ${rent ? rentHtml(rent) : ''}`;
-    body.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => window.MXT_ERP.projectCard(b.dataset.proj, reload)));
-    body.querySelectorAll('[data-kval]').forEach(b => b.addEventListener('click', () => { const k = kt.find(x => x.id === b.dataset.kval);
-      modal('Wartość kontraktu ' + k.number, `<p class="muted">${esc(k.title)}</p>${field('kv-v', 'Wartość umowy netto (PLN)', '<input id="kv-v" name="value_net" type="number" min="0.01" step="0.01" inputmode="decimal" required>')}
-        <p class="muted small">Od tej kwoty liczy się, ile zostało do zafakturowania. Pozostałe dane zmienisz w karcie kontraktu → Ustawienia projektu.</p>`,
-      { submit: 'Zapisz', onSubmit: async f => { await api('d1/kontrakty/' + k.id, { value_net: val(f, 'value_net'), updated_at: k.updated_at }, 'PATCH'); toast('Wartość kontraktu zapisana.'); reload(); } }); }));
-    body.querySelectorAll('[data-ks]').forEach(s => s.addEventListener('change', async () => { try { await api('d1/kontrakty/' + s.dataset.ks, { status: s.value }, 'PATCH'); toast('Status kontraktu zmieniony.'); } catch (e) { toast(e.message); reload(); } }));
-    body.querySelector('#k-new').addEventListener('click', async () => {
-      const cust = await api('klienci');
-      modal('Nowy kontrakt', `${field('k-c', 'Klient', `<select id="k-c" name="customer_id" required>${opts(cust, null, c => c.name, c => c.id, '– wybierz z CRM –')}</select>`)}
-        ${field('k-t', 'Nazwa kontraktu', '<input id="k-t" name="title" required maxlength="200" placeholder="np. Wymiana podzielników – Słoneczna 12">')}
-        <div class="field-row">${field('k-v', 'Wartość netto (PLN)', '<input id="k-v" name="value_net" type="number" min="0" step="0.01">')}${field('k-s', 'Początek', '<input id="k-s" name="start_date" type="date">')}${field('k-e', 'Koniec', '<input id="k-e" name="end_date" type="date">')}</div>`,
-      { submit: 'Dodaj kontrakt', onSubmit: async f => { await api('d1/kontrakty', { customer_id: val(f, 'customer_id'), title: val(f, 'title'), value_net: val(f, 'value_net'), start_date: val(f, 'start_date'), end_date: val(f, 'end_date') }); toast('Kontrakt dodany.'); reload(); } });
-    });
-  }
-
-  // ---------- rentowność (część zakładki Kontrakty) ----------
+  // ---------- rentowność budynków i zleceń (rentowność projektów – lista „Projekty”) ----------
+  async function rentownosc(body, reload, alive) { const r = await api('d1/rentownosc'); if (alive()) body.innerHTML = rentHtml(r); }
   function rentHtml(r) {
     const withMoney = xs => xs.filter(x => x.przychod || x.koszt);   // same zera nic nie mówią – pełna lista jest w eksporcie do Excela
     const max = Math.max(1, ...r.buildings.map(b => Math.abs(b.marza)));
     const row = (name, sub, x) => `<tr><td>${name}${sub ? `<div class="muted small">${sub}</div>` : ''}</td><td class="num">${esc(pln(x.przychod))}</td><td class="num">${esc(pln(x.koszt))}</td>
       <td class="num"><b class="${x.marza < 0 ? 'txt-danger' : ''}">${esc(pln(x.marza))}</b></td><td class="num">${x.marza_pct == null ? '–' : esc(x.marza_pct) + '%'}</td></tr>`;
-    return `<h2 class="panel-sub hs-sec">Rentowność</h2>${xl('rentownosc') ? `<div class="toolbar">${xl('rentownosc')}</div>` : ''}<section class="panel"><h2 class="panel-title">Rentowność budynków</h2>
+    return `<p data-ws-sub>Faktury i koszty działu przypisane do budynku lub zlecenia</p><div data-ws-actions hidden>${xl('rentownosc')}</div><section class="panel"><h2 class="panel-title">Rentowność budynków</h2>
         <div class="hbars">${r.buildings.filter(b => b.przychod || b.koszt).map(b => `<div class="hb"><span class="hb-l">${esc(b.name)}</span><span class="hb-bar"><i class="${b.marza < 0 ? 'neg' : ''}" data-w="${Math.round(Math.abs(b.marza) / max * 100)}"></i></span><span class="hb-v">${esc(pln(b.marza))}</span></div>`).join('') || '<p class="empty-inline">Brak przychodów i kosztów przypisanych do budynków.</p>'}</div>
         ${withMoney(r.buildings).length ? table(['Budynek', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], withMoney(r.buildings).map(b => row(esc(b.name), b.address === b.name ? '' : esc(b.address), b)), '') : ''}</section>
-      <section class="panel"><h2 class="panel-title">Rentowność zleceń montażowych</h2>${table(['Zlecenie', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], withMoney(r.installations).map(i => row(esc(i.number), esc(i.building_name) + ' · ' + esc(fd(i.planned_date)), i)), 'Brak przychodów i kosztów przypisanych do zleceń.')}</section>
-      <section class="panel"><h2 class="panel-title">Rentowność kontraktów</h2>${table(['Kontrakt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], r.projects.map(k => row(esc(k.number), esc(k.title), k)), 'Brak kontraktów.')}</section>
-      <p class="muted small">Przychody i koszty pochodzą z faktur i kosztów działu przypisanych do budynku, zlecenia lub kontraktu.</p>`;
+      <section class="panel"><h2 class="panel-title">Rentowność montaży</h2>${table(['Zlecenie', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }], withMoney(r.installations).map(i => row(esc(i.number), esc(i.building_name) + ' · ' + esc(fd(i.planned_date)), i)), 'Brak przychodów i kosztów przypisanych do zleceń.')}</section>`;
   }
 
   // ---------- oferty (Handlowiec) ----------
