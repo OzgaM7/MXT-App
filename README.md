@@ -38,10 +38,11 @@ założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN
 - **Kolejka zadań:** zadanie przerwane restartem serwera wraca do kolejki po 10 minutach; w Centrum firmy jest alert o e-mailach, których nie udało się wysłać.
 - **Komunikator:** odrzucona zmiana grupy niczego nie zmienia. **Szkolenia:** zaświadczenie z imieniem i nazwiskiem zamiast loginu. **Agenci AI** używają polskich nazw modułów.
 
-**Poprawki 22.12.2026 (wersja 57, bez zmian w bazie):**
+**Poprawki 22.12.2026 (wersje 57–58, bez zmian w bazie):**
 
 - **Finanse tylko dla ról finansowych (`finance.view`):** kierownik i biuro nie dostają już z serwera kosztów, marży, faktur, budżetu ani kosztu pracy osób w Kontraktach,
-  karcie projektu, pulpicie działu, karcie klienta i eksportach (budynki, montaże, kontrakty). Widzą wartość umowy, zlecenia, zespół i godziny.
+  karcie projektu, pulpicie działu, karcie klienta i eksportach (budynki, montaże, kontrakty). Widzą wartość umowy, zlecenia, zespół i godziny. Tak samo agent AI uruchomiony
+  przez osobę bez dostępu do finansów nie dostaje narzędzi i danych finansowych.
 - **Protokół odbioru montażu:** wykaz zakończonych budynków (dzień, liczba urządzeń, uwagi) zamiast pustej tabeli „Brak urządzeń”, gdy numery seryjne nie są wpisane.
 - **Edycja montażu:** termin zakończenia nie może być przed rozpoczęciem; statusu odebranego montażu nie cofa się edycją; anulowanie nie pyta o kolizję terminu.
 - **Zadania z automatyzacji i integracji (n8n):** przypisana osoba dostaje powiadomienie; nieistniejące konto jest odrzucane.

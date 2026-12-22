@@ -145,6 +145,13 @@ const PDF_MIN = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').t
     eq((await pool.query('SELECT requested_by_type, requested_by FROM approvals WHERE id = $1', [ags.wniosek_id])).rows[0].requested_by, 'kierownik_sprzedazy');
     ok((await tools.execute(catalog.byId('technik'), 'montaze', {})).some(x => x.numer === mz.number), 'technik widzi harmonogram');
     ok((await tools.execute(catalog.byId('cfo'), 'finanse_podsumowanie', {})).od_poczatku_roku.length === 2, 'CFO: finanse działów 1 i 2');
+    // agent uruchomiony przez osobę bez dostępu do finansów: bez narzędzi i kwot finansowych
+    const nf = { noFinance: true };
+    await assert.rejects(tools.execute(catalog.byId('cfo'), 'finanse_podsumowanie', {}, nf), /nie ma dostępu/); await assert.rejects(tools.execute(catalog.byId('cfo'), 'rentownosc', {}, nf), /nie ma dostępu/); passed += 2;
+    ok(!tools.forAgent(catalog.byId('cfo'), nf).some(t => ['finanse_podsumowanie', 'rentownosc', 'analityka'].includes(t.name)) && tools.forAgent(catalog.byId('cfo')).some(t => t.name === 'rentownosc'), 'narzędzia finansowe tylko z finance.view');
+    ok(!('przychod_rok' in (await tools.execute(catalog.byId('cfo'), 'dane_firmy', {}, nf)).dzialy) && 'przychod_rok' in (await tools.snapshot()).dzialy, 'dane firmy bez przychodu i kosztu');
+    const kAg = catalog.AGENTS.find(a => a.tools.includes('kontrakty')), kNf = await tools.execute(kAg, 'kontrakty', {}, nf), kFin = await tools.execute(kAg, 'kontrakty', {});
+    ok(kNf.length && kNf.every(x => !('koszt' in x) && 'wartosc_netto' in x) && 'koszt' in kFin[0], 'kontrakty dla agenta bez kosztów i faktur');
 
     // --- Platforma Szkoleniowa ---
     eq((await call('szkolenia/admin/kursy', { title: 'x' }, U)).s, 403, 'panel szkoleń tylko admin');
