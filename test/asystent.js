@@ -14,7 +14,7 @@ const plusDays = n => { const d = new Date(Date.now() + n * 864e5); d.setUTCHour
 const warsawDate = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw' }).format(new Date(t));
 
 (async () => {
-  const PORT = 6800 + Math.floor(Math.random() * 150), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(6800, 150), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method, headers = {}) => {
     const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),

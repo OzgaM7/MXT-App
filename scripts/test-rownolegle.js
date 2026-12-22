@@ -26,7 +26,7 @@ const TPL = 'mxt_test_szablon', run = (args, env) => new Promise(r => { let out 
     for (let s; (s = queue.shift());) {
       const db = 'mxt_test_' + s.replace(/-/g, '_'), t = Date.now();
       await seq(async () => { await adm.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`); await adm.query(`CREATE DATABASE ${db} TEMPLATE ${TPL}`); });
-      const r = await run([`test/${s}.js`], { DATABASE_URL: withDb(db) });
+      const r = await run([`test/${s}.js`], { DATABASE_URL: withDb(db), TEST_PORTS: String(9000 + 1000 * suites.indexOf(s)) });
       console.log(`${r.code ? 'BŁĄD' : 'OK  '} ${s} (${((Date.now() - t) / 1000).toFixed(0)} s) ${(r.out.trim().split('\n').pop() || '').slice(0, 160)}`);
       if (r.code) bad.push([s, r.out]);
       await seq(() => adm.query(`DROP DATABASE IF EXISTS ${db} WITH (FORCE)`));

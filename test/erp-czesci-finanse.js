@@ -14,7 +14,7 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
 const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `${m} (${a} ≠ ${b})`); passed++; };
 
 (async () => {
-  const PORT = 7300 + Math.floor(Math.random() * 200), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(7300, 200), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method) => {
     const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),

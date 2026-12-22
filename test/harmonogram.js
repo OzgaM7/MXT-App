@@ -41,7 +41,7 @@ const pdfBuf = () => new Promise(res => { const d = new PDFDocument(); const c =
 
 (async () => {
   await new Promise(r => mock.listen(0, r));
-  const P1 = 6300 + Math.floor(Math.random() * 100), P2 = P1 + 150;
+  const P1 = require('./_setup').testPort(6300, 100), P2 = P1 + 150;
   const start = (port, env) => spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: port, WORKERS: '0', ...env }, stdio: ['ignore', 'ignore', 'inherit'] });
   const s1 = start(P1, { AI_MODE: 'test', ANTHROPIC_API_KEY: '', DOC_AI: '' });
   const s2 = start(P2, { AI_MODE: 'test', DOC_AI: 'live', ANTHROPIC_API_KEY: 'sk-ant-test', ANTHROPIC_BASE_URL: 'http://localhost:' + mock.address().port });

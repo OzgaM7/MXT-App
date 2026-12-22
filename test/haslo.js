@@ -8,7 +8,7 @@ const ok = (c, m) => { assert.ok(c, m); passed++; };
 const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
 
 (async () => {
-  const PORT = 5600 + Math.floor(Math.random() * 300), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(5600, 300), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method) => { const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });

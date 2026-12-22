@@ -25,7 +25,7 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b
 (async () => {
   await new Promise(r => smtp.listen(0, r)); await new Promise(r => mock.listen(0, r));
   const SP = smtp.server.address().port, MP = mock.address().port;
-  const P1 = 5100 + Math.floor(Math.random() * 300), base = 'http://localhost:' + P1;
+  const P1 = require('./_setup').testPort(5100, 300), base = 'http://localhost:' + P1;
   const env = { AI_MODE: 'test', JOBS_POLL_MS: '200', SCHEDULER_TICK_MS: '300', SMTP_HOST: 'localhost', SMTP_PORT: String(SP), SMTP_FROM: 'MXT <biuro@mxt.test>',
     N8N_ALLOWED_HOSTS: 'localhost', LANGFUSE_HOST: 'http://localhost:' + MP, LANGFUSE_PUBLIC_KEY: 'pk-lf-test', LANGFUSE_SECRET_KEY: 'sk-lf-test', APP_URL: 'https://mxt.example' };
   const t0 = (await pool.query('SELECT now() AS t')).rows[0].t;

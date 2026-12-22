@@ -15,7 +15,7 @@ const T = '[T5]', DEP = 'podzielniki-i-montaze';
 const day = n => require('./_setup').warsawDay(n);   // jak aplikacja: data wg czasu polskiego
 
 (async () => {
-  const PORT = 5700 + Math.floor(Math.random() * 250), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(5700, 250), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0', AI_MODE: 'test' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method) => {
     const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),

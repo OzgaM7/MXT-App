@@ -3,7 +3,7 @@
 'use strict';
 require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
-const PORT = 3900 + Math.floor(Math.random() * 90), URL = 'http://localhost:' + PORT;
+const PORT = require('./_setup').testPort(3900, 90), URL = 'http://localhost:' + PORT;
 let passed = 0;
 const ok = (cond, msg) => { assert.ok(cond, msg); passed++; };
 const eq = (a, b, msg) => { assert.equal(a, b, msg); passed++; };

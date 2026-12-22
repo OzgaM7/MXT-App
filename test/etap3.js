@@ -19,7 +19,7 @@ const PDF_MIN = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').t
 
 (async () => {
   await new Promise(r => nbp.listen(0, r));
-  const PORT = 4700 + Math.floor(Math.random() * 200), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(4700, 200), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, AI_MODE: 'test', NBP_API_URL: 'http://localhost:' + nbp.address().port + '/api' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const raw = async (p, body, cookie, method) => fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const call = async (...a) => { const r = await raw(...a); return { s: r.status, j: await r.json().catch(() => ({})), c: (r.headers.get('set-cookie') || '').split(';')[0] }; };

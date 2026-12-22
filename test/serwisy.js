@@ -15,7 +15,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw'
 const day = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 (async () => {
-  const PORT = 5960 + Math.floor(Math.random() * 30), base = 'http://localhost:' + PORT;
+  const PORT = require('./_setup').testPort(5960, 30), base = 'http://localhost:' + PORT;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method) => {
     const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),

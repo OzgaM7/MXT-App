@@ -23,7 +23,8 @@
         : offer ? '<h2 class="panel-title">Zainstaluj na tym urządzeniu</h2><p class="muted">Instalacja trwa kilka sekund i nie wymaga sklepu z aplikacjami.</p><button type="button" class="btn btn-primary" id="app-install">Zainstaluj aplikację</button>'
         : `<h2 class="panel-title">${HOW[mine][0]}: jak zainstalować</h2>${HOW[mine][1]}`}</section>
         ${live && mine === 'pc' ? '<section class="panel app-qr"><div><h2 class="panel-title">Otwórz na telefonie</h2><p class="muted">Zeskanuj kod aparatem telefonu, zaloguj się i zainstaluj aplikację.</p></div><img src="/icons/qr-mxt.svg" width="148" height="148" alt="Kod QR z adresem aplikacji MXT"></section>' : ''}
-        <div class="cols">${Object.keys(HOW).filter(k => k !== mine || inApp() || offer).map(card).join('')}</div>`;
+        <div class="cols">${Object.keys(HOW).filter(k => k !== mine || inApp() || offer).map(card).join('')}</div>
+        <section class="panel"><h2 class="panel-title">Widzisz ikonę ze starym logo?</h2>${steps(['Usuń starą aplikację. Komputer: otwórz ją, menu <b>⋮</b> u góry okna, <b>Odinstaluj</b>. Telefon: przytrzymaj ikonę i wybierz <b>Usuń</b> albo <b>Odinstaluj</b>.', 'Zainstaluj ją ponownie według instrukcji powyżej. Dane zostają, bo są na serwerze.'])}</section>`;
       const b = body.querySelector('#app-install');
       if (b) b.addEventListener('click', async () => { const o = offer; offer = null; o.prompt(); const r = await o.userChoice.catch(() => ({})); if (r.outcome === 'accepted') U().toast('MXT App jest instalowana.'); draw(); });
       body.querySelectorAll('[data-go]').forEach(x => x.addEventListener('click', () => U().go(x.dataset.go)));

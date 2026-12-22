@@ -10,7 +10,9 @@ async function relaxPasswordFlags(pool) {
 }
 // Porty zablokowane przez fetch (standard WHATWG „bad ports”, np. 6000 X11, 6665–6669 IRC) – losowy port testu nie może na nie trafić.
 const BAD_PORTS = new Set([4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
-function testPort(base, span) { let p; do { p = base + Math.floor(Math.random() * span); } while (BAD_PORTS.has(p)); return p; }
+// Testy równoległe: każdy zestaw ma własny tysiąc portów (TEST_PORTS z scripts/test-rownolegle.js), inaczej zestaw mógł trafić na serwer innego.
+let given = 0;
+function testPort(base, span) { let p; if (process.env.TEST_PORTS) { base = Number(process.env.TEST_PORTS) + 300 * given++; span = Math.min(span, 90); } do { p = base + Math.floor(Math.random() * span); } while (BAD_PORTS.has(p)); return p; }
 // Data „dziś + n dni” wg czasu polskiego (jak w aplikacji). Data UTC różni się od polskiej między 23:00 a 1:00 UTC – testy oparte na niej
 // losowo nie przechodziły tuż po północy.
 const warsawDay = (n = 0) => { const d = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
