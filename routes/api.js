@@ -281,7 +281,6 @@ r.use('/eksport', require('./eksport'));
 r.use('/asystent', require('./asystent').office);
 // Asystent AI każdego pracownika: odpowiedzi z materiałów szkoleniowych, przekazanie pytania administratorom.
 r.use('/pomocnik', require('./pomocnik'));
-r.use('/czyszczenie', require('./czyszczenie'));   // jednorazowe – lib/czyszczenie.js
 // Strefa GHOST: osobne hasło wejścia, odblokowanie w bieżącej sesji (routes/ghost.js).
 r.use('/ghost', require('./ghost'));
 // ERP: globalne wyszukiwanie i zapisane widoki list (routes/szukaj.js).
