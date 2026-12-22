@@ -291,6 +291,19 @@ Terminy i wykonanie odczytów – bez wartości odczytów (te zostają w program
   - **włączanie:** odczyt działa, gdy serwer ma `ANTHROPIC_API_KEY` oraz `DOC_AI=live` (w `render.yaml` domyślnie) albo `AI_MODE=live`; agenci mogą zostać w trybie testowym. Bez klucza, przy wyłączniku AI w Security & Audit albo gdy model nie odczyta dokumentu – ten sam formularz do uzupełnienia ręcznie, dokument i tak trafia do kontraktu.
 - **Testy:** `test/harmonogram.js`, 52 sprawdzenia (w tym atrapa API Claude: postać zapytania, propozycja, koszt, wyłącznik, odmowa), w ramach `npm test`.
 
+## Asystent AI pracownika
+
+Zakładka **Asystent AI** (`/pomocnik`) jest dostępna dla każdego konta, a na Start jest pole „Zapytaj Asystenta AI”. Kod: `lib/pomocnik.js`, `routes/pomocnik.js`, `public/pomocnik.js`.
+
+- **Źródła:** treść i pliki PDF opublikowanych szkoleń (dla wszystkich), dokumenty Bazy wiedzy (tylko konta z dostępem do Wiedzy) oraz własne montaże, serwisy, zadania i wnioski pytającej osoby. Szkice szkoleń i cudze zlecenia są niedostępne.
+- **Brak pewności:** asystent wysyła pytanie w Komunikatorze (szyfrowane) do wszystkich aktywnych administratorów, z powiadomieniem. Odpowiedź przychodzi w tej samej rozmowie. Pracownik może też sam wybrać „Zapytaj człowieka”.
+- **Prywatność:** rozmowa zostaje na urządzeniu pracownika i znika po wylogowaniu. Rejestr zdarzeń zapisuje koszt i liczbę pytań, bez treści.
+- **Limity:** 80 pytań na osobę na dobę i miesięczny limit kosztów (domyślnie 30 USD), który zmienia administrator pod rozmową. Wyłącznik bezpieczeństwa AI zatrzymuje też asystenta.
+
+## Aplikacja na telefon i komputer
+
+MXT App instaluje się z przeglądarki (PWA): menu konta → „Aplikacja na telefon i komputer” (`/aplikacja`). Android, Windows i Mac mają przycisk „Zainstaluj aplikację”, iPhone instrukcję „Do ekranu początkowego”. Aktualizuje się sama po każdym wdrożeniu.
+
 ## Asystent telefoniczny (MXT Recepcja AI)
 
 Dział z kafelkiem „Asystent telefoniczny” to panel dla bota telefonicznego „Ola” z planu MXT Recepcja AI (Pipecat, Twilio, Deepgram, Claude, Cartesia). Bot działa osobno i po każdej rozmowie wysyła ją do aplikacji. **Kod bota jest w katalogu [`recepcja/`](recepcja/README.md)** (Python 3.12, osobna usługa – instrukcja etapów 1–4 w jego README).

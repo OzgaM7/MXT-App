@@ -220,6 +220,8 @@
     const pend = d.pending.map(a => `<li><button type="button" class="att" data-go="/akceptacje"><span><b>${esc(a.title)}</b><small>${esc(d.admin ? a.requested_by_label + ' · ' : '')}${esc(fdt(a.created_at))}</small></span>${a.amount != null ? `<span class="pend-amt">${esc(money(a.amount, a.currency))}</span>` : ''}${icon('right', 'ic ic-sm')}</button></li>`).join('');
     const SHOW = 6;
     body.innerHTML = `
+      <form class="st-ask" id="st-ask"><label class="visually-hidden" for="st-q">Zapytaj Asystenta AI</label>${icon('ai', 'ic')}
+        <input id="st-q" name="q" maxlength="1000" autocomplete="off" placeholder="Zapytaj Asystenta AI…"><button type="submit" class="btn btn-secondary btn-sm">Zapytaj</button></form>
       <div class="cols">
         <section class="panel"><div class="panel-head"><h2 class="panel-title">Wymaga uwagi</h2>${al.length ? `<span class="muted small">${al.length}</span>` : ''}</div>
           ${al.length ? `<ul class="att-list">${al.slice(0, SHOW).map(row).join('')}</ul>${al.length > SHOW ? `<details class="att-more"><summary>Pokaż pozostałe (${al.length - SHOW})</summary><ul class="att-list">${al.slice(SHOW).map(row).join('')}</ul></details>` : ''}`
@@ -232,6 +234,7 @@
       </div>
       ${own ? F.ownerHtml(own) : ''}`;
     if (own) F.ownerBind(body, reload);
+    body.querySelector('#st-ask').addEventListener('submit', e => { e.preventDefault(); const v = body.querySelector('#st-q').value.trim(); go('/pomocnik' + (v ? '?q=' + encodeURIComponent(v) : '')); });
     body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
     bindTaskRows(body, d.tasks, reload);
   }

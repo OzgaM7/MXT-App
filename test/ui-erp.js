@@ -304,8 +304,15 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(`text=ul. Serwisowa ${tag}`);
     ok(true, 'Dodaj zlecenie → serwis zapisany i widoczny w rejestrze');
 
+    // ---------- Asystent AI: pytanie ze Start, odpowiedź, rozmowa zostaje po odświeżeniu i znika po „Nowa rozmowa” ----------
+    await p.goto(BASE + '/start'); await p.fill('#st-q', 'Pokaż moje zadania'); await p.click('#st-ask button'); await p.waitForSelector('.pm-a .cz-bubble');
+    const an = await p.textContent('.pm-a .cz-bubble'); ok(/Do zrobienia/.test(an) && !/q=/.test(p.url()), `pytanie ze Start → odpowiedź asystenta (${an.slice(0, 80)}; ${p.url()})`);
+    await p.reload(); await p.waitForSelector('.pm-a .cz-bubble'); ok((await p.$$('.cz-mine')).length === 1, 'po odświeżeniu rozmowa zostaje, pytanie nie wysyła się drugi raz');
+    await p.click('#pm-new'); await p.waitForSelector('.pm-hello'); ok(!(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mxt-pomocnik:') && localStorage[k] !== '[]'))).length, 'nowa rozmowa usuwa poprzednią');
+    await p.goto(BASE + '/aplikacja'); await p.waitForSelector('.app-steps'); ok(/iPhone/.test(await p.textContent('.mod-body')) && /Android/.test(await p.textContent('.mod-body')), 'strona instalacji aplikacji');
+
     // ---------- wszystkie zakładki modułów ERP: bez błędów JS i 5xx ----------
-    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny'];
+    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny', '/pomocnik', '/aplikacja'];
     let tabs = 0;
     for (const url of pages) {
       await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle');

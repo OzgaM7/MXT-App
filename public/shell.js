@@ -57,7 +57,7 @@
   // [adres, nazwa, ikona, podstrony?] – widoczność wynika z uprawnień modułu (register w plikach modułów).
   const D1 = '/dzial/podzielniki-i-montaze';
   const NAV = [
-    ['', [['/start', 'Start', 'pulpit'], ['/zadania', 'Zadania', 'zadania'], ['/akceptacje', 'Wnioski', 'zatwierdz'],
+    ['', [['/start', 'Start', 'pulpit'], ['/zadania', 'Zadania', 'zadania'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/pomocnik', 'Asystent AI', 'ai'],
       ['/moje-montaze', 'Moje montaże', 'harmonogram'], ['/moje-serwisy', 'Moje serwisy', 'serwisy'], ['/odczyty', 'Odczyty', 'odczyty']]],
     ['Działy', [[D1, 'Ciepłomierze i podzielniki', 'odczyty'], ['/dzial/sprzedaz-czesci-i-eksport', 'Części samochodowe', 'zamowienia'],
       ['/dzial/ubezpieczenia', 'Ubezpieczenia', 'polisy']]],
@@ -68,7 +68,7 @@
       ['/bezpieczenstwo', 'Ustawienia', 'admin', [['/bezpieczenstwo', 'Bezpieczeństwo'], ['/automatyzacje', 'Automatyzacje']]]]]
   ];
   // Pasek na dole telefonu: pierwsze pozycje, do których konto ma dostęp (po Start praca w terenie).
-  const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'],
+  const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'], ['/pomocnik', 'Asystent', 'ai'],
     [D1 + '?tab=harmonogram', 'Harmonogram', 'harmonogram'], ['/odczyty', 'Odczyty', 'odczyty'], ['/magazyn', 'Magazyn', 'stany'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/crm', 'Klienci', 'klienci']];
 
   const office = () => (me().permissions || []).includes('departments.view');

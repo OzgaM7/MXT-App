@@ -89,7 +89,7 @@
   const remembered = {
     get() { try { return JSON.parse(localStorage.getItem('mxt-me')); } catch (e) { return null; } },
     set(u) { try { localStorage.setItem('mxt-me', JSON.stringify(u)); } catch (e) { /* brak pamięci – aplikacja działa tylko z internetem */ } },
-    clear() { try { Object.keys(localStorage).filter(k => k === 'mxt-me' || k.startsWith('mxt-teren:')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* jw. */ } }
+    clear() { try { Object.keys(localStorage).filter(k => k === 'mxt-me' || k.startsWith('mxt-teren:') || k.startsWith('mxt-pomocnik:')).forEach(k => localStorage.removeItem(k)); } catch (e) { /* jw. */ } }
   };
   function setUser(u, { offline = false } = {}) {
     user = u;
@@ -154,6 +154,7 @@
     const roles = user.roleLabels && user.roleLabels.length ? user.roleLabels.join(', ') : '';
     m.innerHTML = `<div class="menu-nav">${user.mustChangePassword ? '' : window.MXT_SHELL.menuHtml()}</div>
       <p class="menu-who"><b>${escT(user.fullName || user.login)}</b><span>${escT([user.fullName ? user.login : '', roles].filter(Boolean).join(' · '))}</span></p>
+      ${user.mustChangePassword ? '' : '<button type="button" class="menu-item" data-go="/aplikacja">Aplikacja na telefon i komputer</button>'}
       <button type="button" class="menu-item" data-go="/zmiana-hasla">Zmień hasło</button>
       ${can('departments.view') && !hidden('ghost') ? '<button type="button" class="menu-item" data-go="/ghost">GHOST</button>' : ''}
       <button type="button" class="menu-item menu-out">Wyloguj</button>`;

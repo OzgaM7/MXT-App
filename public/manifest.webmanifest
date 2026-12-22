@@ -2,11 +2,18 @@
   "name": "MXT App – system zarządzania pracą",
   "short_name": "MXT App",
   "lang": "pl",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#041225",
   "theme_color": "#ffffff",
+  "categories": ["business", "productivity"],
+  "shortcuts": [
+    { "name": "Asystent AI", "url": "/pomocnik" },
+    { "name": "Komunikator", "url": "/komunikacja" },
+    { "name": "Moje montaże", "url": "/moje-montaze" }
+  ],
   "icons": [
     { "src": "/icons/mxt-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/mxt-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
