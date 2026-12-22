@@ -139,6 +139,7 @@
         <div class="ws-mhead"><button type="button" class="ws-home" data-go="/" aria-label="Strona startowa">${img}</button></div>
         ${area && tabs.length > 1 ? `<nav class="ws-mtabs" aria-label="${esc(area.label)}">${tabs.map(t => kidBtn(t, active, 'ws-mt')).join('')}</nav>` : ''}
         <div class="ws-content">
+          <div class="ins-bar"><span><b>MXT App na telefonie</b> Ikona, powiadomienia, praca bez zasięgu.</span><button type="button" class="btn btn-primary btn-sm" data-install>Zainstaluj</button><button type="button" class="ins-x" data-install-later aria-label="Ukryj">×</button></div>
           <header class="ws-head"><div class="ws-head-t"><h1 class="ws-title">${esc(cur[1] || title)}</h1><p class="ws-sub" hidden></p></div><div class="ws-actions"></div></header>
           ${views.length > 1 ? `<div class="ws-views" role="tablist">${views.map(([k, l]) => `<button type="button" role="tab" class="ws-v${k === active ? ' on' : ''}" aria-selected="${k === active}" data-view-tab="${esc(k)}">${esc(l)}<span class="ws-badge" data-badge="${esc(k)}" hidden></span></button>`).join('')}</div>` : ''}
           <div class="mod-body" id="mod-body"><p class="muted loading">Wczytywanie…</p></div>

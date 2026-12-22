@@ -302,7 +302,7 @@ Zakładka **Asystent AI** (`/pomocnik`) jest dostępna dla każdego konta, a na 
 
 ## Aplikacja na telefon i komputer
 
-MXT App instaluje się z przeglądarki (PWA): menu konta → „Aplikacja na telefon i komputer” (`/aplikacja`). Android, Windows i Mac mają przycisk „Zainstaluj aplikację”, iPhone instrukcję „Do ekranu początkowego”. Aktualizuje się sama po każdym wdrożeniu.
+MXT App instaluje się z przeglądarki (PWA): menu konta → „Aplikacja na telefon i komputer” (`/aplikacja`). Przycisk „Zainstaluj aplikację” jest też w górnym pasku, na telefonie nad treścią i pod logowaniem; znika po instalacji. Android, Windows i Mac mają przycisk „Zainstaluj aplikację”, iPhone instrukcję „Do ekranu początkowego”. Aktualizuje się sama po każdym wdrożeniu.
 
 ## Asystent telefoniczny (MXT Recepcja AI)
 

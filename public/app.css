@@ -1134,3 +1134,15 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 @media (min-width: 900px) { .st-ask input { font-size: 14px; } }
 .app-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; } .app-get .btn { margin-top: 12px; }
 .app-qr { display: flex; align-items: center; justify-content: space-between; gap: 20px; } .app-qr img { flex: none; background: #fff; border-radius: var(--r); }
+
+/* przycisk instalacji aplikacji: górny pasek na komputerze, pasek nad treścią na telefonie, pod logowaniem */
+[data-install].top-b, .login-ins, .ins-bar { display: none; }
+.can-install .login-ins { font: inherit; font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 44px; margin-top: 12px; border: 1px solid rgba(255, 255, 255, .28); border-radius: var(--r); background: none; color: #fff; cursor: pointer; }
+.can-install .login-ins:hover { background: rgba(255, 255, 255, .08); } .login-ins svg { width: 18px; height: 18px; }
+@media (min-width: 900px) { .can-install .top-ins { display: inline-flex; border: 1px solid var(--line-2); padding: 0 12px; margin-right: 6px; } }
+@media (max-width: 899px) {
+  .can-install:not(.install-later) .ins-bar { display: flex; align-items: center; gap: 10px; padding: 10px 6px 10px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-l); }
+  .ins-bar > span { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); } .ins-bar b { display: block; font-size: 14.5px; font-weight: 600; color: var(--ink); }
+  .ins-x { font: inherit; font-size: 20px; line-height: 1; width: 40px; height: 44px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+}
+.app-ic { width: 20px; height: 20px; vertical-align: -4px; }

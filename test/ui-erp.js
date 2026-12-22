@@ -311,6 +311,22 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.click('#pm-new'); await p.waitForSelector('.pm-hello'); ok(!(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mxt-pomocnik:') && localStorage[k] !== '[]'))).length, 'nowa rozmowa usuwa poprzednią');
     await p.goto(BASE + '/aplikacja'); await p.waitForSelector('.app-steps'); ok(/iPhone/.test(await p.textContent('.mod-body')) && /Android/.test(await p.textContent('.mod-body')), 'strona instalacji aplikacji');
 
+    // ---------- przycisk instalacji: jedno kliknięcie, znika po instalacji; bez zgody przeglądarki – instrukcja ----------
+    await p.goto(BASE + '/start'); await p.click('.top-ins'); await p.waitForSelector('.app-get'); ok(p.url().endsWith('/aplikacja'), 'komputer: przycisk otwiera stronę instalacji');
+    for (const [name, ua] of [['Android', 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'], ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1']]) {
+      const c2 = await p.context().browser().newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: ua, serviceWorkers: 'block', storageState: await p.context().storageState() }), t = await c2.newPage();
+      await t.goto(BASE + '/start'); await t.waitForSelector('.ins-bar');
+      if (name === 'Android') {
+        await t.evaluate(() => setTimeout(() => { const e = new Event('beforeinstallprompt'); e.prompt = () => { window.__inst = (window.__inst || 0) + 1; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); window.dispatchEvent(e); }, 600));
+        await t.tap('.ins-bar [data-install]'); await t.waitForFunction(() => window.__inst === 1); ok(true, 'Android: przycisk uruchamia okno instalacji, także gdy przeglądarka zgłosi się chwilę później');
+        await t.evaluate(() => window.dispatchEvent(new Event('appinstalled'))); ok(!(await t.isVisible('.ins-bar')), 'Android: po instalacji przycisk znika');
+      } else {
+        await t.tap('.ins-bar [data-install]'); await t.waitForSelector('#modal:not([hidden]) .app-steps'); ok(/Do ekranu początkowego/.test(await t.textContent('#modal')), 'iPhone: przycisk pokazuje instrukcję'); await t.click('#modal [data-close]');
+        await t.tap('[data-install-later]'); ok(!(await t.isVisible('.ins-bar')), 'pasek można ukryć'); await t.reload(); await t.waitForSelector('.ws-title'); ok(!(await t.isVisible('.ins-bar')), 'ukryty także po odświeżeniu');
+      }
+      await c2.close();
+    }
+
     // ---------- wszystkie zakładki modułów ERP: bez błędów JS i 5xx ----------
     const pages = ['/dzial/podzielniki-i-montaze', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny', '/pomocnik', '/aplikacja'];
     let tabs = 0;
