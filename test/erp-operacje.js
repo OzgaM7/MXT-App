@@ -128,6 +128,13 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     eq((await call('d1/zlecenia/projekt', { typ: 'serwis', id: SO.id, projekt: P.id }, BIU.c)).s, 200, 'serwis dodany do projektu');
     let card = (await call('d1/projekty/' + P.id, null, BIU.c)).j;
     ok(card.members.some(m => m.user_id === SV.id) && card.orders.some(o => o.id === SO.id) && card.orders.some(o => o.id === X.id), 'karta projektu: zespół i zlecenia (montaż + serwis)');
+    // biuro i kierownik: karta bez kosztów, budżetu, faktur i kosztu pracy osób (stawek)
+    for (const who of [BIU, KIE]) { card = (await call('d1/projekty/' + P.id, null, who.c)).j;
+      ok(card.money === null && !card.budget.length && !card.finance.length && card.time.length && card.time.every(t => t.hours > 0 && !('cost' in t)) && card.events.every(e => e.kind !== 'budzet'), 'karta projektu bez finansów dla roli bez finance.view');
+      const kl = (await call('d1/kontrakty', null, who.c)).j.find(x => x.id === P.id); ok(kl.value_net === 20000 && !('koszt' in kl) && !('marza' in kl) && !('zafakturowano' in kl), 'lista kontraktów: wartość umowy bez kosztów i marży');
+      ok((await call('d1/projekty', null, who.c)).j.every(x => x.money === null), 'lista projektów bez kwot');
+      const pu = (await call('d1/pulpit?miesiac=' + month, null, who.c)).j; ok(pu.finance === null && !pu.projects.length && pu.plan.every(x => x.key !== 'przychod'), 'pulpit działu bez finansów'); }
+    card = (await call('d1/projekty/' + P.id, null, ADM.c)).j;
     near(card.money.cost.materialy, 1210, 'karta: koszt materiałów – RW montażu i RW serwisu dołączonego do projektu (koszty zleceń projektu wliczają się do projektu)');
     near(card.money.cost.robocizna, 150, 'karta: koszt robocizny z czasu pracy');
     ok(card.events.length >= 4, 'historia projektu');
@@ -155,7 +162,7 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     await call('d1/montaze/' + X.id, { status: 'wykonany' }, BIU.c, 'PATCH');
     r = await call('d1/zlecenia/rozlicz', { typ: 'montaz', id: X.id, kwota: 5000, faktura: 'FV/T4/M1' }, KS.c); eq(r.s, 200, 'montaż rozliczony');
     r = await call('d1/zlecenia?projekt=' + P.id, null, BIU.c); ok(r.j.rows.find(x => x.id === X.id).status === 'rozliczone', 'rejestr: montaż rozliczony');
-    card = (await call('d1/projekty/' + P.id, null, BIU.c)).j;
+    card = (await call('d1/projekty/' + P.id, null, ADM.c)).j;
     near(card.money.przychod, 5300, 'przychód projektu (montaż + serwis)');
     ok(card.money.marza === Math.round((card.money.przychod - card.money.koszt) * 100) / 100 && card.money.wykorzystanie_budzetu_pct > 0, 'marża i wykorzystanie budżetu');
     // zakładka „Rentowność” liczy tak samo jak karta projektu: koszty z księgi kosztów (materiały z RW, robocizna z czasu pracy)
@@ -221,7 +228,7 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
     eq((await call('d1/plany', { miesiac: month, cele: { montaze: 10, serwisy: 20 } }, KIE.c, 'PUT')).s, 200, 'plan miesięczny');
     r = await call('d1/plany?miesiac=' + month, null, BIU.c);
     const pl = k => r.j.metrics.find(m => m.key === k); ok(pl('montaze').target === 10 && pl('montaze').actual >= 1 && pl('montaze').pct >= 10, 'wykonanie planu: montaże');
-    r = await call('d1/pulpit?miesiac=' + month, null, BIU.c);
+    r = await call('d1/pulpit?miesiac=' + month, null, ADM.c);
     ok(r.s === 200 && r.j.kpi.projekty_aktywne >= 1 && r.j.finance.przychod >= 5300 && r.j.materials.zuzycie >= 1210 && r.j.load.some(x => x.id === SV.id), 'pulpit działu z rzeczywistych danych');
     eq((await call('d1/pulpit', null, MG.c)).s, 403, 'pulpit działu – biuro');
 

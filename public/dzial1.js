@@ -287,8 +287,11 @@
   }
   async function protocolForm(x, reload) {
     const d = await api('d1/montaze/' + x.id);
-    modal('Protokół odbioru – ' + x.number, `<p>${esc(d.building_name)}, ${esc(d.address)} · ekipa ${esc(d.crew_name || '–')} · urządzeń w zleceniu: <b>${esc(d.devices.length)}</b>${d.devices_planned ? ' z ' + esc(d.devices_planned) + ' planowanych' : ''}</p>
-      ${d.devices.length < d.devices_planned ? '<p class="notice">Liczba urządzeń przypisanych do zlecenia jest mniejsza niż planowana. Dodaj brakujące numery seryjne w zakładce Urządzenia albo kontynuuj.</p>' : ''}
+    const bs = d.progress || [], reported = bs.reduce((s, b) => s + (b.devices_count || 0), 0), dev = Math.max(d.devices.length, reported);
+    const who = (d.workers || []).map(w => w.name).join(', ') || d.crew_name;
+    modal('Protokół odbioru – ' + x.number, `<p>${esc(d.building_name)}${d.address && d.address !== d.building_name ? ', ' + esc(d.address) : ''} · wykonali: ${esc(who || '–')} · urządzeń: <b>${esc(dev)}</b>${d.devices_planned ? ' z ' + esc(d.devices_planned) + ' planowanych' : ''}</p>
+      ${bs.length ? `<p class="muted small">W protokole będzie wykaz zakończonych budynków (${esc(bs.length)} z ${esc(Math.max(d.buildings_total || 0, bs.length))}) z dniem i liczbą urządzeń.</p>` : ''}
+      ${dev < d.devices_planned ? '<p class="notice">Urządzeń jest mniej niż planowano. Dodaj brakujące numery seryjne w zakładce Urządzenia albo wpisz powód w uwagach.</p>' : ''}
       ${field('p-acc', 'Odbierający (przedstawiciel wspólnoty / zarządcy)', `<input id="p-acc" name="accepted_by" required maxlength="200" value="${esc(d.accepted_by || '')}">`)}
       ${field('p-notes', 'Uwagi do protokołu', `<textarea id="p-notes" name="notes" rows="3">${esc(d.notes || '')}</textarea>`)}
       <p class="muted small">Protokół PDF zostanie zapisany jako dokument z wersjami, a montaż oznaczony jako odebrany.</p>`,
@@ -484,7 +487,7 @@
   async function harmonogram(body, reload, alive) {
     const cal = hst.widok === 'kalendarz', k = cursor();
     const q = cal ? '?od=' + addDays(weekStart(monthStart(k)), -62) + '&do=' + addDays(weekStart(monthEnd(k)), 6)
-      : hst.filtr === 'wszystkie' ? '?najnowsze=1' : '?aktualne=1';
+      : (hst.filtr === 'wszystkie' ? '?najnowsze=1' : '?aktualne=1') + (hst.limit ? '&limit=' + hst.limit : '');
     const [list, workers] = await Promise.all([api('d1/montaze' + q), api('d1/pracownicy-dzialu')]);
     if (!alive()) return;
     H = { list, workers: workers.filter(w => w.is_active && w.is_monter) };
@@ -511,6 +514,7 @@
       body.querySelector('#sel-n').textContent = n ? 'Zaznaczono: ' + n : 'Zaznacz montaże z listy';
       body.querySelector('#sel-plan').disabled = !n; body.querySelector('#sel-all').textContent = n && n === can.length ? 'Odznacz wszystkie' : 'Zaznacz wszystkie';
     };
+    U().moreBar(body, list, n => { hst.limit = n; reload(); });
     const redraw = () => { body.querySelector('#hs-list').innerHTML = listHtml(xs); selUi(); };
     if (hst.zazn) {
       const okIds = new Set(xs.filter(x => ACTIVE.includes(x.status)).map(x => x.id)); hst.zazn = new Set([...hst.zazn].filter(i => okIds.has(i)));
@@ -622,13 +626,17 @@
     const [kt, rent] = await Promise.all([api('d1/kontrakty'), finOk ? api('d1/rentownosc').catch(() => null) : Promise.resolve(null)]);
     if (!alive()) return;
     body.innerHTML = `<div class="toolbar"><button type="button" class="btn btn-primary" id="k-new">Nowy kontrakt</button>${xl('kontrakty')}</div>
-      <section class="panel"><h2 class="panel-title">Kontrakty</h2>${table(['Kontrakt', 'Status', { t: 'Wartość', num: 1 }, { t: 'Zafakturowano', num: 1 }, { t: 'Zapłacono', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, 'Montaże'], kt.map(k => `<tr>
+      <section class="panel"><h2 class="panel-title">Kontrakty</h2>${table(['Kontrakt', 'Status', { t: 'Wartość', num: 1 }, ...(finOk ? [{ t: 'Zafakturowano', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }] : []), { t: 'Montaże', num: 1 }], kt.map(k => `<tr>
         <td class="td-wide"><button type="button" class="linkish" data-proj="${k.id}"><b>${esc(k.number)}</b></button><div class="small">${esc(k.title)}</div>${k.customer_name ? `<div class="muted small">${esc(window.MXT_UI.firm(k.customer_name))}</div>` : ''}${k.document_id ? B().pdfLink('/api/dokumenty/' + k.document_id + '/plik', 'Umowa / harmonogram') : ''}</td>
         <td><label class="visually-hidden" for="ks-${k.id}">Status</label><select class="status-select" id="ks-${k.id}" data-ks="${k.id}">${Object.entries(KT_ST).map(([s, v]) => `<option value="${s}"${s === k.status ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-        <td class="num">${esc(pln(k.value_net))}</td><td class="num">${esc(pln(k.zafakturowano))}${k.do_zafakturowania ? `<div class="small muted">zostało ${esc(pln(k.do_zafakturowania))}</div>` : ''}</td><td class="num">${esc(pln(k.zaplacono))}</td>
-        <td class="num">${esc(pln(k.koszt))}</td><td class="num"><b>${esc(pln(k.marza))}</b></td><td class="num">${esc(k.installations_done)}/${esc(k.installations)}</td></tr>`), 'Brak kontraktów.')}</section>
+        <td class="num">${k.value_net > 0 ? esc(pln(k.value_net)) : `<button type="button" class="linkish" data-kval="${k.id}">Uzupełnij wartość</button>`}</td>${finOk ? `<td class="num">${esc(pln(k.zafakturowano))}${k.zafakturowano ? `<div class="small muted">zapłacono ${esc(pln(k.zaplacono))}</div>` : ''}${k.do_zafakturowania ? `<div class="small muted">zostało ${esc(pln(k.do_zafakturowania))}</div>` : ''}</td>
+        <td class="num">${esc(pln(k.koszt))}</td><td class="num"><b>${esc(pln(k.marza))}</b></td>` : ''}<td class="num">${esc(k.installations_done)}/${esc(k.installations)}</td></tr>`), 'Brak kontraktów.')}</section>
       ${rent ? rentHtml(rent) : ''}`;
     body.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => window.MXT_ERP.projectCard(b.dataset.proj, reload)));
+    body.querySelectorAll('[data-kval]').forEach(b => b.addEventListener('click', () => { const k = kt.find(x => x.id === b.dataset.kval);
+      modal('Wartość kontraktu ' + k.number, `<p class="muted">${esc(k.title)}</p>${field('kv-v', 'Wartość umowy netto (PLN)', '<input id="kv-v" name="value_net" type="number" min="0.01" step="0.01" inputmode="decimal" required>')}
+        <p class="muted small">Od tej kwoty liczy się, ile zostało do zafakturowania. Pozostałe dane zmienisz w karcie kontraktu → Ustawienia projektu.</p>`,
+      { submit: 'Zapisz', onSubmit: async f => { await api('d1/kontrakty/' + k.id, { value_net: val(f, 'value_net'), updated_at: k.updated_at }, 'PATCH'); toast('Wartość kontraktu zapisana.'); reload(); } }); }));
     body.querySelectorAll('[data-ks]').forEach(s => s.addEventListener('change', async () => { try { await api('d1/kontrakty/' + s.dataset.ks, { status: s.value }, 'PATCH'); toast('Status kontraktu zmieniony.'); } catch (e) { toast(e.message); reload(); } }));
     body.querySelector('#k-new').addEventListener('click', async () => {
       const cust = await api('klienci');

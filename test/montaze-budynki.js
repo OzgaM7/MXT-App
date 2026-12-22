@@ -21,7 +21,7 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
     return { s: r.status, j: await r.json().catch(() => ({})), c: (r.headers.get('set-cookie') || '').split(';')[0] };
   };
   const restoreFlags = await S.relaxPasswordFlags(pool);
-  const users = [], customers = [], installs = [], PASS = 'Montaz-Bud-2026x';
+  const users = [], customers = [], installs = [], protocols = [], PASS = 'Montaz-Bud-2026x';
   try {
     for (let i = 0; i < 80; i++) { try { await fetch(base + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
 
@@ -114,8 +114,25 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
     r = await call('d1/montaze/' + X.id, null, A.c, 'DELETE');
     ok(r.s === 409 && /zakończone budynki/.test(r.j.error), 'usunięcie zablokowane – zakończone budynki to historia');
 
+    // ---------- edycja w biurze: kolejność dat, kolizja tylko dla montaży do zrobienia ----------
+    r = await call('d1/montaze/' + X.id, { planned_date: day(3), planned_end: day(1) }, A.c, 'PATCH'); eq(r.s, 400, 'koniec przed początkiem – odrzucony');
+    eq((await call('d1/montaze/' + X.id, { planned_end: day(-9) }, A.c, 'PATCH')).s, 400, 'sam koniec przed początkiem – odrzucony');
+    eq((await pool.query('SELECT planned_end FROM installations WHERE id = $1', [X.id])).rows[0].planned_end, day(5), 'po odmowie termin bez zmian');
+    r = await call('d1/montaze', { customer_id: customers[0], site_name: T + ' Drugi', addresses: 'Polna 1', planned_date: day(1), worker_ids: [inst.MA], allow_clash: true }, A.c); eq(r.s, 201); installs.push(r.j.id);
+    eq((await call('d1/montaze/' + r.j.id, { worker_ids: [inst.MA], notes: 'x' }, A.c, 'PATCH')).s, 409, 'kolizja terminu – pytanie o nakładanie');
+    eq((await call('d1/montaze/' + r.j.id, { worker_ids: [inst.MA], status: 'anulowany' }, A.c, 'PATCH')).s, 200, 'anulowanie nie pyta o kolizję terminu');
+
+    // ---------- protokół odbioru: wykaz zakończonych budynków w treści dokumentu ----------
+    await pool.query(`UPDATE installations SET status = 'wykonany' WHERE id = $1`, [X.id]);
+    r = await call(`d1/montaze/${X.id}/protokol`, { accepted_by: 'Anna Odbiorowa' }, A.c); eq(r.s, 201, 'protokół odbioru');
+    const pc = (await pool.query('SELECT content, file_size AS n FROM document_versions WHERE document_id = $1 ORDER BY version DESC LIMIT 1', [r.j.document_id])).rows[0];
+    protocols.push(r.j.document_id); pc.content = JSON.parse(pc.content);
+    ok(pc.content.buildings.length === 2 && pc.content.buildings.some(b => b.building === 'Leśna 7' && b.work_date === day(0)) && pc.n > 1000, 'protokół zawiera zakończone budynki');
+    eq((await call('d1/montaze/' + X.id, { status: 'w_toku' }, A.c, 'PATCH')).s, 409, 'odebrany montaż: statusu nie cofa się edycją');
+    eq((await call('d1/montaze/' + X.id, { notes: 'uzupełnione' }, A.c, 'PATCH')).s, 200, 'odebrany montaż: uwagi można uzupełnić');
+    r = await call('d1/montaze?najnowsze=1&limit=1', null, A.c); ok(r.j.length === 1 && r.j[0].total_count >= 2, 'długi harmonogram: liczba wszystkich montaży');
+
     // ---------- po odbiorze (protokół) – bez zmian ----------
-    await pool.query(`UPDATE installations SET status = 'odebrany' WHERE id = $1`, [X.id]);
     eq((await call(`moje/montaze/${X.id}/budynki`, { building: 'Słoneczna 3', work_date: day(0) }, MA.c)).s, 409, 'odebrany montaż: nie dodaje się budynków');
     const anyId = (await call('moje/montaze/' + X.id, null, MA.c)).j.progress[0].id;
     eq((await call(`moje/montaze/${X.id}/budynki/${anyId}`, null, MA.c, 'DELETE')).s, 409, 'odebrany montaż: nie cofa się budynków');
@@ -133,6 +150,8 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
   } finally {
     const q = (sql, p) => pool.query(sql, p).catch(e => console.error('sprzątanie:', e.message.slice(0, 160)));
     await q('DELETE FROM notifications WHERE related_id = ANY($1::uuid[]) OR user_id = ANY($2::uuid[])', [installs, users]);
+    await q('UPDATE installations SET protocol_document_id = NULL WHERE id = ANY($1::uuid[])', [installs]);
+    await q('DELETE FROM documents WHERE id = ANY($1::uuid[])', [protocols]);
     await q('DELETE FROM installations WHERE id = ANY($1::uuid[])', [installs]);
     await q('DELETE FROM installers WHERE user_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM customers WHERE id = ANY($1::uuid[])', [customers]);

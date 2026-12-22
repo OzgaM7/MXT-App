@@ -126,6 +126,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     r = await call('d1/budynki', { ...BD, name: '[T-AUD] Blok A2', address: 'UL. KONTROLNA 7.' }, UZ.c); ok(r.s === 409 && r.j.duplikat && r.j.istniejacy.id === B2.id, 'ten sam adres – ostrzeżenie o duplikacie');
     r = await call('d1/budynki', { ...BD, name: '[T-AUD] Blok A – klatka B', potwierdz_duplikat: true }, UZ.c); eq(r.s, 201, 'potwierdzony drugi budynek pod tym adresem'); const B3 = r.j; T.buildings.push(B3.id);
     ok(!('przychod' in ((await call('d1/budynki?q=' + encodeURIComponent('[T-AUD] Blok A'), null, UZ.c)).j[0] || {})), 'biuro bez finance.view – lista budynków bez przychodów i kosztów');
+    ok((await call('klienci/' + C1.id, null, UZ.c)).j.finance === null && typeof (await call('klienci/' + C1.id, null, AD.c)).j.finance.koszt === 'number', 'karta klienta: przychód i koszt tylko dla ról finansowych');
     r = await call('d1/budynki/' + B1.id, null, UZ.c); ok(!('przychod' in r.j) && r.j.finance.length === 0, 'karta budynku bez finansów dla biura');
     ok(!('przychod' in (await call('d1/budynki/' + B1.id, null, KR.c)).j), 'kierownik bez finansów budynku (uproszczone role)');
     ok('przychod' in (await call('d1/budynki/' + B1.id, null, AD.c)).j, 'administrator / właściciel widzi finanse budynku');
@@ -630,6 +631,16 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     r = await call('klienci?limit=1', null, AD.c); ok(r.j[0].total_count >= 2, 'CRM: lista wie, że wyników jest więcej niż pokazano');
     r = await call('finanse?limit=1', null, AD.c); ok(r.s === 200 && r.j.length === 1 && r.j[0].total_count >= 3, 'Finance Intelligence: porcja i suma wyników');
     eq((await call('klienci?limit=999999', null, AD.c)).s, 200, 'limit z górną granicą (bez błędu)');
+
+    // ---------- wylogowanie wyłącza push tej osoby na tym urządzeniu (tylko tym) ----------
+    const lg = await raw('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'taud.kierownik', password: PASS }) });
+    const K2 = (lg.headers.get('set-cookie') || '').split(';')[0], ep = n => 'https://push.example.test/taud-' + PORT + '-' + n, pk = { p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) };
+    for (const n of ['a', 'b']) eq((await call('powiadomienia/push', { endpoint: ep(n), keys: pk }, K2)).s, 201, 'urządzenie z push');
+    ok((await call('powiadomienia/ustawienia', null, K2)).j.devices.some(d => d.endpoint === ep('a')), 'aplikacja wie, które urządzenie jest włączone na koncie');
+    r = await call('logout', { push_endpoint: ep('b') }, UZ.c); ok(r.s === 200 && r.j.push === false, 'cudzego urządzenia wylogowanie nie wypisuje');
+    r = await call('logout', { push_endpoint: ep('a') }, K2); ok(r.s === 200 && r.j.push === true, 'wylogowanie wypisuje to urządzenie');
+    eq((await pool.query('SELECT string_agg(endpoint, $2) e FROM push_subscriptions WHERE user_id = $1', [KR.id, ','])).rows[0].e, ep('b'), 'inne urządzenia osoby zostają');
+    eq((await call('me', null, K2)).s, 401, 'sesja zakończona');
 
     console.log(`OK – testy poprawek po audycie: ${passed} sprawdzeń.`);
   } catch (e) { console.error('BŁĄD:', e.message); console.error(e.stack.split('\n').slice(1, 3).join('\n')); process.exitCode = 1; }

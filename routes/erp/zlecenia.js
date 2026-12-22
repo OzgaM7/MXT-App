@@ -4,7 +4,7 @@
 const express = require('express');
 const { pool } = require('../../db');
 const { audit } = require('../../lib/audit');
-const { requirePerm } = require('../../lib/rbac');
+const { requirePerm, can } = require('../../lib/rbac');
 const docs = require('../../lib/docs');
 const pdf = require('../../lib/pdf');
 const { tx, r2 } = require('../../lib/erp/stock');
@@ -120,6 +120,8 @@ r.post('/zlecenia/projekt', view, wrap(async (req, res) => {
 const BUDGET_CATS = ['montaz', 'serwis', 'odczyty', 'materialy', 'robocizna', 'transport', 'podwykonawcy', 'inne'];
 // Liczby projektu – wspólna funkcja (lib/erp/projekt.js): te same wartości w karcie projektu, Rozliczeniu projektów, kontraktach i rentowności.
 const { projectMoney } = require('../../lib/erp/projekt');
+// Koszty, marża, budżet, faktury i koszt pracy osób – tylko z finance.view; pozostali widzą zlecenia, zespół, godziny i dokumenty.
+const finOk = req => can(req.user, 'finance.view');
 r.get('/projekty', view, wrap(async (req, res) => {
   const p = [], w = [`p.department_id = '${DEP}'`];
   if (['oferta', 'w_realizacji', 'zakonczony', 'rozliczony', 'anulowany'].includes(req.query.status)) { p.push(req.query.status); w.push(`p.status = $${p.length}`); }
@@ -128,6 +130,7 @@ r.get('/projekty', view, wrap(async (req, res) => {
       (SELECT count(*)::int FROM work_orders wo WHERE wo.project_id = p.id AND wo.status NOT IN ('wykonane','rozliczone','zamkniete','anulowane')) AS orders_open,
       (SELECT count(*)::int FROM project_members m WHERE m.project_id = p.id) AS members
     FROM projects p LEFT JOIN customers c ON c.id = p.customer_id LEFT JOIN users u ON u.id = p.manager_id WHERE ${w.join(' AND ')} ORDER BY p.status = 'w_realizacji' DESC, p.created_at DESC LIMIT 300`, p)).rows;
+  if (!finOk(req)) return res.json(rows.map(x => ({ ...x, money: null })));
   const m = await projectMoney(pool, rows.map(x => x.id));
   res.json(rows.map(x => ({ ...x, money: m[x.id] })));
 }));
@@ -148,6 +151,8 @@ r.get('/projekty/:id', idParam, view, wrap(async (req, res) => {
     pool.query(`SELECT id, kind, category, description, amount_pln::float AS amount, entry_date, invoice_no, due_date, paid_at FROM finance WHERE project_id = $1 ORDER BY entry_date DESC LIMIT 300`, [id]),
     pool.query(`SELECT id, kind, title, current_version, created_at FROM documents WHERE related_type = 'project' AND related_id = $1 ORDER BY created_at DESC`, [id])
   ]);
+  if (!finOk(req)) return res.json({ ...p, money: null, budget: [], members: members.rows, events: events.rows.filter(e => e.kind !== 'budzet'), orders: orders.rows,
+    materials: mats.rows, time: time.rows.map(({ cost, ...t }) => t), finance: [], documents: documents.rows });
   res.json({ ...p, money: (await projectMoney(pool, [id]))[id], budget: budget.rows, members: members.rows, events: events.rows, orders: orders.rows,
     materials: mats.rows, time: time.rows, finance: fin.rows, documents: documents.rows });
 }));
@@ -270,6 +275,7 @@ r.post('/projekty/:id/protokol-miesieczny', idParam, view, wrap(async (req, res)
 // ---------- plany miesięczne ----------
 const METRICS = { montaze: 'Montaże wykonane', urzadzenia: 'Urządzenia zamontowane', serwisy: 'Serwisy wykonane', odczyty: 'Odczyty wykonane', przychod: 'Przychód działu (zł netto)' };
 const monthOf = v => { const s = String(v || '').slice(0, 7); if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(s)) throw bad(400, 'Miesiąc: format RRRR-MM.'); return s + '-01'; };
+const metricsFor = req => Object.entries(METRICS).filter(([k]) => k !== 'przychod' || finOk(req));
 async function actuals(month) {
   const q = await pool.query(`WITH m AS (SELECT $1::date AS a, ($1::date + interval '1 month')::date AS b) SELECT
       (SELECT count(*)::int FROM installations x, m WHERE x.status IN ('wykonany','odebrany') AND coalesce(x.accepted_at::date, x.planned_end, x.planned_date) >= m.a AND coalesce(x.accepted_at::date, x.planned_end, x.planned_date) < m.b) AS montaze,
@@ -283,7 +289,7 @@ r.get('/plany', view, wrap(async (req, res) => {
   const month = monthOf(req.query.miesiac || require('../../lib/dzis').plToday().slice(0, 7));
   const [t, a] = await Promise.all([pool.query('SELECT metric, target::float AS target FROM monthly_plans WHERE month = $1', [month]), actuals(month)]);
   const targets = Object.fromEntries(t.rows.map(x => [x.metric, x.target]));
-  res.json({ month, metrics: Object.entries(METRICS).map(([k, label]) => ({ key: k, label, target: targets[k] ?? null, actual: a[k],
+  res.json({ month, metrics: metricsFor(req).map(([k, label]) => ({ key: k, label, target: targets[k] ?? null, actual: a[k],
     pct: targets[k] > 0 ? r2(a[k] / targets[k] * 100) : null })) });
 }));
 r.put('/plany', requirePerm('plans.manage'), wrap(async (req, res) => {
@@ -328,12 +334,12 @@ r.get('/pulpit', view, wrap(async (req, res) => {
     pool.query(`SELECT id, number, title FROM projects WHERE department_id = '${DEP}' AND status IN ('w_realizacji','zakonczony','rozliczony') ORDER BY created_at DESC LIMIT 50`),
     actuals(month)
   ]);
-  const money = await projectMoney(pool, top.rows.map(x => x.id));
-  const projects = top.rows.map(x => ({ ...x, ...money[x.id] })).sort((a, b) => b.przychod + b.koszt - (a.przychod + a.koszt)).slice(0, 8);
+  const fok = finOk(req), money = fok ? await projectMoney(pool, top.rows.map(x => x.id)) : {};
+  const projects = !fok ? [] : top.rows.map(x => ({ ...x, ...money[x.id] })).sort((a, b) => b.przychod + b.koszt - (a.przychod + a.koszt)).slice(0, 8);
   const targets = Object.fromEntries((await pool.query('SELECT metric, target::float t FROM monthly_plans WHERE month = $1', [month])).rows.map(x => [x.metric, x.t]));
   const f = fin.rows[0];
-  res.json({ month, kpi: k.rows[0], load: load.rows, materials: mat.rows[0], finance: { ...f, wynik: r2(f.przychod - f.koszt), marza_pct: f.przychod > 0 ? r2((f.przychod - f.koszt) / f.przychod * 100) : null },
-    projects, plan: Object.entries(METRICS).map(([key, label]) => ({ key, label, target: targets[key] ?? null, actual: plan[key], pct: targets[key] > 0 ? r2(plan[key] / targets[key] * 100) : null })) });
+  res.json({ month, kpi: k.rows[0], load: load.rows, materials: mat.rows[0], finance: !fok ? null : { ...f, wynik: r2(f.przychod - f.koszt), marza_pct: f.przychod > 0 ? r2((f.przychod - f.koszt) / f.przychod * 100) : null },
+    projects, plan: metricsFor(req).map(([key, label]) => ({ key, label, target: targets[key] ?? null, actual: plan[key], pct: targets[key] > 0 ? r2(plan[key] / targets[key] * 100) : null })) });
 }));
 
 module.exports = r;

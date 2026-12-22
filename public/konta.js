@@ -121,11 +121,27 @@
     const j = sub.toJSON();
     await api('powiadomienia/push', { endpoint: j.endpoint, keys: j.keys });
   }
+  // Wylogowanie i ponowne logowanie (public/app.js): kto miał push na tym urządzeniu, dostaje go z powrotem po zalogowaniu.
+  const PUSH_KEY = 'mxt-push';
+  window.MXT_PUSH = {
+    endpoint: () => Promise.race([currentSub().then(s => s ? s.endpoint : null).catch(() => null), new Promise(r => setTimeout(r, 1500, null))]),
+    remember: login => { try { if (login) localStorage.setItem(PUSH_KEY, login); else localStorage.removeItem(PUSH_KEY); } catch (e) { /* bez pamięci przeglądarki */ } },
+    async restore(login) {
+      try {
+        if (localStorage.getItem(PUSH_KEY) !== login || !('Notification' in window) || Notification.permission !== 'granted') return;
+        const s = await currentSub(); if (!s) return;
+        const j = s.toJSON(); await api('powiadomienia/push', { endpoint: j.endpoint, keys: j.keys });
+        localStorage.removeItem(PUSH_KEY);
+      } catch (e) { /* można włączyć ręcznie w Powiadomieniach */ }
+    }
+  };
   async function notificationsPage(root, path, alive) {
     const body = U().frame(root, path, 'Powiadomienia', 'Przydziały, zmiany terminów i inne informacje dla Ciebie.',
       '<button type="button" class="btn btn-secondary" id="n-all">Oznacz wszystkie jako przeczytane</button>');
     const reload = () => U().render(path, root);
-    const [list, s, sub] = await Promise.all([api('powiadomienia'), api('powiadomienia/ustawienia'), currentSub().catch(() => null)]);
+    const [list, s, sub0] = await Promise.all([api('powiadomienia'), api('powiadomienia/ustawienia'), currentSub().catch(() => null)]);
+    // „Włączone” tylko wtedy, gdy to urządzenie jest zapisane na zalogowanym koncie (a nie na koncie innej osoby z tego telefonu).
+    const sub = sub0 && s.devices.some(d => d.endpoint === sub0.endpoint) ? sub0 : null;
     if (!alive()) return;
     const unread = list.filter(n => !n.read_at).length;
     body.innerHTML = `

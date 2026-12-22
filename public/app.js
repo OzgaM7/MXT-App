@@ -45,7 +45,8 @@
       $('#userbar').hidden = !user || name === 'login' || name === 'start';
       $('#menu-toggle').hidden = !!(user && user.mustChangePassword);
       const f = next.querySelector('[autofocus], h1:not(.visually-hidden)');
-      if (name === 'login') setTimeout(() => $('#login').focus(), 50);
+      // Kto już ustawił się w polu formularza (np. hasło), zostaje w nim.
+      if (name === 'login') setTimeout(() => { if (!$('#login-form').contains(document.activeElement)) $('#login').focus(); }, 50);
       else if (f) { f.setAttribute('tabindex', '-1'); f.focus({ preventScroll: true }); }
     };
     if (prev && !prev.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -230,6 +231,7 @@
     btn.disabled = true; btn.textContent = 'Logowanie…';
     try {
       setUser(await api('login', { login, password }));
+      if (window.MXT_PUSH) window.MXT_PUSH.restore(user.login);
       $('#password').value = '';
       go(user.mustChangePassword ? '/zmiana-hasla' : '/witaj');
     } catch (x) {
@@ -243,7 +245,9 @@
   });
 
   $('#logout').addEventListener('click', async () => {
-    try { await api('logout', {}); } catch (e) { /* sesja i tak zostanie usunięta lokalnie */ }
+    // Wylogowanie wyłącza powiadomienia push tej osoby na tym urządzeniu (public/konta.js: włączą się same po jej ponownym zalogowaniu).
+    const login = user && user.login, sub = window.MXT_PUSH ? await window.MXT_PUSH.endpoint() : null;
+    try { const r = await api('logout', sub ? { push_endpoint: sub } : {}); if (r && r.push) window.MXT_PUSH.remember(login); } catch (e) { /* sesja i tak zostanie usunięta lokalnie */ }
     setUser(null); $('#login-form').reset(); $('#login-error').hidden = true;
     go('/', true);
   });

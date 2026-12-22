@@ -166,7 +166,7 @@ r.get('/klienci/:id', idParam, use, wrap(async (req, res) => {
   ]);
   // Sekcje innych modułów (zlecenia serwisowe, montaże, odczyty, polisy…) – tylko te, do których użytkownik ma uprawnienia.
   const more = await require('../lib/customer360').load(req.user, id);
-  res.json({ ...c, buildings: b.rows, projects: pr.rows, offers: of.rows, sales: sa.rows, complaints: co.rows, communications: cm.rows, finance: fi.rows[0], ...more });
+  res.json({ ...c, buildings: b.rows, projects: pr.rows, offers: of.rows, sales: sa.rows, complaints: co.rows, communications: cm.rows, finance: can(req.user, 'finance.view') ? fi.rows[0] : null, ...more });
 }));
 r.post('/klienci/:id/komunikacja', idParam, use, wrap(async (req, res) => {
   const b = req.body || {};

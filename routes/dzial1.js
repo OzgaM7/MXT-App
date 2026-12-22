@@ -7,7 +7,7 @@ const { audit } = require('../lib/audit');
 const { requirePerm, can } = require('../lib/rbac');
 const docs = require('../lib/docs');
 const pdf = require('../lib/pdf');
-const { wrap, idParam, V, bad, patchSql, sendPdf, checkFresh, assertFresh, listLimit, fresh } = require('./_util');
+const { wrap, idParam, V, bad, patchSql, sendPdf, checkFresh, assertFresh, listLimit, withTotal, fresh } = require('./_util');
 const { notify } = require('../lib/notify');
 const { usersOfCrew } = require('../lib/scope');
 const M = require('../lib/montaz');
@@ -276,7 +276,7 @@ r.get('/montaze', use, wrap(async (req, res) => {
   // Harmonogram (widok uproszczony): aktualne = w planie, w toku i czekające na protokół (bez względu na datę) oraz zakończone w ostatnich 30 dniach.
   if (req.query.aktualne) w.push(`(x.status IN ('zaplanowany','w_toku','wykonany') OR coalesce(x.planned_end, x.planned_date) >= current_date - 30)`);
   const order = req.query.najnowsze ? 'x.planned_date DESC, x.number DESC' : 'x.planned_date, x.number';
-  const q = await pool.query(INST_SELECT + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ` ORDER BY ${order} LIMIT 500`, p);
+  const q = await pool.query(withTotal(INST_SELECT) + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ` ORDER BY ${order} LIMIT ${listLimit(req, 1000)}`, p);
   for (const x of q.rows) x.buildings_total = M.totalOf(x);
   res.json(can(req.user, 'finance.view') ? q.rows : q.rows.map(noMoney));
 }));
@@ -484,8 +484,12 @@ r.patch('/montaze/:id', idParam, use, wrap(async (req, res) => {
     const old = (await client.query('SELECT * FROM installations WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
     if (old) checkFresh(old.updated_at, b.updated_at);
     if (!old) throw bad(404, 'Nie znaleziono montażu.');
+    // Odebrany montaż ma podpisany protokół – statusu nie cofa się edycją.
+    if (old.status === 'odebrany' && f.status) throw bad(409, 'Montaż jest odebrany (protokół odbioru) – nie można zmienić jego statusu.');
     const x = (await client.query(sql, params)).rows[0];
-    if (workersGiven && !b.allow_clash) {
+    if ((f.planned_date || f.planned_end) && x.planned_end && String(x.planned_end) < String(x.planned_date)) throw bad(400, 'Termin zakończenia nie może być wcześniejszy niż rozpoczęcia.');
+    // Kolizja terminu dotyczy tylko montaży do zrobienia (anulowanie i zmiany w wykonanych nie pytają o nakładanie).
+    if (workersGiven && !b.allow_clash && ['zaplanowany', 'w_toku'].includes(x.status)) {
       const cl = await workersClash(client, b.worker_ids.map(v => V.uuid(v, 'Pracownik', true)), x.planned_date, x.planned_end, x.id);
       if (cl.length) throw bad(409, `Pracownicy mają już montaż w tym terminie (${cl.map(c => c.name + ' – ' + c.number).join(', ')}). Zmień termin lub potwierdź nakładanie.`);
     }
@@ -598,7 +602,8 @@ r.post('/montaze/:id/protokol', idParam, use, wrap(async (req, res) => {
     if (!docId) { number = await docs.nextNumber(client, 'PO'); docId = (await docs.createDocument(client, { kind: 'protokol', title: `Protokół odbioru ${number}`, department_id: DEP, related_type: 'installation', related_id: x.id, userId: req.user.id })).id; }
     else number = (await client.query('SELECT title FROM documents WHERE id = $1', [docId])).rows[0].title.replace('Protokół odbioru ', '');
     const data = { number, date: plToday(), customer: x.customer_name || '–', building: x.building_name, address: `${x.address}${x.city ? ', ' + x.city : ''}`,
-      installation: x.number, crew: x.crew_name || '–', planned_date: x.planned_date, planned_end: x.planned_end, scope: x.scope, devices, materials: x.materials, notes: V.str(b.notes, 2000) || x.notes, accepted_by: accepted };
+      installation: x.number, crew: x.crew_name || '–', planned_date: x.planned_date, planned_end: x.planned_end, scope: x.scope, devices,
+      buildings: (await M.list(client, x.id)).reverse().map(d => ({ building: d.building, work_date: d.work_date, devices_count: d.devices_count, notes: d.notes })), materials: x.materials, notes: V.str(b.notes, 2000) || x.notes, accepted_by: accepted };
     const file = await pdf.protocol(data);
     const v = await docs.addVersion(client, docId, { content: data, file, fileName: number.replace(/\//g, '-') + '.pdf', mime: 'application/pdf', note: 'Protokół odbioru', userId: req.user.id });
     await client.query(`UPDATE installations SET status = 'odebrany', protocol_document_id = $2, accepted_by = $3, accepted_at = now(), updated_at = now() WHERE id = $1`, [x.id, docId, accepted]);
@@ -616,6 +621,8 @@ r.get('/kontrakty', use, wrap(async (req, res) => {
       (SELECT count(*)::int FROM installations i WHERE i.project_id = x.id AND i.status = 'odebrany') AS installations_done,
       (SELECT d.id FROM documents d WHERE d.related_type = 'project' AND d.related_id = x.id AND d.kind = 'inny' ORDER BY d.created_at LIMIT 1) AS document_id
     FROM projects x LEFT JOIN customers c ON c.id = x.customer_id WHERE x.department_id = $1 ORDER BY x.created_at DESC LIMIT 300`, [DEP]);
+  // Koszty, marża i faktury kontraktu – tylko role z dostępem do finansów (biuro i kierownik widzą wartość umowy).
+  if (!can(req.user, 'finance.view')) return res.json(q.rows);
   // Liczby z tej samej funkcji co Rozliczenie projektów (przychód netto, koszty z księgi kosztów, faktury i płatności).
   const m = await require('../lib/erp/projekt').projectMoney(pool, q.rows.map(x => x.id));
   res.json(q.rows.map(x => { const o = m[x.id];

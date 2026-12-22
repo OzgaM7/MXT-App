@@ -115,10 +115,13 @@ app.post('/api/logout', async (req, res, next) => {
   try {
     const token = req.cookies[COOKIE];
     const u = await currentUser(req);
+    // To urządzenie przestaje dostawać powiadomienia push wylogowanej osoby (aplikacja włączy je ponownie po jej zalogowaniu).
+    const endpoint = String((req.body || {}).push_endpoint || '');
+    const off = u && endpoint ? (await pool.query('DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint = $2', [u.id, endpoint])).rowCount : 0;
     if (token) await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha(String(token))]);
     if (u) await audit({ user: u, ip: req.ip }, 'wylogowanie');
     res.clearCookie(COOKIE, { path: '/' });
-    res.json({ ok: true });
+    res.json({ ok: true, push: off > 0 });
   } catch (e) { next(e); }
 });
 

@@ -70,7 +70,7 @@ const PDF_MIN = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').t
     eq((await call('finanse', { department_id: 'ubezpieczenia', kind: 'koszt', amount: 1 }, A)).s, 400, 'brak finansów działu 3');
     const rent = (await call('d1/rentownosc', null, A)).j;
     const rb = rent.buildings.find(x => x.id === bud.id); eq(rb.marza, 8000, 'rentowność budynku'); eq(rb.marza_pct, 66.7);
-    const kk = (await call('d1/kontrakty', null, K)).j.find(x => x.id === kt.id); eq(kk.zafakturowano, 12000); eq(kk.do_zafakturowania, 12000); eq(kk.zaplacono, 0);
+    const kk = (await call('d1/kontrakty', null, A)).j.find(x => x.id === kt.id); eq(kk.zafakturowano, 12000); eq(kk.do_zafakturowania, 12000); eq(kk.zaplacono, 0);
     const fs1 = (await call('finanse/podsumowanie', null, A)).j; ok(fs1.invoices.po_terminie >= 1, 'faktura po terminie'); eq(fs1.months.length, 12);
     const fin = (await call('finanse?building_id=' + bud.id, null, A)).j;
     eq((await call('finanse/' + fin[0].id + '/anuluj', { powod: 'test uprawnień' }, U)).s, 403, 'anulowanie wpisów finansowych tylko admin');

@@ -38,6 +38,17 @@ założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN
 - **Kolejka zadań:** zadanie przerwane restartem serwera wraca do kolejki po 10 minutach; w Centrum firmy jest alert o e-mailach, których nie udało się wysłać.
 - **Komunikator:** odrzucona zmiana grupy niczego nie zmienia. **Szkolenia:** zaświadczenie z imieniem i nazwiskiem zamiast loginu. **Agenci AI** używają polskich nazw modułów.
 
+**Poprawki 22.12.2026 (wersja 57, bez zmian w bazie):**
+
+- **Finanse tylko dla ról finansowych (`finance.view`):** kierownik i biuro nie dostają już z serwera kosztów, marży, faktur, budżetu ani kosztu pracy osób w Kontraktach,
+  karcie projektu, pulpicie działu, karcie klienta i eksportach (budynki, montaże, kontrakty). Widzą wartość umowy, zlecenia, zespół i godziny.
+- **Protokół odbioru montażu:** wykaz zakończonych budynków (dzień, liczba urządzeń, uwagi) zamiast pustej tabeli „Brak urządzeń”, gdy numery seryjne nie są wpisane.
+- **Edycja montażu:** termin zakończenia nie może być przed rozpoczęciem; statusu odebranego montażu nie cofa się edycją; anulowanie nie pyta o kolizję terminu.
+- **Zadania z automatyzacji i integracji (n8n):** przypisana osoba dostaje powiadomienie; nieistniejące konto jest odrzucane.
+- **Push:** wylogowanie wyłącza powiadomienia tej osoby na tym urządzeniu, ponowne logowanie włącza je z powrotem; „Włączone” dotyczy zalogowanego konta.
+- **Telefon:** pulpit działu i przegląd Ubezpieczeń pokazują kafelki z liczbami (wcześniej były ukryte). **Kontrakty:** węższa tabela, „Uzupełnij wartość” przy 0 zł.
+- **Harmonogram:** do 1000 montaży na liście i „Pokazano X z Y” przy dłuższej.
+
 **Uproszczenia 01.12.2026:** Approval Center = jedna zakładka dla wszystkich (wnioski z priorytetem normalny/pilny, odpowiedź pisemna,
 usuwanie przez administratora, bez reguł i poziomów w interfejsie); „Mój czas pracy” poza menu; jeden moduł **Finanse** zamiast Finance
 Intelligence i Finansów firmy; **Communication Hub** jako komunikator pracowników (wiadomości 1:1 widoczne tylko dla nadawcy i odbiorcy,

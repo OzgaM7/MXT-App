@@ -44,6 +44,12 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForFunction(id => { const c = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => k.startsWith('mxt-teren:')))); return c && c.d[id]; }, X.id);
     ok(true, 'karty montaży zapisane w telefonie');
 
+    // ---------- logowanie: kursor ustawiony w polu hasła zaraz po pokazaniu ekranu tam zostaje ----------
+    { const c2 = await browser.newContext(), q = await c2.newPage(); await q.goto(BASE + '/');
+      const at = await q.evaluate(() => new Promise(done => { const t = () => { const h = document.querySelector('#password'); if (!h.offsetParent) return requestAnimationFrame(t);
+        h.focus(); setTimeout(() => done(document.activeElement.id), 300); }; t(); }));
+      ok(at === 'password', 'kursor nie ucieka z pola hasła do loginu'); await c2.close(); }
+
     // ---------- bez internetu ----------
     await ctx.setOffline(true);
     await p.reload(); await p.waitForSelector('.job');

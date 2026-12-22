@@ -34,7 +34,7 @@ r.post('/przeczytane', wrap(async (req, res) => {
 r.get('/ustawienia', wrap(async (req, res) => {
   const [u, d] = await Promise.all([
     pool.query('SELECT email, notify_email FROM users WHERE id = $1', [req.user.id]),
-    pool.query('SELECT id, user_agent, created_at, last_ok_at FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at', [req.user.id])
+    pool.query('SELECT id, endpoint, user_agent, created_at, last_ok_at FROM push_subscriptions WHERE user_id = $1 ORDER BY created_at', [req.user.id])
   ]);
   res.json({ email: u.rows[0].email, notify_email: u.rows[0].notify_email, devices: d.rows, vapid_public_key: (await vapidKeys()).publicKey });
 }));

@@ -133,6 +133,15 @@ const mock = http.createServer((req, res) => { let b = ''; req.on('data', c => b
     const tz = (await call('automatyzacje/tokeny', { name: T + ' n8n', scopes: ['zadania'] }, A)).j;
     r = await call('integracje/zadania', { title: T + ' Zadanie z n8n', assignee_id: 'coo', priority: 'pilny' }, null, 'POST', { Authorization: 'Bearer ' + tz.token });
     eq(r.s, 201); eq((await pool.query('SELECT assignee_id FROM tasks WHERE id = $1', [r.j.id])).rows[0].assignee_id, 'coo');
+    // zadanie dla osoby (z integracji i z automatyzacji): powiadomienie jak przy zadaniu zleconym ręcznie
+    const kId = (await call('me', null, K)).j.id, bell = async t => (await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'zadanie.przydzial' AND title LIKE '%' || $2 || '%'`, [kId, t])).rows[0].n;
+    eq((await call('integracje/zadania', { title: T + ' Dla osoby', assignee_id: kId }, null, 'POST', { Authorization: 'Bearer ' + tz.token })).s, 201);
+    eq(await bell(T + ' Dla osoby'), 1, 'zadanie z integracji: przypisana osoba dostaje powiadomienie');
+    eq((await call('integracje/zadania', { title: T + ' x', assignee_id: '00000000-0000-4000-8000-000000000000' }, null, 'POST', { Authorization: 'Bearer ' + tz.token })).s, 400, 'nieistniejące konto – czytelna odmowa');
+    const ro = (await call('automatyzacje/reguly', { name: T + ' reklamacja → osoba', event: 'reklamacja.zgloszona', action: 'zadanie', params: { title: T + ' Oddzwoń {{numer}}', assignee_id: kId } }, A)).j;
+    const c2 = (await call('reklamacje', { department_id: 'sprzedaz-czesci-i-eksport', customer_id: de.id, title: T + ' Filtr' }, K)).j;
+    ok(await until(async () => await bell('Oddzwoń ' + c2.number) === 1), 'zadanie z automatyzacji: przypisana osoba dostaje powiadomienie');
+    await call(`automatyzacje/reguly/${ro.id}`, { is_active: false }, A, 'PATCH');
 
     // --- karta wyników i oceny ---
     const runId = (await pool.query(`SELECT id FROM agent_runs WHERE agent_id = 'eksport' AND kind = 'zadanie' AND status = 'ok' ORDER BY created_at DESC LIMIT 1`)).rows[0].id;

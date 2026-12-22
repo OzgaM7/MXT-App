@@ -36,7 +36,7 @@
     if (!alive()) return;
     const k = d.kpi, f = d.finance;
     const tile = (label, v, tone, foot, act) => `<${act ? `button type="button" class="hk hk-btn" ${act}` : 'div class="hk"'}><span class="hk-l">${esc(label)}</span><span class="hk-v${v ? '' : ' hk-zero'}">${esc(v)}</span>${foot ? (tone ? `<span class="hk-tag hk-${tone}">${esc(foot)}</span>` : `<span class="hk-f">${esc(foot)}</span>`) : ''}</${act ? 'button' : 'div'}>`;
-    body.innerHTML = `<p data-ws-sub>${esc(monthLabel(pst.miesiac))} · dane z harmonogramu, zleceń, magazynu i finansów</p>
+    body.innerHTML = `<p data-ws-sub>${esc(monthLabel(pst.miesiac))} · dane z harmonogramu, zleceń${f ? ', magazynu i finansów' : ' i magazynu'}</p>
       <div data-ws-actions hidden><label class="visually-hidden" for="pu-m">Miesiąc</label><input type="month" id="pu-m" class="select-sm" value="${esc(pst.miesiac)}">
         ${has('employees.manage') ? '<button type="button" class="btn btn-secondary" id="pu-plan">Plan miesiąca</button>' : ''}</div>
       <section class="hm-kpis" aria-label="Zlecenia">
@@ -49,11 +49,11 @@
         ${tile('Do rozliczenia', k.do_rozliczenia, 'warn', k.do_rozliczenia ? 'wykonane, bez faktury' : '', k.do_rozliczenia ? 'data-zl-roz="do_rozliczenia"' : '')}
       </section>
       <div class="pu-grid">
-        <section class="panel"><h2 class="panel-title">Finanse działu – ${esc(monthLabel(pst.miesiac))}</h2>
+        ${!f ? '' : `<section class="panel"><h2 class="panel-title">Finanse działu – ${esc(monthLabel(pst.miesiac))}</h2>
           <div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(f.przychod))}</span><span class="kpi-l">Przychody</span></div>
             <div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(f.koszt))}</span><span class="kpi-l">Koszty (z materiałami i robocizną)</span></div>
             <div class="kpi ${f.wynik < 0 ? 'kpi-danger' : 'kpi-ok'}"><span class="kpi-v">${esc(pln(f.wynik))}</span><span class="kpi-l">Wynik · marża ${esc(pct(f.marza_pct))}</span></div></div>
-          <p class="muted small">Materiały wydane na zlecenia w miesiącu: <b>${esc(pln(d.materials.zuzycie))}</b> (${esc(d.materials.wydania)} wydań RW).</p></section>
+          <p class="muted small">Materiały wydane na zlecenia w miesiącu: <b>${esc(pln(d.materials.zuzycie))}</b> (${esc(d.materials.wydania)} wydań RW).</p></section>`}
         <section class="panel"><div class="panel-head"><h2 class="panel-title">Wykonanie planu</h2></div>
           ${d.plan.some(p => p.target != null) ? `<ul class="plan-list">${d.plan.map(p => `<li><div class="plan-h"><span>${esc(p.label)}</span><b>${esc(p.key === 'przychod' ? pln(p.actual) : p.actual)}${p.target != null ? ' / ' + esc(p.key === 'przychod' ? pln(p.target) : p.target) : ''}</b></div>
             ${p.target != null ? `<div class="bar bar-lg" aria-hidden="true"><i data-w="${Math.min(100, p.pct || 0)}"></i></div><span class="muted small">${esc(pct(p.pct))}</span>` : '<span class="muted small">bez planu</span>'}</li>`).join('')}</ul>`
@@ -63,11 +63,11 @@
         ${ctable(['Pracownik', { t: 'Montaże', num: 1 }, { t: 'Otwarte serwisy', num: 1 }, { t: 'Odczyty do miesiąca', num: 1 }, { t: 'Godziny w miesiącu', num: 1 }, 'Dostępność'], d.load.map(x => `<tr>
           ${td('Pracownik', `<b>${esc(x.name)}</b>`)}${td('Montaże', esc(x.montaze), 'num')}${td('Otwarte serwisy', esc(x.serwisy), 'num')}${td('Odczyty', esc(x.odczyty), 'num')}${td('Godziny', esc(String(x.godziny).replace('.', ',')), 'num')}
           ${td('Dostępność', x.nieobecny ? chip('warn', 'nieobecny dziś') : chip('ok', 'dostępny'))}</tr>`), 'Brak pracowników z funkcją Monter lub Serwisant. Zaznacz funkcje w Ewidencja → Pracownicy.')}</section>
-      <section class="panel"><h2 class="panel-title">Rentowność projektów</h2>
+      ${!f ? '' : `<section class="panel"><h2 class="panel-title">Rentowność projektów</h2>
         ${ctable(['Projekt', { t: 'Przychody', num: 1 }, { t: 'Koszty', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Marża %', num: 1 }, { t: 'Budżet kosztów', num: 1 }], d.projects.map(p => `<tr>
           ${td('Projekt', `<button type="button" class="linkish" data-proj="${esc(p.id)}">${esc(p.number)}</button><div class="muted small">${esc(p.title)}</div>`)}
           ${td('Przychody', esc(pln(p.przychod)), 'num')}${td('Koszty', esc(pln(p.koszt)), 'num')}${td('Marża', `<b class="${p.marza < 0 ? 'txt-danger' : ''}">${esc(pln(p.marza))}</b>`, 'num')}
-          ${td('Marża %', esc(pct(p.marza_pct)), 'num')}${td('Budżet kosztów', p.budzet_koszt ? `${esc(pct(p.wykorzystanie_budzetu_pct))} z ${esc(pln(p.budzet_koszt))}` : '–', 'num')}</tr>`), 'Brak projektów.')}</section>`;
+          ${td('Marża %', esc(pct(p.marza_pct)), 'num')}${td('Budżet kosztów', p.budzet_koszt ? `${esc(pct(p.wykorzystanie_budzetu_pct))} z ${esc(pln(p.budzet_koszt))}` : '–', 'num')}</tr>`), 'Brak projektów.')}</section>`}`;
     body.querySelector('#pu-m').addEventListener('change', e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { pst.miesiac = e.target.value; reload(); } });
     const pl = body.querySelector('#pu-plan'); if (pl) pl.addEventListener('click', () => planForm(pst.miesiac, reload));
     body.querySelectorAll('[data-proj]').forEach(b => b.addEventListener('click', () => projectCard(b.dataset.proj, reload)));
@@ -167,7 +167,7 @@
   // ======================= karta projektu =======================
   async function projectCard(id, after) {
     const [p, M] = await Promise.all([api('d1/projekty/' + id), U().meta()]);
-    const m = p.money, users = M.users.filter(u => u.is_active !== false);
+    const m = p.money || { rev: {}, cost: {}, plan: {} }, users = M.users.filter(u => u.is_active !== false);
     const fin = has('finance.view'), refresh = () => projectCard(id, after);
     const keys = kind => [...new Set([...Object.keys(kind === 'przychod' ? m.rev : m.cost), ...Object.keys(m.plan).filter(k => k.startsWith(kind + ':')).map(k => k.split(':')[1])])];
     const budRows = kind => keys(kind).map(c => { const plan = m.plan[kind + ':' + c], act = (kind === 'przychod' ? m.rev : m.cost)[c] || 0;
@@ -175,9 +175,9 @@
     const sec = (t, html, extra = '') => `<div class="pc-sec"><div class="panel-head"><h3 class="panel-sub">${esc(t)}</h3>${extra}</div>${html}</div>`;
     const box = modal(`${p.number} – ${p.title}`, `<p class="muted">${esc(window.MXT_UI.firm(p.customer_name) || 'bez klienta')} · ${chip(p.status === 'w_realizacji' ? 'w_toku' : p.status === 'anulowany' ? 'off' : 'ok', PROJ_ST[p.status])} · rozliczanie: ${esc(BILL[p.billing] || p.billing)}
         · kierownik: ${esc(p.manager_name || '–')}${p.start_date ? ' · ' + esc(fd(p.start_date)) + ' – ' + esc(fd(p.end_date)) : ''} · wartość umowy ${esc(pln(p.value_net))}</p>
-      <div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(m.przychod))}</span><span class="kpi-l">Przychody${m.budzet_przychod ? ' (budżet ' + esc(pln(m.budzet_przychod)) + ')' : ''}</span></div>
+      ${!fin ? '' : `<div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(m.przychod))}</span><span class="kpi-l">Przychody${m.budzet_przychod ? ' (budżet ' + esc(pln(m.budzet_przychod)) + ')' : ''}</span></div>
         <div class="kpi ${m.budzet_koszt && m.koszt > m.budzet_koszt ? 'kpi-danger' : 'kpi-neutral'}"><span class="kpi-v">${esc(pln(m.koszt))}</span><span class="kpi-l">Koszty${m.budzet_koszt ? ' · ' + esc(pct(m.wykorzystanie_budzetu_pct)) + ' budżetu' : ''}</span></div>
-        <div class="kpi ${m.marza < 0 ? 'kpi-danger' : 'kpi-ok'}"><span class="kpi-v">${esc(pln(m.marza))}</span><span class="kpi-l">Marża ${esc(pct(m.marza_pct))}</span></div></div>
+        <div class="kpi ${m.marza < 0 ? 'kpi-danger' : 'kpi-ok'}"><span class="kpi-v">${esc(pln(m.marza))}</span><span class="kpi-l">Marża ${esc(pct(m.marza_pct))}</span></div></div>`}
       <div class="ap-actions pc-actions">
         <button type="button" class="btn btn-secondary btn-sm" id="pc-set">Ustawienia projektu</button>
         ${fin ? '<button type="button" class="btn btn-secondary btn-sm" id="pc-bud">Budżet</button>' : ''}
@@ -186,7 +186,7 @@
         <button type="button" class="btn btn-secondary btn-sm" id="pc-prot">Protokół miesięczny</button>
         ${U().delBtn('d1/kontrakty/' + p.id, 'Kontrakt ' + p.number, 'Zmień status kontraktu na „Anulowany” – historia zostanie.')}
         <button type="button" class="btn btn-ghost btn-sm" id="pc-note">Notatka</button></div>
-      ${sec('Budżet i wykonanie', `<div class="table-wrap"><table class="table table-sm"><thead><tr><th>Przychody</th><th class="num">Plan</th><th class="num">Wykonanie</th><th class="num">Różnica</th></tr></thead><tbody>${budRows('przychod').join('') || '<tr><td colspan="4" class="muted">Brak przychodów i planu.</td></tr>'}</tbody></table></div>
+      ${!fin ? '' : sec('Budżet i wykonanie', `<div class="table-wrap"><table class="table table-sm"><thead><tr><th>Przychody</th><th class="num">Plan</th><th class="num">Wykonanie</th><th class="num">Różnica</th></tr></thead><tbody>${budRows('przychod').join('') || '<tr><td colspan="4" class="muted">Brak przychodów i planu.</td></tr>'}</tbody></table></div>
         <div class="table-wrap"><table class="table table-sm"><thead><tr><th>Koszty</th><th class="num">Plan</th><th class="num">Wykonanie</th><th class="num">Pozostało</th></tr></thead><tbody>${budRows('koszt').join('') || '<tr><td colspan="4" class="muted">Brak kosztów i planu.</td></tr>'}</tbody></table></div>`)}
       ${sec(`Zespół (${p.members.length})`, p.members.length ? `<ul class="tool-list">${p.members.map(x => `<li><b>${esc(x.full_name || x.login)}</b>${x.role ? ' – ' + esc(x.role) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}
           <button type="button" class="sv-del" data-rm="${esc(x.user_id)}" aria-label="Usuń z zespołu" title="Usuń z zespołu">×</button></li>`).join('')}</ul>` : '<p class="empty-inline">Brak przypisanych pracowników.</p>',
@@ -194,8 +194,8 @@
       ${sec(`Zlecenia (${p.orders.length})`, ctable(['Typ', 'Numer', 'Obiekt', 'Status', 'Termin'], p.orders.map(x => `<tr>${td('Typ', chip(TYPE_CLS[x.type], TYPES[x.type]))}
         ${td('Numer', `<button type="button" class="linkish" data-ord="${esc(x.id)}">${esc(x.number)}</button>`)}${td('Obiekt', esc(x.object_name || '–'))}${td('Status', chip(ST_CLS[x.status], ST[x.status]))}${td('Termin', esc(fd(x.due_date)))}</tr>`), 'Brak zleceń w projekcie. Dodaj montaż z projektem albo przypisz zlecenie w rejestrze zleceń.'))}
       ${sec('Materiały (wydania i zwroty)', ctable(['Dokument', 'Data', { t: 'Wartość', num: 1 }], p.materials.map(x => `<tr>${td('Dokument', esc(x.number))}${td('Data', esc(fd(x.doc_date)))}${td('Wartość', esc(pln(x.kind === 'ZW' ? -x.total_value : x.total_value)), 'num')}</tr>`), 'Brak wydań materiałów.'))}
-      ${sec('Czas pracy', ctable(['Pracownik', { t: 'Godziny', num: 1 }, { t: 'Koszt', num: 1 }], p.time.map(x => `<tr>${td('Pracownik', esc(x.name))}${td('Godziny', esc(String(x.hours).replace('.', ',')), 'num')}${td('Koszt', esc(pln(x.cost)), 'num')}</tr>`), 'Brak wpisów czasu pracy.'))}
-      ${sec('Faktury i koszty', ctable(['Data', 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }], p.finance.map(x => `<tr>${td('Data', esc(fd(x.entry_date)))}${td('Rodzaj', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}
+      ${sec('Czas pracy', ctable(['Pracownik', { t: 'Godziny', num: 1 }, ...(fin ? [{ t: 'Koszt', num: 1 }] : [])], p.time.map(x => `<tr>${td('Pracownik', esc(x.name))}${td('Godziny', esc(String(x.hours).replace('.', ',')), 'num')}${fin ? td('Koszt', esc(pln(x.cost)), 'num') : ''}</tr>`), 'Brak wpisów czasu pracy.'))}
+      ${!fin ? '' : sec('Faktury i koszty', ctable(['Data', 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }], p.finance.map(x => `<tr>${td('Data', esc(fd(x.entry_date)))}${td('Rodzaj', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}
         ${td('Opis', esc(x.description || x.category))}${td('Faktura', esc(x.invoice_no || '–') + (x.kind === 'przychod' && x.invoice_no ? (x.paid_at ? ' ' + chip('ok', 'zapłacona') : ' ' + chip('warn', 'nieopłacona')) : ''))}${td('Kwota', esc(pln(x.amount)), 'num')}</tr>`), 'Brak wpisów finansowych.'))}
       ${sec('Dokumenty', p.documents.length ? `<ul class="tool-list">${p.documents.map(x => `<li><a class="linkish" href="/api/dokumenty/${esc(x.id)}/plik" target="_blank" rel="noopener">${esc(x.title)}</a> <span class="muted small">${esc(fdt(x.created_at))}</span></li>`).join('')}</ul>` : '<p class="empty-inline">Brak dokumentów. Protokół miesięczny zapisze się tutaj.</p>')}
       ${sec('Historia', p.events.length ? `<ol class="comm">${p.events.map(e => `<li><b>${esc(fdt(e.created_at))}</b>${e.login ? ' · ' + esc(e.login) : ''}<div class="small">${esc(e.text)}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Brak wpisów.</p>')}`, { wide: true });

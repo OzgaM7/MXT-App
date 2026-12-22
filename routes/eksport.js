@@ -150,6 +150,7 @@ const LISTS = {
       { header: 'Montaż', key: 'installation', width: 14 }] }];
   }
 };
+const FIN_COLS = ['przychod', 'koszt', 'marza', 'marza_pct', 'zafakturowano', 'zaplacono', 'do_zafakturowania'];
 const TITLES = { budynki: 'Budynki', urzadzenia: 'Urządzenia', montaze: 'Harmonogram montaży', kontrakty: 'Kontrakty i rozliczenia', rentownosc: 'Rentowność',
   finanse: 'Finanse działu', serwisy: 'Zlecenia serwisowe' };
 
@@ -159,6 +160,8 @@ r.get('/d1/:lista', exp, wrap(async (req, res) => {
   // Zestawienia finansowe (rejestr finansów, ranking rentowności) – tak jak w aplikacji, tylko dla ról finansowych.
   if (['finanse', 'rentownosc'].includes(name) && !can(req.user, 'finance.view')) throw bad(403, 'Brak uprawnień do zestawień finansowych.');
   const sheets = await LISTS[name](req);
+  // Budynki, montaże i kontrakty eksportuje też biuro i kierownik – bez kolumn finansowych.
+  if (!can(req.user, 'finance.view')) for (const s of sheets) s.columns = s.columns.filter(c => !FIN_COLS.includes(c.key));
   const buf = await xlsx.build(sheets, { title: 'MXT – Podzielniki i Montaże – ' + TITLES[name] });
   await audit(req, 'eksport.xlsx', { resource: 'eksport/d1/' + name, details: { zestawienie: TITLES[name], wiersze: sheets.reduce((s, x) => s + x.rows.length, 0),
     filtry: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, String(v).slice(0, 60)])) } });

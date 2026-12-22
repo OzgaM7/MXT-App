@@ -47,10 +47,12 @@ r.post('/poczta', token('poczta'), wrap(async (req, res) => {
 r.post('/zadania', token('zadania'), wrap(async (req, res) => {
   const b = req.body || {}, assignee = b.assignee_id ? String(b.assignee_id) : null;
   if (assignee && !UUID.test(assignee) && !catalog.byId(assignee)) throw bad(400, 'Nieznana osoba lub agent.');
+  if (assignee && UUID.test(assignee) && !(await pool.query('SELECT 1 FROM users WHERE id = $1 AND is_active', [assignee])).rows[0]) throw bad(400, 'Nie ma aktywnego konta przypisanej osoby.');
   const owner = (await pool.query(`SELECT created_by FROM integration_tokens WHERE id = $1`, [req.integration.id])).rows[0].created_by;
-  const q = await pool.query(`INSERT INTO tasks (title, description, department_id, priority, assignee_type, assignee_id, due_date, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+  const q = await pool.query(`INSERT INTO tasks (title, description, department_id, priority, assignee_type, assignee_id, due_date, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
     [V.str(b.title, 200, true, 'Tytuł'), V.str(b.description, 5000) + '\n\n(Utworzone przez integrację)', ['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport', 'ubezpieczenia'].includes(b.department_id) ? b.department_id : null,
       V.oneOf(b.priority, ['niski', 'normalny', 'wysoki', 'pilny'], 'Priorytet', 'normalny'), assignee ? (UUID.test(assignee) ? 'user' : 'agent') : null, assignee, V.date(b.due_date, 'Termin'), owner]);
+  await require('../lib/zadania').onCreate(q.rows[0], null).catch(e => console.error('zadanie – powiadomienie:', e.message));
   await audit({ ip: req.ip }, 'integracja.zadanie', { actor: req.integration, resource: 'tasks', resourceId: q.rows[0].id });
   res.status(201).json({ id: q.rows[0].id });
 }));
