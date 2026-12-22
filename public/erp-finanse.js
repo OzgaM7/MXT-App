@@ -97,7 +97,7 @@
       <section class="panel">${ctable(['Faktura', 'Klient', 'Dział', 'Termin', { t: 'Kwota', num: 1 }, ''], d.rows.map(x => `<tr class="${x.days_overdue > 0 ? 'row-deny' : ''}">
         ${td('Faktura', `<b>${esc(x.invoice_no)}</b><div class="muted small">${esc(fd(x.entry_date))} · ${esc(x.description || '')}</div>`)}${td('Klient', esc(window.MXT_UI.firm(x.customer_name) || '–'))}${td('Dział', esc(DEPT[x.department_id || ''] || x.department_id))}
         ${td('Termin', x.due_date ? `${esc(fd(x.due_date))}${x.days_overdue > 0 ? `<div class="small txt-danger">${x.days_overdue} dni po terminie</div>` : ''}` : '–')}${td('Kwota', esc(pln(x.amount)), 'num')}
-        ${td('', `<button type="button" class="btn btn-secondary btn-sm" data-pay="${esc(x.id)}">Zapłacono</button>`)}</tr>`), 'Brak nieopłaconych faktur sprzedaży.')}</section>`;
+        ${td('', `<button type="button" class="btn btn-secondary btn-sm" data-pay="${esc(x.id)}">Oznacz zapłatę</button>`)}</tr>`), 'Brak nieopłaconych faktur sprzedaży.')}</section>`;
     body.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => payForm('finanse', b.dataset.pay, d.rows.find(x => x.id === b.dataset.pay), reload)));
   }
   async function zobowiazania(body, reload, alive) {
@@ -107,7 +107,7 @@
       <section class="panel">${ctable(['Dokument', 'Kontrahent', 'Termin', { t: 'Kwota', num: 1 }, ''], d.rows.map(x => `<tr class="${x.days_overdue > 0 ? 'row-deny' : ''}">
         ${td('Dokument', `<b>${esc(x.invoice_no || x.number || '–')}</b><div class="muted small">${x.source === 'pz' ? 'dostawa ' + esc(x.number) : 'koszt'} · ${esc(fd(x.entry_date))}</div>`)}${td('Kontrahent', esc(x.counterparty || '–'))}
         ${td('Termin', x.due_date ? `${esc(fd(x.due_date))}${x.days_overdue > 0 ? `<div class="small txt-danger">${x.days_overdue} dni po terminie</div>` : ''}` : '<span class="muted">bez terminu</span>')}${td('Kwota', esc(pln(x.amount)), 'num')}
-        ${td('', `<button type="button" class="btn btn-secondary btn-sm" data-pay="${esc(x.id)}" data-src="${esc(x.source)}">Zapłacono</button>`)}</tr>`), 'Brak nieopłaconych zobowiązań.')}</section>
+        ${td('', `<button type="button" class="btn btn-secondary btn-sm" data-pay="${esc(x.id)}" data-src="${esc(x.source)}">Oznacz zapłatę</button>`)}</tr>`), 'Brak nieopłaconych zobowiązań.')}</section>
       <p class="muted small">Zobowiązania to faktury dostawców z przyjęć (PZ) oraz koszty z terminem płatności. Korekty zwrotów sprzedaży są rozliczane z klientem osobno.</p>`;
     body.querySelectorAll('[data-pay]').forEach(b => b.addEventListener('click', () => payForm(b.dataset.src, b.dataset.pay, d.rows.find(x => x.id === b.dataset.pay), reload)));
   }

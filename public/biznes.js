@@ -127,7 +127,7 @@
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${table(['Klient', 'Rodzaj', 'Kraj', 'Kontakt', { t: 'Budynki', num: 1 }, { t: 'Oferty', num: 1 }, 'Reklamacje', ''], list.map(c => `<tr>
         <td><button type="button" class="linkish" data-cust="${c.id}" title="${esc(c.name)}">${esc(U().firm(c.name))}</button>${c.departments.length ? `<div class="muted small">${c.departments.map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
-        <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${[c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`].filter(Boolean).join('<br>') || '–'}</td><td class="num">${esc(c.buildings)}</td><td class="num">${esc(c.offers)}</td>
+        <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${[c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`].filter(Boolean).join('<br>') || '–'}</td><td class="num">${esc(c.buildings || '–')}</td><td class="num">${esc(c.offers || '–')}</td>
         <td>${c.open_complaints ? chip('warn', c.open_complaints + ' otwarte') : '<span class="muted">–</span>'}</td>
         <td class="nowrap">${c.anonymized_at ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-cedit="${c.id}">Edytuj</button>`}</td></tr>`),
       crmFilter.archiwum ? 'Archiwum jest puste.' : 'Brak klientów. Dodaj pierwszego klienta przyciskiem „Nowy klient”.')}</section>`;
@@ -173,7 +173,7 @@
       return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td>${noDept ? '' : `<td class="small">${esc(DEP[x.department_id])}</td>`}<td>${chip(x.kind === 'przychod' ? 'ok' : 'lvl2', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
         <td>${esc(x.description || x.category || '–')}<div class="muted small">${[x.customer_name || x.counterparty, x.building_name, x.project_number, x.installation_number].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="small">${esc(x.invoice_no || '–')}${x.invoice_file_id ? `<div><a class="linkish small" href="/api/faktury/${esc(x.invoice_file_id)}/plik" target="_blank" rel="noopener">PDF</a></div>` : ''}</td><td class="num"><b>${esc(pln(x.amount_pln))}</b>${x.currency && x.currency !== 'PLN' ? `<div class="muted small">${esc(money(x.amount, x.currency))}</div>` : ''}</td>
-        <td class="small">${!x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : (x.due_date ? 'do ' + esc(fd(x.due_date)) : 'nieopłacona')} <button type="button" class="linkish" data-paid="${x.id}">Zapłacono</button>`}</td>
+        <td class="small">${!x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : (x.due_date ? 'do ' + esc(fd(x.due_date)) : 'nieopłacona')} <button type="button" class="linkish" data-paid="${x.id}">Oznacz zapłatę</button>`}</td>
         <td>${has('finance.cancel') ? `<button type="button" class="btn btn-ghost btn-sm" data-fdel="${x.id}" aria-label="Anuluj wpis">Anuluj</button>` : ''}</td></tr>`;
     }), 'Brak wpisów finansowych.');
     setTimeout(() => {
