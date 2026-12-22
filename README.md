@@ -28,6 +28,12 @@ Stare adresy nadal działają – przekierowują na nowe ekrany.
 - `lib/statyczne.js` – pliki z sumą kontrolną w adresie (`?v=…`): przeglądarka trzyma je w pamięci, a po wdrożeniu od razu pobiera nowe.
 - Filtry list działają po wyborze i w trakcie pisania. Formularze z pozycjami pokazują kolejny wiersz po wybraniu poprzedniego.
 
+### Logo i ikony (od 22.12.2026, wersja 63)
+
+- `public/logo-app.png` – oficjalne logo **MXT App** (wersja na granatowym tle `#041225`, zmienna `--brand`): ekran startowy, logowanie, zmiana hasła i menu na stronach wspólnych.
+- `public/icons/mxt-app-*.png` – ikona po zainstalowaniu na telefonie i komputerze (`manifest.webmanifest`), karta przeglądarki (sam znak M) i znaczek powiadomień.
+- `public/logos/` – loga działów (menu działu i dokumenty PDF). `public/logo.png` – logo firmy na pozostałych dokumentach PDF.
+
 ### Moduły odłożone na później (od 22.12.2026, wersja 62)
 
 **Części samochodowe (Express Parts)** i **GHOST** są ukryte do drugiej połowy 2027 r. Kod, dane i API zostają, ale aplikacja ich nie pokazuje: ani w menu, ani na Start,

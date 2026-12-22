@@ -106,7 +106,7 @@ const day = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.ge
     eq((await call(`moje/serwisy/${o1.id}/notatka`, { notatka: 'Wymieniono baterię', czynnosc: true }, s1.c)).s, 201, 'czynność w historii');
 
     // ---------- zdjęcia ----------
-    const png = fs.readFileSync(path.join(__dirname, '..', 'public', 'icons', 'icon-192.png'));
+    const png = fs.readFileSync(path.join(__dirname, '..', 'public', 'icons', 'mxt-app-192.png'));
     eq((await call(`moje/serwisy/${o1.id}/zdjecia`, { data: Buffer.from('to nie jest obraz').toString('base64') }, s1.c)).s, 400, 'tylko obrazy');
     r = await call(`moje/serwisy/${o1.id}/zdjecia`, { data: 'data:image/png;base64,' + png.toString('base64'), podpis: 'Podzielnik przed wymianą' }, s1.c);
     eq(r.s, 201); const pid = r.j.id; eq(r.j.mime, 'image/png');

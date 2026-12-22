@@ -3,15 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>MXT</title>
+  <title>MXT App</title>
   <meta name="description" content="MXT – system zarządzania pracą">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#041225">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="/icons/mxt-app-48.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/mxt-app-192.png">
+  <link rel="apple-touch-icon" href="/icons/mxt-app-apple-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="MXT">
+  <meta name="apple-mobile-web-app-title" content="MXT App">
   <link rel="preload" href="/fonts/inter-5.2.5-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/inter-5.2.5-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
@@ -62,14 +63,14 @@
   <main id="app" aria-live="polite">
 
     <!-- Ładowanie (sprawdzanie sesji) -->
-    <section class="screen screen-center" data-screen="start">
-      <img class="logo logo-lg" src="/logo.png" alt="MXT" width="1000" height="274">
+    <section class="screen screen-center screen-brand" data-screen="start">
+      <img class="logo logo-lg" src="/logo-app.png" alt="MXT App" width="840" height="161">
     </section>
 
     <!-- Logowanie -->
-    <section class="screen screen-center" data-screen="login" hidden>
+    <section class="screen screen-center screen-brand" data-screen="login" hidden>
       <div class="stack">
-        <img class="logo logo-lg" src="/logo.png" alt="MXT" width="1000" height="274">
+        <img class="logo logo-lg" src="/logo-app.png" alt="MXT App" width="840" height="161">
         <form class="card login" id="login-form" novalidate>
           <h1 class="visually-hidden">Logowanie do MXT</h1>
           <div class="field">
@@ -87,9 +88,9 @@
     </section>
 
     <!-- Zmiana hasła (wymagana przy pierwszym logowaniu) -->
-    <section class="screen screen-center" data-screen="password" hidden>
+    <section class="screen screen-center screen-brand" data-screen="password" hidden>
       <div class="stack">
-        <img class="logo logo-lg" src="/logo.png" alt="MXT" width="1000" height="274">
+        <img class="logo logo-lg" src="/logo-app.png" alt="MXT App" width="840" height="161">
         <form class="card login" id="pw-form" novalidate>
           <h1 class="pw-title" id="pw-title">Ustaw własne hasło</h1>
           <p class="pw-lead" id="pw-lead"></p>

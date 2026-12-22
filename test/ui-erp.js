@@ -331,6 +331,18 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     }
     ok(tabs >= 45, `przejście przez zakładki modułów ERP (${tabs})`);
 
+    // ---------- logo aplikacji: logowanie, menu, ikony na telefon i komputer ----------
+    {
+      const q = await (await browser.newContext()).newPage(); await q.goto(BASE + '/'); await q.waitForSelector('#login', { state: 'visible' });
+      const l = await q.evaluate(() => { const i = document.querySelector('[data-screen=login] .logo'), s = document.querySelector('[data-screen=login]'); return [i.getAttribute('src'), i.naturalWidth, getComputedStyle(s).backgroundColor, document.querySelector('meta[name=theme-color]').content]; });
+      ok(l[0].startsWith('/logo-app.png') && l[1] === 840 && l[2] === 'rgb(4, 18, 37)' && l[3] === '#041225', 'logowanie: oficjalne logo MXT App na granatowym tle (' + l + ')');
+      const mf = await (await fetch(BASE + '/manifest.webmanifest')).json(), html = await (await fetch(BASE + '/')).text();
+      const files = [...mf.icons.map(i => i.src), ...[...html.matchAll(/href="(\/icons\/[^"]+)"/g)].map(m => m[1]), '/icons/mxt-app-badge-96.png'];
+      const types = await Promise.all(files.map(u => fetch(BASE + u).then(r => r.status + ' ' + r.headers.get('content-type'))));
+      ok(mf.short_name === 'MXT App' && files.length === 7 && types.every(t => t === '200 image/png'), 'ikony aplikacji: wszystkie pliki dostępne (' + types + ')');
+      await q.close(); await p.goto(BASE + '/start'); await p.waitForSelector('.ws-side .ws-logo-app'); ok(await p.isVisible('.ws-side .ws-logo-app'), 'menu: logo MXT App');
+    }
+
     // ---------- moduły odłożone na później (Części samochodowe, GHOST): nigdzie ich nie widać, stare adresy prowadzą na Start ----------
     {
       const BAN = /express parts|części samochodowe|sprzedaż części|zamówienia części|zapytanie o części|\bghost\b/i;

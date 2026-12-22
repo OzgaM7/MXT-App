@@ -42,6 +42,9 @@
     current = name;
     document.querySelectorAll('[data-screen]').forEach(s => { s.hidden = s !== next; });
     window.scrollTo(0, 0);
+    // Pasek systemowy telefonu w kolorze ekranu: granat logo na logowaniu, biel w aplikacji.
+    document.querySelector('meta[name=theme-color]').content = name === 'module' ? '#ffffff' : '#041225';
+    document.body.classList.toggle('brand', name !== 'module');
     $('#userbar').hidden = !user || name !== 'module';
     // Kto już ustawił się w polu formularza (np. hasło), zostaje w nim.
     if (name === 'login') setTimeout(() => { if (!$('#login-form').contains(document.activeElement)) $('#login').focus(); }, 50);

@@ -128,8 +128,8 @@
       return body;
     }
     const scroll = (root.querySelector('.ws-side') || {}).scrollTop || 0;
-    const dep = (window.MXT.departments() || []).find(d => d.slug === slug), logo = dep ? dep.logo : { src: '/logo.png', w: 1000, h: 274, alt: 'MXT' };
-    const img = `<img class="ws-logo" src="${esc(logo.src)}" width="${logo.w}" height="${logo.h}" alt="${esc(logo.alt)}">`;
+    const dep = (window.MXT.departments() || []).find(d => d.slug === slug), logo = dep ? dep.logo : { src: '/logo-app.png', w: 840, h: 161, alt: 'MXT App', app: true };
+    const img = `<img class="ws-logo${logo.app ? ' ws-logo-app' : ''}" src="${esc(logo.src)}" width="${logo.w}" height="${logo.h}" alt="${esc(logo.alt)}">`;
     const views = viewsOf(cur), phone = PHONE.filter(([p]) => may(p)).slice(0, 5);
     const onPhone = ([p]) => p.split('?')[0] === path && (!p.includes('?') || p.endsWith('=' + active)) || (area && area.path === p);
     badges = {};

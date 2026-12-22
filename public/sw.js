@@ -1,8 +1,8 @@
 // Service worker MXT: zapamiętuje pliki aplikacji, żeby działała jak zainstalowana (PWA), i pokazuje powiadomienia push.
 // Zapytania /api/* zawsze idą do serwera (bez cache).
 // Listę plików i skrót wersji wstawia serwer (lib/statyczne.js), więc każde wydanie ma własną, spójną pamięć.
-const CACHE = 'mxt-v62-__WERSJA__';
-const SHELL = ['/', /*PLIKI*/, '/logo.png', '/logos/podzielniki.png', '/logos/ubezpieczenia.png', '/manifest.webmanifest', '/icons/icon-192.png'];
+const CACHE = 'mxt-v63-__WERSJA__';
+const SHELL = ['/', /*PLIKI*/, '/logo-app.png', '/logos/podzielniki.png', '/logos/ubezpieczenia.png', '/manifest.webmanifest', '/icons/mxt-app-192.png', '/icons/mxt-app-48.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -39,7 +39,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'MXT', body: e.data ? e.data.text() : '' }; }
   const url = typeof d.url === 'string' && d.url.startsWith('/') && !d.url.startsWith('//') ? d.url : '/powiadomienia';
   e.waitUntil(Promise.all([
-    self.registration.showNotification(d.title || 'MXT', { body: d.body || '', tag: d.tag || undefined, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url } }),
+    self.registration.showNotification(d.title || 'MXT', { body: d.body || '', tag: d.tag || undefined, icon: '/icons/mxt-app-192.png', badge: '/icons/mxt-app-badge-96.png', data: { url } }),
     // Otwarta aplikacja odświeża licznik na dzwonku.
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => cs.forEach(c => c.postMessage({ type: 'mxt-push' })))
   ]));
