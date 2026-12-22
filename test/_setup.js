@@ -1,6 +1,8 @@
 // Wspólne przygotowanie testów: konta startowe mają must_change_password = true, co blokuje moduły do czasu zmiany hasła.
 // Testy modułów zdejmują flagę na czas działania i przywracają ją na końcu (hasła pozostają bez zmian).
 'use strict';
+// Testy API sprawdzają też moduły odłożone na później (lib/ukryte.js); domyślny, ukryty wygląd sprawdza test/ui-erp.js.
+if (process.env.UKRYTE_MODULY === undefined) process.env.UKRYTE_MODULY = '';
 async function relaxPasswordFlags(pool) {
   const saved = (await pool.query('SELECT id, must_change_password FROM users')).rows;
   await pool.query('UPDATE users SET must_change_password = false');

@@ -130,5 +130,5 @@
     try { await show(); } catch (e) { card.innerHTML = `<p class="ghost-err">${esc(e.message || 'Nie udało się połączyć.')}</p>`; }
   }
 
-  window.MXT_MODULES.register('/ghost', { title: 'GHOST', perm: null, render: page, bare: true });
+  window.MXT_MODULES.register('/ghost', { title: 'GHOST', perm: null, mod: 'ghost', render: page, bare: true });
 })();

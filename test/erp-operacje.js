@@ -4,6 +4,7 @@
 // rozliczenie i zamknięcie zlecenia, lokale, kartoteka urządzenia z historią, odczyty per urządzenie (braki, podejrzane, import,
 // protokół), plany miesięczne, pulpit działu, nieobecności, uprawnienia. Dane robocze [T-ERP4] są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');

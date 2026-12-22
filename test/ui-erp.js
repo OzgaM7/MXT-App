@@ -16,7 +16,10 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
 
 (async () => {
   const PORT = require('./_setup').testPort(7600, 300), BASE = 'http://localhost:' + PORT;
-  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, UKRYTE_MODULY: 'czesci,ghost', PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  // Druga instancja z pokazanymi modułami odłożonymi na później: proces sprzedaży części z interfejsu ma działać także po ich włączeniu.
+  const PORT2 = require('./_setup').testPort(7900, 90), FULL = 'http://localhost:' + PORT2;
+  const srv2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, UKRYTE_MODULY: '', PORT: PORT2, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
   const call = async (p, body, cookie, method) => {
     const r = await fetch(BASE + '/api/' + p, { method: method || (body ? 'POST' : 'GET'), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
@@ -27,7 +30,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
   const users = [], PASS = 'Ui-Test-2026x', tag = Date.now().toString().slice(-6), T = { items: [], suppliers: [], customers: [], buildings: [], crews: [] };
   let browser;
   try {
-    for (let i = 0; i < 80; i++) { try { await fetch(BASE + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
+    for (const b of [BASE, FULL]) for (let i = 0; i < 80; i++) { try { await fetch(b + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4);
     const mk = async (login, role) => {
       users.push((await pool.query(`INSERT INTO users (login, password_hash, role, full_name, must_change_password) VALUES ($1, $2, $3, $4, false) RETURNING id`, [login, hash, role, '[T-UI] ' + login])).rows[0].id);
@@ -64,7 +67,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     const flat = s => (s || '').replace(/\s/g, '');
 
     // ---------- sprzedaż części: pełny proces z formularzy ----------
-    await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport'); await p.waitForSelector('#zf');
+    await p.goto(FULL + '/dzial/sprzedaz-czesci-i-eksport'); await p.waitForSelector('#zf');
     await p.click('#zo-new'); await p.waitForSelector('#oc-q');
     await p.fill('#oc-q', 'Warsztat ' + tag); await p.waitForSelector('#oc-res [data-cid]'); await p.click('#oc-res [data-cid]');
     ok((await p.$$eval('#modal-box .is-line', l => l.filter(x => !x.hidden).length)) === 1, 'nowe zamówienie: jeden wiersz na początek');
@@ -89,10 +92,10 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.keyboard.press('Escape');
 
     // ---------- produkty, analityka, wyszukiwanie ----------
-    await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport?tab=produkty'); await p.waitForSelector('#prf');
+    await p.goto(FULL + '/dzial/sprzedaz-czesci-i-eksport?tab=produkty'); await p.waitForSelector('#prf');
     await p.fill('#prq', 'ZAM' + tag); await p.press('#prq', 'Enter'); await p.waitForLoadState('networkidle');
     ok((await p.textContent('.mod-body')).includes('44,44%'), 'produkty: wyszukiwanie po zamienniku i marża 44,44%');
-    await p.goto(BASE + '/dzial/sprzedaz-czesci-i-eksport?tab=analityka'); await p.waitForSelector('#anf'); await p.waitForLoadState('networkidle');
+    await p.goto(FULL + '/dzial/sprzedaz-czesci-i-eksport?tab=analityka'); await p.waitForSelector('#anf'); await p.waitForLoadState('networkidle');
     ok((await p.textContent('.mod-body')).includes('[T-UI] Klocki'), 'analityka: produkt wśród najlepiej sprzedających się');
 
     // ---------- zakupy: propozycja z minimów → zamówienie → przyjęcie ----------
@@ -118,7 +121,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
 
     // ---------- pulpit właściciela ----------
     await p.goto(BASE + '/pulpit-wlasciciela'); await p.waitForSelector('.ow-stat');
-    ok((await p.$$('.ow-stat')).length >= 15, 'pulpit właściciela: kafelki operacji, polis i części');
+    ok((await p.$$('.ow-stat')).length === 11, 'wyniki firmy: kafelki montaży i serwisów oraz polis');
     await p.click('[data-pp="rok"]'); await p.waitForSelector('[data-pp="rok"][aria-pressed="true"]'); ok(true, 'filtr okresu');
 
     // ---------- CRM: edycja z listy, archiwum, usuwanie (zgłoszenie: „nie mogę edytować i kasować klientów”) ----------
@@ -302,7 +305,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(true, 'Dodaj zlecenie → serwis zapisany i widoczny w rejestrze');
 
     // ---------- wszystkie zakładki modułów ERP: bez błędów JS i 5xx ----------
-    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/sprzedaz-czesci-i-eksport', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny'];
+    const pages = ['/dzial/podzielniki-i-montaze', '/dzial/ubezpieczenia', '/magazyn', '/finanse', '/pracownicy', '/moj-czas', '/szkolenia', '/start', '/crm', '/zadania', '/ai-workforce', '/bezpieczenstwo', '/dzial/asystent-telefoniczny'];
     let tabs = 0;
     for (const url of pages) {
       await p.goto(BASE + url); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle');
@@ -328,10 +331,33 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     }
     ok(tabs >= 45, `przejście przez zakładki modułów ERP (${tabs})`);
 
+    // ---------- moduły odłożone na później (Części samochodowe, GHOST): nigdzie ich nie widać, stare adresy prowadzą na Start ----------
+    {
+      const BAN = /express parts|części samochodowe|sprzedaż części|zamówienia części|zapytanie o części|\bghost\b/i;
+      // Opis wpisu finansowego z faktury za części („Sprzedaż części – zamówienie …”) to treść dokumentu sprzed ukrycia, a nie element aplikacji.
+      const seen = async name => { const t = (await p.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('option')].map(o => o.textContent).join(' ') + ' ' + [...document.images].map(i => i.alt).join(' '))).replace(/Sprzedaż części – zamówienie/g, '');
+        ok(!BAN.test(t), `${name}: bez ukrytych modułów (${(t.match(BAN) || [''])[0]})`); };
+      for (const u of ['/dzial/sprzedaz-czesci-i-eksport', '/dzial/sprzedaz-czesci-i-eksport?tab=analityka', '/ghost']) {
+        await p.goto(BASE + u); await p.waitForSelector('.ws-title'); ok(new URL(p.url()).pathname === '/start', `${u} → Start (${p.url().replace(BASE, '')})`);
+      }
+      for (const u of ['/start', '/zadania', '/finanse', '/finanse?tab=analizy', '/finanse?tab=wpisy', '/magazyn', '/crm', '/pracownicy', '/ai-workforce', '/ai-board', '/karta-wynikow', '/ustawienia-ai', '/automatyzacje', '/bezpieczenstwo', '/dzial/asystent-telefoniczny', '/dzial/asystent-telefoniczny?tab=integracja']) {
+        await p.goto(BASE + u); await p.waitForSelector('.mod-body'); await p.waitForLoadState('networkidle'); await seen(u);
+      }
+      for (const [u, btn, wait] of [['/finanse?tab=wpisy', '#fi-new', '#f-amount'], ['/finanse?tab=wpisy', '#fi-imp', '#fv-files'], ['/crm', '#crm-new', '#c-notes'], ['/magazyn', '#it-new', '#if-n'], ['/pracownicy', '[data-ws-actions] .btn-primary, .ws-actions .btn-primary', '#modal-box form']]) {
+        await p.goto(BASE + u); await p.waitForSelector(btn); await p.click(btn); await p.waitForSelector(wait, { state: 'attached' }); await seen(`${u} → ${btn}`); await p.keyboard.press('Escape');
+      }
+      await p.click('#menu-toggle'); await seen('Menu'); await p.keyboard.press('Escape');
+      const groups = await p.$$eval('.ws-side .ws-group', g => g.map(x => [(x.querySelector('.ws-gname') || {}).textContent || '', [...x.querySelectorAll('.ws-i')].map(i => i.innerText.trim())]));
+      const of = n => (groups.find(x => x[0] === n) || [0, []])[1];
+      ok(of('Działy').join() === 'Ciepłomierze i podzielniki,Ubezpieczenia' && of('Firma').includes('Asystent telefoniczny'), 'menu: dwa działy, Asystent telefoniczny w grupie Firma (' + JSON.stringify(groups) + ')');
+      const found = await p.evaluate(t => fetch('/api/szukaj?q=' + t).then(r => r.json()), 'TUI-KL-' + tag);
+      ok(found.groups.every(g => !/części/i.test(g.label) && g.items.every(i => !i.link.includes('sprzedaz-czesci'))), 'wyszukiwarka: bez grup i linków ukrytego działu');
+    }
+
     // ---------- telefon ----------
     const m = await (await browser.newContext({ ...devices['iPhone 13'] })).newPage(); watch(m, 'telefon');
     await login(m, 'tui.admin' + tag);
-    for (const url of ['/start', '/zadania', '/pracownicy', '/crm', '/dzial/podzielniki-i-montaze?tab=projekty', '/dzial/podzielniki-i-montaze?tab=magazyn', '/dzial/sprzedaz-czesci-i-eksport', '/finanse', '/finanse?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
+    for (const url of ['/start', '/zadania', '/pracownicy', '/crm', '/dzial/podzielniki-i-montaze?tab=projekty', '/dzial/podzielniki-i-montaze?tab=magazyn', '/finanse', '/finanse?tab=naleznosci', '/magazyn?tab=zakupy', '/dzial/ubezpieczenia', '/dzial/podzielniki-i-montaze?tab=zlecenia']) {
       await m.goto(BASE + url); await m.waitForSelector('.ws-title'); await m.waitForLoadState('networkidle');
       ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, `telefon ${url}: bez przewijania w bok`);
     }
@@ -522,6 +548,6 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await q(`DELETE FROM approvals WHERE requested_by_type = 'user' AND requested_by = ANY($1::text[])`, [users]);
     await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]);
     await restoreFlags();
-    srv.kill(); await pool.end();
+    srv.kill(); srv2.kill(); await pool.end();
   }
 })();

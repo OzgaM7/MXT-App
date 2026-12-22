@@ -28,7 +28,8 @@ r.get('/', admin, wrap(async (req, res) => {
     pool.query(`SELECT id, kind, status, attempts, max_attempts, last_error, run_at, created_at, finished_at FROM jobs ORDER BY id DESC LIMIT 30`),
     pool.query(`SELECT count(*) FILTER (WHERE status = 'wyslany')::int wyslane, count(*) FILTER (WHERE status = 'symulowany')::int symulowane, count(*) FILTER (WHERE status = 'blad')::int bledy, count(*) FILTER (WHERE status = 'do_wyslania')::int w_kolejce FROM mail_outbox`)
   ]);
-  const ag = await pool.query(`SELECT a.id, s.display_name FROM agents a JOIN agent_settings s ON s.agent_id = a.id ORDER BY a.sort_order`);
+  const ag = await pool.query(`SELECT a.id, s.display_name FROM agents a JOIN agent_settings s ON s.agent_id = a.id
+    WHERE coalesce(a.department_id, '') <> ALL($1) ORDER BY a.sort_order`, [require('../lib/ukryte').hiddenDepts]);
   res.json({
     daily: await scheduler.settings(), daily_runs: runs.rows, now: scheduler.localNow((await scheduler.settings()).timezone),
     events: events.EVENTS, rules: rules.rows, tokens: tokens.rows, scopes: SCOPES, queue: queue.rows,

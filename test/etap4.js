@@ -2,6 +2,7 @@
 // Communication Hub, automatyzacje (zadanie, e-mail, webhook n8n z podpisem HMAC), karta wyników agentów, BI,
 // eksport monitoringu do Langfuse (atrapa API). Dane robocze z prefiksem [T4] są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), http = require('http'), crypto = require('crypto'), assert = require('assert/strict'), path = require('path');
 const { SMTPServer } = require('smtp-server');
 const { pool } = require('../db');

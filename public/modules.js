@@ -37,7 +37,7 @@
     '/ustawienia-ai': { title: 'Konfiguracja agentów AI', perm: 'ai.settings', render: aiSettings, admin: true }
   };
   // Trasa bez `perm` jest dostępna dla każdego zalogowanego (np. Powiadomienia); o danych i tak decyduje serwer.
-  const allowed = (u, def) => !def.perm || (u.permissions || []).includes(def.perm);
+  const allowed = (u, def) => !(def.mod && window.MXT.hidden(def.mod)) && (!def.perm || (u.permissions || []).includes(def.perm));
 
   let renderSeq = 0;
   async function render(path, root) {
@@ -257,9 +257,9 @@
   async function taskForm(t0, after) {
     const t = t0 && t0.id ? t0 : null, d0 = t0 || null;
     const M = await meta();
-    const deps = '<option value="">– bez działu –</option>' + M.departments.map(d => `<option value="${d.id}"${d0 && d0.department_id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
+    const deps = '<option value="">– bez działu –</option>' + M.departments.filter(d => window.MXT.depOk(d.id, d0 && d0.department_id)).map(d => `<option value="${d.id}"${d0 && d0.department_id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
     const users = '<option value="">– nieprzypisane –</option><optgroup label="Pracownicy">' + M.users.map(u => `<option value="${u.id}"${d0 && d0.assignee_id === u.id ? ' selected' : ''}>${esc(u.login)}</option>`).join('') + '</optgroup>' +
-      ((M.agents || []).length ? '<optgroup label="Agenci AI">' + M.agents.map(g => `<option value="${esc(g.id)}"${d0 && d0.assignee_id === g.id ? ' selected' : ''}${g.is_active ? '' : ' disabled'}>${esc(g.display_name)} – ${esc(g.title)}${g.is_active ? '' : ' (wyłączony)'}</option>`).join('') + '</optgroup>' : '');
+      ((M.agents || []).length ? '<optgroup label="Agenci AI">' + M.agents.filter(g => !g.hidden || (d0 && d0.assignee_id === g.id)).map(g => `<option value="${esc(g.id)}"${d0 && d0.assignee_id === g.id ? ' selected' : ''}${g.is_active ? '' : ' disabled'}>${esc(g.display_name)} – ${esc(g.title)}${g.is_active ? '' : ' (wyłączony)'}</option>`).join('') + '</optgroup>' : '');
     const box = modal(t ? 'Edytuj zadanie' : 'Nowe zadanie', `
       ${field('t-title', 'Tytuł', `<input id="t-title" name="title" maxlength="200" required value="${esc(t ? t.title : '')}">`)}
       ${field('t-desc', 'Opis', `<textarea id="t-desc" name="description" rows="3">${esc(t ? t.description : '')}</textarea>`)}
@@ -303,7 +303,7 @@
       <div class="toolbar">
         <div class="seg" role="group" aria-label="Filtr zadań">${scopes.map(([k, v]) => `<button type="button" class="seg-b${taskFilter.scope === k ? ' seg-on' : ''}" data-scope="${k}" aria-pressed="${taskFilter.scope === k}">${v}</button>`).join('')}</div>
         <label class="visually-hidden" for="tk-dep">Dział</label>
-        <select id="tk-dep" class="select-sm"><option value="">Wszystkie działy</option>${M.departments.map(d => `<option value="${d.id}"${taskFilter.department === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
+        <select id="tk-dep" class="select-sm"><option value="">Wszystkie działy</option>${M.departments.filter(d => window.MXT.depOk(d.id)).map(d => `<option value="${d.id}"${taskFilter.department === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
       </div>
       <section class="panel">${list.length ? `<div class="task-list">${list.map(taskRow).join('')}</div>` : '<p class="empty-inline">Brak zadań w tym widoku. Dodaj pierwsze zadanie przyciskiem „Nowe zadanie”.</p>'}</section>`;
     body.querySelectorAll('[data-scope]').forEach(b => b.addEventListener('click', () => { taskFilter.scope = b.dataset.scope; taskFilter.limit = ''; reload(); }));
@@ -379,7 +379,7 @@
         <button type="button" class="btn btn-secondary btn-sm" data-go-konta>Przejdź do kont</button></section>
       <section class="panel"><h2 class="panel-title">Role i uprawnienia</h2>
         <div class="table-wrap"><table class="table"><thead><tr><th>Uprawnienie</th>${roles.map(r => `<th class="c">${esc(M.roles[r])}</th>`).join('')}</tr></thead><tbody>
-        ${Object.entries(M.permissions).map(([k, p]) => `<tr><td>${esc(p.label)}</td>${roles.map(r => `<td class="c">${p.roles.includes(r) ? '<b class="txt-ok">TAK</b>' : '<span class="muted">NIE</span>'}</td>`).join('')}</tr>`).join('')}
+        ${Object.entries(M.permissions).filter(([k]) => k !== 'parts.sell' || !window.MXT.hidden('czesci')).map(([k, p]) => `<tr><td>${esc(p.label)}</td>${roles.map(r => `<td class="c">${p.roles.includes(r) ? '<b class="txt-ok">TAK</b>' : '<span class="muted">NIE</span>'}</td>`).join('')}</tr>`).join('')}
         </tbody></table></div>
         <p class="muted small">Konto ma jedną rolę (konta sprzed uproszczenia ról zachowują dawne uprawnienia do czasu zmiany roli). Aktywne konta: ${M.users.filter(u => u.is_active !== false).map(u => esc(u.login) + ' – ' + [u.role, ...(u.extra_roles || [])].map(r => esc(M.roles[r] || r)).join(' + ')).join(', ')}.</p></section>`;
     body.querySelector('#kill').addEventListener('click', () => {
@@ -464,7 +464,7 @@
     return `<div class="org" aria-label="Struktura Zarządu AI i agentów">
       <div class="org-row">${node(by('ceo'))}</div>
       <div class="org-row org-board">${['cfo', 'coo', 'cso'].map(id => node(by(id))).join('')}</div>
-      <div class="org-deps">${dep('Ciepłomierze i podzielniki', ['handlowiec', 'technik', 'rozliczenia'])}${dep('Sprzedaż części i eksport', ['kierownik_sprzedazy', 'eksport'])}${dep('Ubezpieczenia', [])}</div>
+      <div class="org-deps">${dep('Ciepłomierze i podzielniki', ['handlowiec', 'technik', 'rozliczenia'])}${window.MXT.hidden('czesci') ? '' : dep('Części samochodowe', ['kierownik_sprzedazy', 'eksport'])}${dep('Ubezpieczenia', [])}</div>
     </div>`;
   }
 
@@ -559,7 +559,7 @@
     body.innerHTML = modeNote(d.mode) + (d.stopped ? '<div class="notice notice-error">Wszyscy agenci są zatrzymani wyłącznikiem bezpieczeństwa.</div>' : '') +
       group('Zarząd AI', d.agents.filter(a => a.agent_group === 'zarzad')) +
       group('Ciepłomierze i podzielniki', d.agents.filter(a => a.department_id === 'podzielniki-i-montaze')) +
-      group('Sprzedaż części i eksport', d.agents.filter(a => a.department_id === 'sprzedaz-czesci-i-eksport')) +
+      (window.MXT.hidden('czesci') ? '' : group('Części samochodowe', d.agents.filter(a => a.department_id === 'sprzedaz-czesci-i-eksport'))) +
       '<p class="small"><button type="button" class="linkish" data-go-sc>Karta wyników agentów →</button></p>';
     body.querySelectorAll('[data-agent]').forEach(b => b.addEventListener('click', () => { wfAgent = b.dataset.agent; reload(); }));
     const gsc = body.querySelector('[data-go-sc]'); if (gsc) gsc.addEventListener('click', () => go('/karta-wynikow'));
@@ -598,7 +598,7 @@
     const card = a => `<article class="set-card">${avatar(a, 'lg')}<div class="set-main"><b>${esc(a.display_name)}</b><span class="muted small">${esc(a.title)}</span>
         <span class="small">${esc((d.models[a.model] || {}).label || a.model)} · prompt v${esc(a.prompt_version)} · limit ${esc(usd(a.cost_limit))}/mies.</span></div>
         <div class="set-side">${chip(a.status, AG_ST[a.status])}<button type="button" class="btn btn-secondary btn-sm" data-edit-agent="${esc(a.id)}">Edytuj</button></div></article>`;
-    const deps = aiTab === 'dzial' ? [['podzielniki-i-montaze', 'Ciepłomierze i podzielniki'], ['sprzedaz-czesci-i-eksport', 'Sprzedaż części i eksport']] : null;
+    const deps = aiTab === 'dzial' ? [['podzielniki-i-montaze', 'Ciepłomierze i podzielniki'], ['sprzedaz-czesci-i-eksport', 'Części samochodowe']].filter(([id]) => window.MXT.depOk(id)) : null;
     body.innerHTML = modeNote(d.mode) + `<div class="seg" role="tablist">${[['zarzad', 'Zarząd AI'], ['dzial', 'Agenci działowi']].map(([k, v]) => `<button type="button" role="tab" class="seg-b${aiTab === k ? ' seg-on' : ''}" aria-selected="${aiTab === k}" data-aitab="${k}">${v}</button>`).join('')}</div>` +
       (deps ? deps.map(([id, n]) => `<section class="panel"><h2 class="panel-title">${esc(n)}</h2><div class="set-list">${list.filter(a => a.department_id === id).map(card).join('')}</div></section>`).join('') +
         '<p class="muted small">Dział Ubezpieczenia nie ma agentów AI.</p>'

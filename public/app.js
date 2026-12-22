@@ -4,11 +4,15 @@
   const DEPARTMENTS = [
     { slug: 'podzielniki-i-montaze', name: 'Ciepłomierze i podzielniki', logo: { src: '/logos/podzielniki.png', w: 640, h: 252, alt: 'MXT Ciepłomierze i podzielniki' } },
     { slug: 'sprzedaz-czesci-i-eksport', name: 'Części samochodowe', logo: { src: '/logos/express-parts.png', w: 640, h: 270, alt: 'Express Parts – części z dowozem' } },
-    { slug: 'ubezpieczenia', name: 'Ubezpieczenia', logo: { src: '/logos/ubezpieczenia.png', w: 640, h: 253, alt: 'MXT Ubezpieczenia' } },
-    { slug: 'asystent-telefoniczny', name: 'Asystent telefoniczny', logo: { src: '/logos/asystent-telefoniczny.png', w: 640, h: 241, alt: 'MXT Asystent telefoniczny' } }
+    { slug: 'ubezpieczenia', name: 'Ubezpieczenia', logo: { src: '/logos/ubezpieczenia.png', w: 640, h: 253, alt: 'MXT Ubezpieczenia' } }
   ];
   const $ = s => document.querySelector(s);
   let user = null, current = null;
+  // Moduły odłożone na później (lista z serwera: lib/ukryte.js). Dział ukrytego modułu znika z list wyboru, chyba że wpis już go ma (`cur`).
+  const hidden = k => ((user && user.hidden) || ['czesci', 'ghost']).includes(k);
+  const depOk = (id, cur) => id !== 'sprzedaz-czesci-i-eksport' || !hidden('czesci') || [].concat(cur || []).includes(id);
+  // Nazwa działu przy istniejących wpisach: kwoty ukrytego działu zostają w sumach firmy jako „Pozostałe”.
+  const depName = (id, name) => depOk(id) ? name : 'Pozostałe';
 
   // ---------- API ----------
   async function api(path, body, method) {
@@ -69,7 +73,7 @@
     if (to) { history.replaceState({}, '', to); p = location.pathname; }
     const R = window.MXT_MODULES.routes;
     // Strona główna i nieznany adres: ekran startowy konta.
-    if (!R[p] || (p === '/start' && !can('tasks.use'))) { p = homePath(); history.replaceState({}, '', p); }
+    if (!R[p] || hidden(R[p].mod) || (p === '/start' && !can('tasks.use'))) { p = homePath(); history.replaceState({}, '', p); }
     for (const [id, to2] of [['#chat-open', '/komunikacja'], ['#bell', '/powiadomienia']]) p === to2 ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
     document.title = 'MXT · ' + R[p].title;
     if (route.last !== p) { route.last = p; window.scrollTo(0, 0); }
@@ -148,7 +152,7 @@
     m.innerHTML = `<div class="menu-nav">${user.mustChangePassword ? '' : window.MXT_SHELL.menuHtml()}</div>
       <p class="menu-who"><b>${escT(user.fullName || user.login)}</b><span>${escT([user.fullName ? user.login : '', roles].filter(Boolean).join(' · '))}</span></p>
       <button type="button" class="menu-item" data-go="/zmiana-hasla">Zmień hasło</button>
-      ${can('departments.view') ? '<button type="button" class="menu-item" data-go="/ghost">GHOST</button>' : ''}
+      ${can('departments.view') && !hidden('ghost') ? '<button type="button" class="menu-item" data-go="/ghost">GHOST</button>' : ''}
       <button type="button" class="menu-item menu-out">Wyloguj</button>`;
     m.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { closeMenu(); go(b.dataset.go); }));
     m.querySelector('.menu-out').addEventListener('click', () => { closeMenu(); logout(); });
@@ -201,7 +205,7 @@
   window.addEventListener('popstate', route);
 
   // Interfejs dla modułów (public/modules.js).
-  window.MXT = { api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), chatCount, departments: () => DEPARTMENTS };
+  window.MXT = { api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), chatCount, hidden, depOk, depName, departments: () => DEPARTMENTS };
 
   // ---------- zmiana hasła ----------
   // Te same reguły sprawdza serwer (lib/password.js) – tutaj tylko podpowiedź na żywo.

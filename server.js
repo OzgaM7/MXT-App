@@ -68,7 +68,7 @@ async function currentUser(req) {
   return r.rows[0] || null;
 }
 const pub = u => ({ id: u.id, login: u.login, fullName: u.full_name || '', role: u.role, roles: rolesOf(u), roleLabels: rolesOf(u).map(r => ROLES[r] || r),
-  permissions: permsOf(u), mustChangePassword: u.must_change_password });
+  permissions: permsOf(u), mustChangePassword: u.must_change_password, hidden: require('./lib/ukryte').list });
 
 app.post('/api/login', async (req, res, next) => {
   try {

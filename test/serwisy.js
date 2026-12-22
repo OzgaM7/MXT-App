@@ -2,6 +2,7 @@
 // zasięg danych serwisanta, przejścia statusów, zdjęcia, protokół PDF z podpisem, zatwierdzanie, anulowanie, przypomnienia
 // bez powtórzeń, zlecenie z reklamacji, eksport do Excela. Dane robocze z prefiksem [T6] i konta t6.* są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), fs = require('fs'), assert = require('assert/strict'), path = require('path');
 const ExcelJS = require('exceljs');
 const { pool } = require('../db');

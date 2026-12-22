@@ -4,6 +4,7 @@
 // brak duplikatów, brak przypomnień dla polis odnowionych i zakończonych, historia i obsługa przypomnień, widoczność
 // w głównym panelu i dzwonku, dokument polisy, oddzielenie kwoty polisy od przychodów MXT, uprawnienia.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');

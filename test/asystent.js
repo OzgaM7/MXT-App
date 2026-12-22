@@ -2,6 +2,7 @@
 // zgłoszenia i powiadomienia, walidacja, wskaźniki z planu, przegląd transkrypcji, uprawnienia, RODO (usuwanie transkrypcji),
 // eksport, rejestr i limit prób. Rozmowy robocze mają call_sid z prefiksem T10- i są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const ExcelJS = require('exceljs'), bcrypt = require('bcryptjs');
 const { pool } = require('../db');

@@ -22,6 +22,19 @@
   const table = (head, rows, empty) => rows.length ? `<div class="table-wrap"><table class="table"><thead><tr>${head.map(h => `<th${h.num ? ' class="num"' : ''}>${esc(h.t || h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : `<p class="empty-inline">${esc(empty)}</p>`;
   const linesToContacts = t => String(t || '').split('\n').map(l => l.split(';').map(x => x.trim())).filter(a => a[0]).map(([imie, funkcja, email, telefon]) => ({ imie, funkcja, email, telefon }));
 
+  // Kursy walut w formularzach z walutą: pobranie z NBP bez wychodzenia z okna; lista walut uzupełnia się na miejscu.
+  const RATES_BTN = '<p class="small"><button type="button" class="linkish" data-kursy>Pobierz aktualne kursy NBP</button></p>';
+  const bindRates = (box, after) => box.querySelector('[data-kursy]').addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true;
+    try {
+      const r = await api('kursy/pobierz', {}), list = await api('kursy'), sel = box.querySelector('[name=currency]'), cur = sel.value;
+      sel.innerHTML = ['PLN', ...list.map(x => x.code).filter(c => c !== 'PLN')].map(c => `<option${c === cur ? ' selected' : ''}>${esc(c)}</option>`).join('');
+      const no = box.querySelector('[data-bez-kursow]'); if (no) no.remove();
+      toast(`Pobrano kursy NBP z ${fd(r.date)}.`); if (after) after();
+    } catch (x) { toast(x.message); }
+    b.disabled = false;
+  });
+
   // ---------- CRM ----------
   async function customerForm(c, after, defaults = {}) {
     const d = c || defaults;
@@ -35,7 +48,7 @@
       <div class="field-row">${field('c-email', 'E-mail', `<input id="c-email" name="email" type="email" maxlength="200" value="${esc(d.email || '')}">`)}
         ${field('c-phone', 'Telefon', `<input id="c-phone" name="phone" maxlength="50" value="${esc(d.phone || '')}">`)}</div>
       ${field('c-contacts', 'Osoby kontaktowe (jedna na linię: imię i nazwisko; funkcja; e-mail; telefon)', `<textarea id="c-contacts" name="contacts" rows="3">${esc((d.contacts || []).map(x => [x.imie, x.funkcja, x.email, x.telefon].join('; ')).join('\n'))}</textarea>`)}
-      <fieldset class="checks"><legend class="flabel">Działy współpracy</legend>${Object.entries(DEP).map(([k, v]) => `<label class="toggle"><input type="checkbox" name="dep" value="${k}"${(d.departments || []).includes(k) ? ' checked' : ''}> <span>${v}</span></label>`).join('')}</fieldset>
+      <fieldset class="checks"><legend class="flabel">Działy współpracy</legend>${Object.entries(DEP).filter(([k]) => window.MXT.depOk(k, d.departments)).map(([k, v]) => `<label class="toggle"><input type="checkbox" name="dep" value="${k}"${(d.departments || []).includes(k) ? ' checked' : ''}> <span>${v}</span></label>`).join('')}</fieldset>
       ${field('c-notes', 'Notatki', `<textarea id="c-notes" name="notes" rows="2">${esc(d.notes || '')}</textarea>`)}`,
     { submit: c ? 'Zapisz' : 'Dodaj klienta', wide: true, onSubmit: async f => {
       const b = { kind: val(f, 'kind'), name: val(f, 'name'), country: val(f, 'country'), tax_id: val(f, 'tax_id'), language: val(f, 'language'), address: val(f, 'address'),
@@ -77,7 +90,7 @@
       ${(c.documents || []).length ? sec('Dokumenty', `<ul class="tool-list">${c.documents.map(d => `<li>${pdfLink('/api/dokumenty/' + d.id + '/plik', d.title)} <span class="muted small">${esc(fdt(d.created_at))}</span></li>`).join('')}</ul>`) : ''}
       ${(c.policies || []).length ? sec('Polisy', table(['Numer', 'Towarzystwo', 'Rodzaj', 'Ochrona do', { t: 'Kwota polisy', num: 1 }, { t: 'Zysk', num: 1 }, 'Status'], c.policies.map(p => `<tr><td><button type="button" class="linkish" data-goto="/dzial/ubezpieczenia?tab=polisy&p=${esc(p.id)}">${esc(p.number)}</button></td>
         <td>${esc(p.insurer)}</td><td>${esc(p.insurance_type)}</td><td>${esc(fd(p.end_date))}</td><td class="num">${esc(pln(p.total_amount))}</td><td class="num">${esc(pln(p.profit))}</td><td>${chip(p.status, p.status_label || p.status)}</td></tr>`), '')) : ''}
-      ${(c.part_orders || []).length ? sec('Zamówienia części', table(['Numer', 'Data', 'Status', { t: 'Wartość', num: 1 }], c.part_orders.map(o => `<tr><td><button type="button" class="linkish" data-goto="/dzial/sprzedaz-czesci-i-eksport?tab=zamowienia&o=${esc(o.id)}">${esc(o.number)}</button></td>
+      ${(c.part_orders || []).length && !window.MXT.hidden('czesci') ? sec('Zamówienia części', table(['Numer', 'Data', 'Status', { t: 'Wartość', num: 1 }], c.part_orders.map(o => `<tr><td><button type="button" class="linkish" data-goto="/dzial/sprzedaz-czesci-i-eksport?tab=zamowienia&o=${esc(o.id)}">${esc(o.number)}</button></td>
         <td>${esc(fd(o.order_date))}</td><td>${chip(o.status, o.status_label || o.status)}</td><td class="num">${esc(pln(o.total_net))}</td></tr>`), '')) : ''}
       ${sec('Historia kontaktów', `<button type="button" class="btn btn-secondary btn-sm" id="cc-note">Dodaj wpis</button>` + (c.communications.length ? `<ol class="comm">${c.communications.map(m => `<li><b>${esc(CHAN[m.channel])}${m.direction !== 'wewnetrzna' ? ' · ' + (m.direction === 'wychodzaca' ? 'wychodząca' : 'przychodząca') : ''}</b> · ${esc(fdt(m.created_at))}${m.created_by_login ? ' · ' + esc(m.created_by_login) : ''}<div><b>${esc(m.subject)}</b></div>${m.body ? `<div class="muted small pre-wrap">${esc(m.body)}</div>` : ''}</li>`).join('')}</ol>` : '<p class="empty-inline">Brak wpisów.</p>'))}
       ${c.archived_at ? `<p class="notice">${c.anonymized_at ? 'Dane osobowe klienta zostały zanonimizowane ' + esc(fdt(c.anonymized_at)) + '.' : 'Klient w archiwum od ' + esc(fdt(c.archived_at)) + (c.archive_reason ? ' – ' + esc(c.archive_reason) : '') + '. Nie pojawia się na listach ani w wyszukiwarce.'}</p>` : ''}
@@ -126,7 +139,7 @@
         <label class="visually-hidden" for="crm-a">Archiwum</label><select id="crm-a" name="archiwum" class="select-sm"><option value="">Aktywni</option><option value="1"${crmFilter.archiwum ? ' selected' : ''}>Archiwum</option></select>
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button></form>
       <section class="panel">${table(['Klient', 'Rodzaj', 'Kraj', 'Kontakt', { t: 'Budynki', num: 1 }, { t: 'Oferty', num: 1 }, 'Reklamacje', ''], list.map(c => `<tr>
-        <td><button type="button" class="linkish" data-cust="${c.id}" title="${esc(c.name)}">${esc(U().firm(c.name))}</button>${c.departments.length ? `<div class="muted small">${c.departments.map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
+        <td><button type="button" class="linkish" data-cust="${c.id}" title="${esc(c.name)}">${esc(U().firm(c.name))}</button>${c.departments.some(d => window.MXT.depOk(d)) ? `<div class="muted small">${c.departments.filter(d => window.MXT.depOk(d)).map(d => esc(DEP[d])).join(', ')}</div>` : ''}${c.archived_at ? `<div class="muted small">w archiwum od ${esc(fd(c.archived_at))}</div>` : ''}</td>
         <td>${esc(KIND[c.kind])}</td><td>${esc(c.country)}</td><td class="small">${[c.phone && `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`, c.email && `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`].filter(Boolean).join('<br>') || '–'}</td><td class="num">${esc(c.buildings || '–')}</td><td class="num">${esc(c.offers || '–')}</td>
         <td>${c.open_complaints ? chip('warn', c.open_complaints + ' otwarte') : '<span class="muted">–</span>'}</td>
         <td class="nowrap">${c.anonymized_at ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-cedit="${c.id}">Edytuj</button>`}</td></tr>`),
@@ -141,14 +154,15 @@
   async function financeForm(defaults, after) {
     const [rates, M] = await Promise.all([api('kursy'), U().meta()]);
     const [projects, buildings] = await Promise.all([api('d1/kontrakty').catch(() => []), api('d1/budynki').catch(() => [])]);
-    modal('Nowy wpis finansowy', `
-      <div class="field-row">${field('f-dep', 'Dział', `<select id="f-dep" name="department_id">${['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport'].map(d => `<option value="${d}"${defaults.department_id === d ? ' selected' : ''}>${DEP[d]}</option>`).join('')}</select>`)}
+    const deps = ['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport'].filter(d => window.MXT.depOk(d, defaults.department_id));
+    const box = modal('Nowy wpis finansowy', `
+      <div class="field-row">${deps.length < 2 ? `<input type="hidden" name="department_id" value="${deps[0]}">` : field('f-dep', 'Dział', `<select id="f-dep" name="department_id">${deps.map(d => `<option value="${d}"${defaults.department_id === d ? ' selected' : ''}>${DEP[d]}</option>`).join('')}</select>`)}
         ${field('f-kind', 'Rodzaj', `<select id="f-kind" name="kind"><option value="przychod"${defaults.kind === 'przychod' ? ' selected' : ''}>Przychód (faktura)</option><option value="koszt"${defaults.kind === 'koszt' ? ' selected' : ''}>Koszt</option></select>`)}</div>
       <div class="field-row">${field('f-cat', 'Kategoria', '<input id="f-cat" name="category" maxlength="60" placeholder="np. faktura, materiały, robocizna, transport">')}
         ${field('f-date', 'Data', `<input id="f-date" name="entry_date" type="date" value="${U().today()}">`)}</div>
       ${field('f-desc', 'Opis', '<input id="f-desc" name="description" maxlength="500">')}
       <div class="field-row">${field('f-amount', 'Kwota netto', '<input id="f-amount" name="amount" type="number" min="0.01" step="0.01" required inputmode="decimal">')}
-        ${field('f-cur', 'Waluta (kurs NBP z dnia wpisu)', `<select id="f-cur" name="currency"><option>PLN</option>${rates.map(r => `<option>${esc(r.code)}</option>`).join('')}</select>`)}</div>
+        ${field('f-cur', 'Waluta (kurs NBP z dnia wpisu)', `<select id="f-cur" name="currency"><option>PLN</option>${rates.map(r => `<option>${esc(r.code)}</option>`).join('')}</select>`)}</div>${RATES_BTN}
       <div class="field-row">${field('f-inv', 'Numer faktury', '<input id="f-inv" name="invoice_no" maxlength="60">')}${field('f-due', 'Termin płatności', '<input id="f-due" name="due_date" type="date">')}${field('f-paid', 'Zapłacono (data)', '<input id="f-paid" name="paid_at" type="date">')}</div>
       <div class="field-row">${field('f-proj', 'Projekt', `<select id="f-proj" name="project_id">${opts(projects, defaults.project_id, p => p.number + ' – ' + p.title, p => p.id, '– brak –')}</select>`)}
         ${field('f-bud', 'Budynek (dział 1)', `<select id="f-bud" name="building_id">${opts(buildings, defaults.building_id, b => b.name + ', ' + b.address, b => b.id, '– brak –')}</select>`)}</div>
@@ -166,11 +180,12 @@
       }
       toast('Wpis zapisany.'); if (after) after();
     } });
+    bindRates(box);
   }
   function financeRows(list, reload, box, noDept) {
     const html = table(['Data', ...(noDept ? [] : ['Dział']), 'Rodzaj', 'Opis', 'Faktura', { t: 'Kwota', num: 1 }, 'Płatność', ''], list.map(x => {
       const overdue = x.kind === 'przychod' && !x.paid_at && x.due_date && x.due_date < U().today();
-      return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td>${noDept ? '' : `<td class="small">${esc(DEP[x.department_id])}</td>`}<td>${chip(x.kind === 'przychod' ? 'ok' : 'lvl2', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
+      return `<tr><td class="nowrap">${esc(fd(x.entry_date))}</td>${noDept ? '' : `<td class="small">${esc(window.MXT.depName(x.department_id, DEP[x.department_id]))}</td>`}<td>${chip(x.kind === 'przychod' ? 'ok' : 'lvl2', x.kind === 'przychod' ? 'Przychód' : 'Koszt')}</td>
         <td>${esc(x.description || x.category || '–')}<div class="muted small">${[x.customer_name || x.counterparty, x.building_name, x.project_number, x.installation_number].filter(Boolean).map(esc).join(' · ')}</div></td>
         <td class="small">${esc(x.invoice_no || '–')}${x.invoice_file_id ? `<div><a class="linkish small" href="/api/faktury/${esc(x.invoice_file_id)}/plik" target="_blank" rel="noopener">PDF</a></div>` : ''}</td><td class="num"><b>${esc(pln(x.amount_pln))}</b>${x.currency && x.currency !== 'PLN' ? `<div class="muted small">${esc(money(x.amount, x.currency))}</div>` : ''}</td>
         <td class="small">${!x.invoice_no ? '–' : x.paid_at ? 'zapłacono ' + esc(fd(x.paid_at)) : `${overdue ? '<b class="txt-danger">po terminie</b>' : (x.due_date ? 'do ' + esc(fd(x.due_date)) : 'nieopłacona')} <button type="button" class="linkish" data-paid="${x.id}">Oznacz zapłatę</button>`}</td>
@@ -194,7 +209,7 @@
     const admin = has('approvals.decide');
     modal(doc ? 'Nowa wersja: ' + doc.title : 'Nowy dokument w bazie wiedzy', `
       ${doc ? '' : `<div class="field-row">${field('k-kind', 'Rodzaj', '<select id="k-kind" name="kind"><option value="wiedza">Wiedza</option><option value="procedura">Procedura</option></select>')}
-        ${field('k-dep', 'Dział', `<select id="k-dep" name="department_id"><option value="">Cała firma</option>${Object.entries(DEP).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}</div>`}
+        ${field('k-dep', 'Dział', `<select id="k-dep" name="department_id"><option value="">Cała firma</option>${Object.entries(DEP).filter(([k]) => window.MXT.depOk(k)).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}</div>`}
       ${field('k-title', 'Tytuł', `<input id="k-title" name="title" required maxlength="300" value="${esc(doc ? doc.title : '')}">`)}
       ${field('k-content', 'Treść', `<textarea id="k-content" name="content" rows="10">${esc(doc && doc.versions[0] ? doc.versions[0].content : '')}</textarea>`)}
       ${field('k-file', 'Załącznik PDF (opcjonalnie, do 10 MB)', '<input id="k-file" name="file" type="file" accept="application/pdf">')}
@@ -255,7 +270,7 @@
         ${field('o-margin', 'Marża %', `<input id="o-margin" name="margin_pct" type="number" step="0.1" value="${esc(o ? o.margin_pct : 20)}">`)}
         ${field('o-disc', 'Rabat %', `<input id="o-disc" name="discount_pct" type="number" min="0" max="90" step="0.1" value="${esc(o ? o.discount_pct : 0)}">`)}
         ${field('o-valid', 'Ważna do', `<input id="o-valid" name="valid_until" type="date" value="${esc(o && o.valid_until ? String(o.valid_until).slice(0, 10) : '')}">`)}</div>
-      ${rates.length ? '' : '<p class="notice">Brak kursów walut w bazie – dostępne tylko PLN. Kursy pobierzesz w dziale Sprzedaż części i eksport → Kalkulacje i kursy.</p>'}
+      ${rates.length ? '' : '<p class="notice" data-bez-kursow>Brak kursów walut w bazie – dostępne tylko PLN.</p>'}${RATES_BTN}
       <div class="table-wrap"><table class="table items"><thead><tr><th>Pozycja</th><th>Ilość</th><th>J.m.</th><th>Koszt jedn. PLN</th><th>Cena (opcj.)</th><th>Kod HS</th><th>Waga kg</th><th></th></tr></thead>
         <tbody id="o-items">${(o ? o.items.map(x => ({ ...x, cena_reczna: false })) : [{}]).map(itemRow).join('')}</tbody></table></div>
       <button type="button" class="btn btn-secondary btn-sm" id="o-add">Dodaj pozycję</button>
@@ -273,6 +288,7 @@
       items: [...tb.querySelectorAll('tr.it')].map(tr => Object.fromEntries([...tr.querySelectorAll('input')].map(i => [i.name, i.value]))).filter(x => x.nazwa.trim()) });
     const bindRm = () => tb.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (tb.children.length > 1) b.closest('tr').remove(); recalc(); });
     box.querySelector('#o-add').addEventListener('click', () => { tb.insertAdjacentHTML('beforeend', itemRow()); bindRm(); });
+    bindRates(box, () => recalc());
     let timer;
     const recalc = () => { clearTimeout(timer); timer = setTimeout(async () => {
       const c = box.querySelector('#o-calc'), b = collect(form);

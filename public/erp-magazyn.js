@@ -10,7 +10,9 @@
   const KIND = { material: 'Materiał', czesc: 'Część samochodowa', urzadzenie: 'Urządzenie', inne: 'Inne' };
   const DOC = { PZ: 'Przyjęcie (PZ)', WZ: 'Wydanie na zewnątrz (WZ)', RW: 'Wydanie na zlecenie (RW)', ZW: 'Zwrot ze zlecenia (ZW)', MM: 'Przesunięcie (MM)', INW: 'Inwentaryzacja (INW)' };
   const WK = { glowny: 'Główny', samochod: 'Samochód serwisowy', punkt: 'Punkt sprzedaży', inny: 'Inny' };
-  const DEPT = { '': 'Wspólne', 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Sprzedaż części' };
+  const DEPT = { '': 'Wspólne', 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Części samochodowe' };
+  const depts = cur => Object.entries(DEPT).filter(([k]) => window.MXT.depOk(k, cur));
+  const kinds = cur => Object.entries(KIND).filter(([k]) => k !== 'czesc' || cur === k || !window.MXT.hidden('czesci'));
   const VEH = { '': '–', osobowe: 'Osobowe', ciezarowe: 'Ciężarowe', uniwersalne: 'Uniwersalne' };
   const TABS = [['stany', 'Stany', [['stany', 'Pozycje'], ['magazyny', 'Magazyny']]], ['dokumenty', 'Dokumenty'], ['zakupy', 'Zakupy', [['zakupy', 'Zamówienia'], ['dostawcy', 'Dostawcy']]]];
   const zakupy = (...a) => window.MXT_CZESCI.zakupy(...a);
@@ -44,14 +46,14 @@
       <div data-ws-actions hidden>${manage ? `<button type="button" class="btn btn-secondary" data-doc="PZ">Przyjęcie (PZ)</button><button type="button" class="btn btn-secondary" data-doc="RW">Wydanie (RW)</button>` : ''}
         ${manage || purch ? '<button type="button" class="btn btn-primary" id="it-new">Nowa pozycja</button>' : ''}</div>
       <form class="toolbar" id="sf"><label class="visually-hidden" for="sq">Szukaj</label><input id="sq" name="q" enterkeyhint="search" class="select-sm" placeholder="Indeks, nazwa, nr katalogowy, zamiennik, producent" value="${esc(st.q)}">
-        <label class="visually-hidden" for="sk">Rodzaj</label><select id="sk" name="rodzaj" class="select-sm"><option value="">Każdy rodzaj</option>${Object.entries(KIND).map(([k, v]) => `<option value="${k}"${st.rodzaj === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-        <label class="visually-hidden" for="sd">Dział</label><select id="sd" name="dzial" class="select-sm"><option value="">Wszystkie działy</option>${Object.entries(DEPT).filter(([k]) => k).map(([k, v]) => `<option value="${k}"${st.dzial === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <label class="visually-hidden" for="sk">Rodzaj</label><select id="sk" name="rodzaj" class="select-sm"><option value="">Każdy rodzaj</option>${kinds().map(([k, v]) => `<option value="${k}"${st.rodzaj === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
+        <label class="visually-hidden" for="sd">Dział</label><select id="sd" name="dzial" class="select-sm"><option value="">Wszystkie działy</option>${depts().filter(([k]) => k).map(([k, v]) => `<option value="${k}"${st.dzial === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
         <label class="toggle"><input type="checkbox" name="ponizej"${st.ponizej ? ' checked' : ''}> Poniżej minimum</label>
         <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
       <section class="panel">${ctable(['Indeks', 'Nazwa', 'Rodzaj', { t: 'Stan', num: 1 }, { t: 'Zarezerw.', num: 1 }, { t: 'Wolne', num: 1 }, { t: 'Min.', num: 1 }, { t: 'Koszt śr.', num: 1 }, { t: 'Cena sprz.', num: 1 }, { t: 'Wartość', num: 1 }], items.map(x => `<tr class="${x.below_min ? 'row-deny' : ''}${x.is_active ? '' : ' row-off'}">
         ${td('Indeks', `<button type="button" class="linkish mono-ink" data-it="${esc(x.id)}">${esc(x.sku)}</button>`)}
         ${td('Nazwa', `${esc(x.name)}<div class="muted small">${esc([x.manufacturer, x.catalog_no, x.location].filter(Boolean).join(' · '))}</div>`)}
-        ${td('Rodzaj', esc(KIND[x.kind]) + (x.department_id ? `<div class="muted small">${esc(DEPT[x.department_id])}</div>` : ''))}
+        ${td('Rodzaj', esc(KIND[x.kind]) + (x.department_id && window.MXT.depOk(x.department_id) ? `<div class="muted small">${esc(DEPT[x.department_id])}</div>` : ''))}
         ${td('Stan', esc(num(x.qty)) + ' ' + esc(x.unit), 'num')}${td('Zarezerwowane', esc(num(x.reserved)), 'num')}${td('Wolne', `<b>${esc(num(x.free))}</b>${x.below_min ? ' ' + chip('warn', 'poniżej min.') : ''}`, 'num')}
         ${td('Minimum', esc(num(x.min_qty)), 'num')}${td('Koszt średni', esc(pln(x.avg_cost)), 'num')}${td('Cena sprzedaży', x.sale_price ? esc(pln(x.sale_price)) : '–', 'num')}${td('Wartość', esc(pln(x.stock_value)), 'num')}</tr>`),
       'Brak pozycji. Dodaj materiał lub część przyciskiem „Nowa pozycja”.')}</section>
@@ -68,7 +70,7 @@
     const canStock = has('stock.manage');
     modal('Nowa pozycja magazynowa', `
       ${field('if-n', 'Nazwa', '<input id="if-n" name="name" required maxlength="200">')}
-      <div class="field-row">${field('if-d', 'Dział', `<select id="if-d" name="dept">${Object.entries(DEPT).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
+      <div class="field-row">${field('if-d', 'Dział', `<select id="if-d" name="dept">${depts().map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`)}
         ${canStock ? field('if-q', 'Ilość sztuk', '<input id="if-q" name="qty" type="number" min="0" step="1" inputmode="numeric" value="0">') : ''}
         ${field('if-pp', 'Cena zakupu netto', '<input id="if-pp" name="purchase_price" type="number" min="0" step="0.01" inputmode="decimal" value="0">')}</div>
       ${field('if-o', 'Opis', '<textarea id="if-o" name="description" rows="3" maxlength="2000"></textarea>')}
@@ -83,8 +85,8 @@
     const sup = await api('magazyn/dostawcy').catch(() => []);
     const d = it || { kind: 'material', unit: 'szt.', department_id: '' };
     modal(it ? 'Pozycja ' + it.sku : 'Nowa pozycja magazynowa', `
-      <div class="field-row">${field('if-s', 'Indeks (SKU)', `<input id="if-s" name="sku" required maxlength="60" value="${esc(d.sku || '')}" placeholder="np. PODZ-E-ITN40">`)}${field('if-k', 'Rodzaj', `<select id="if-k" name="kind">${Object.entries(KIND).map(([k, v]) => `<option value="${k}"${d.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
-        ${field('if-d', 'Dział', `<select id="if-d" name="dept">${Object.entries(DEPT).map(([k, v]) => `<option value="${k}"${(d.department_id || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}</div>
+      <div class="field-row">${field('if-s', 'Indeks (SKU)', `<input id="if-s" name="sku" required maxlength="60" value="${esc(d.sku || '')}" placeholder="np. PODZ-E-ITN40">`)}${field('if-k', 'Rodzaj', `<select id="if-k" name="kind">${kinds(d.kind).map(([k, v]) => `<option value="${k}"${d.kind === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
+        ${field('if-d', 'Dział', `<select id="if-d" name="dept">${depts(d.department_id).map(([k, v]) => `<option value="${k}"${(d.department_id || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}</div>
       ${field('if-n', 'Nazwa', `<input id="if-n" name="name" required maxlength="200" value="${esc(d.name || '')}">`)}
       <div class="field-row">${field('if-m', 'Producent', `<input id="if-m" name="manufacturer" maxlength="100" value="${esc(d.manufacturer || '')}">`)}${field('if-c', 'Numer katalogowy', `<input id="if-c" name="catalog_no" maxlength="60" value="${esc(d.catalog_no || '')}">`)}
         ${field('if-cat', 'Kategoria', `<input id="if-cat" name="category" maxlength="100" value="${esc(d.category || '')}" placeholder="np. hamulce, filtry, podzielniki">`)}</div>

@@ -60,8 +60,9 @@
     ['', [['/start', 'Start', 'pulpit'], ['/zadania', 'Zadania', 'zadania'], ['/akceptacje', 'Wnioski', 'zatwierdz'],
       ['/moje-montaze', 'Moje montaże', 'harmonogram'], ['/moje-serwisy', 'Moje serwisy', 'serwisy'], ['/odczyty', 'Odczyty', 'odczyty']]],
     ['Działy', [[D1, 'Ciepłomierze i podzielniki', 'odczyty'], ['/dzial/sprzedaz-czesci-i-eksport', 'Części samochodowe', 'zamowienia'],
-      ['/dzial/ubezpieczenia', 'Ubezpieczenia', 'polisy'], ['/dzial/asystent-telefoniczny', 'Asystent telefoniczny', 'rozmowy']]],
+      ['/dzial/ubezpieczenia', 'Ubezpieczenia', 'polisy']]],
     ['Firma', [['/crm', 'Klienci', 'klienci'], ['/finanse', 'Finanse', 'wyniki'], ['/magazyn', 'Magazyn firmy', 'stany'], ['/pracownicy', 'Zespół', 'kartoteka'],
+      ['/dzial/asystent-telefoniczny', 'Asystent telefoniczny', 'rozmowy'],
       ['/wiedza', 'Wiedza', 'wiedza', [['/wiedza', 'Baza wiedzy'], ['/szkolenia', 'Szkolenia']]],
       ['/ai-workforce', 'Agenci AI', 'ai', [['/ai-workforce', 'Zespół agentów'], ['/ai-board', 'Zarząd AI'], ['/karta-wynikow', 'Wyniki'], ['/ustawienia-ai', 'Konfiguracja']]],
       ['/bezpieczenstwo', 'Ustawienia', 'admin', [['/bezpieczenstwo', 'Bezpieczeństwo'], ['/automatyzacje', 'Automatyzacje']]]]]

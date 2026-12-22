@@ -28,6 +28,13 @@ Stare adresy nadal działają – przekierowują na nowe ekrany.
 - `lib/statyczne.js` – pliki z sumą kontrolną w adresie (`?v=…`): przeglądarka trzyma je w pamięci, a po wdrożeniu od razu pobiera nowe.
 - Filtry list działają po wyborze i w trakcie pisania. Formularze z pozycjami pokazują kolejny wiersz po wybraniu poprzedniego.
 
+### Moduły odłożone na później (od 22.12.2026, wersja 62)
+
+**Części samochodowe (Express Parts)** i **GHOST** są ukryte do drugiej połowy 2027 r. Kod, dane i API zostają, ale aplikacja ich nie pokazuje: ani w menu, ani na Start,
+w wyszukiwarce, listach działów, formularzach, uprawnieniach i wśród agentów AI. Stare adresy prowadzą na Start. Jedyny przełącznik to `lib/ukryte.js`:
+usuń nazwę modułu z listy albo ustaw na serwerze zmienną `UKRYTE_MODULY` (pusta wartość pokazuje wszystko, `ghost` ukrywa tylko GHOST).
+**Asystent telefoniczny** jest w menu w grupie „Firma”, a nie wśród działów.
+
 ## MXT ERP – zarządzanie firmą (etapy ERP 3–9)
 
 Rozbudowa istniejącej aplikacji o pełne zarządzanie firmą: trzy obszary działalności i moduły wspólne. Audyt, architektura,

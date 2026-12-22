@@ -2,6 +2,7 @@
 // wczytanie z umowy / harmonogramu: tryb ręczny (bez AI), zapis kontraktu, obiektów, montaży i dokumentu, odczyt przez Claude
 // (atrapa API: postać zapytania, propozycja, koszt), wyłącznik AI, odmowa modelu. Dane robocze z prefiksem [T8] są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), http = require('http'), fs = require('fs'), assert = require('assert/strict'), path = require('path');
 const ExcelJS = require('exceljs'), PDFDocument = require('pdfkit');
 const { pool } = require('../db');

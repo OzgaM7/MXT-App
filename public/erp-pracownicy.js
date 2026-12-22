@@ -75,7 +75,7 @@
       ${field('w-n', 'Imię i nazwisko', `<input id="w-n" name="name" required maxlength="120" value="${esc(v.name || '')}">`)}
       <div class="field-row">${field('w-p', 'Telefon', `<input id="w-p" name="phone" type="tel" maxlength="40" value="${esc(v.phone || '')}">`)}${field('w-e', 'E-mail', `<input id="w-e" name="email" type="email" maxlength="200" value="${esc(v.email || '')}">`)}</div>
       <div class="field-row">${field('w-s', 'Stanowisko', `<input id="w-s" name="position" maxlength="100" value="${esc(v.position || (x && x.position) || '')}" placeholder="np. Monter instalacji">`)}
-        ${!o || w ? field('w-d', 'Dział', `<select id="w-d" name="department_id">${Object.entries(WDEPT).map(([k, t]) => `<option value="${k}"${(v.department_id || 'podzielniki-i-montaze') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`) : ''}</div>
+        ${!o || w ? field('w-d', 'Dział', `<select id="w-d" name="department_id">${Object.entries(WDEPT).filter(([k]) => window.MXT.depOk(k, v.department_id)).map(([k, t]) => `<option value="${k}"${(v.department_id || 'podzielniki-i-montaze') === k ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`) : ''}</div>
       ${!o || w ? `<fieldset class="checks"><legend class="flabel">Do czego można przydzielać</legend>${FN.map(fn).join('')}</fieldset>` : ''}
       ${w ? `<label class="toggle"><input type="checkbox" name="active"${w.is_active ? ' checked' : ''}> <span>Pracuje w firmie <small class="muted">– odznacz po odejściu, historia zostaje</small></span></label>` : ''}
       ${x && hr() ? `<h3 class="panel-sub">Kadry</h3>

@@ -1,6 +1,7 @@
 // Testy API: npm test (wymaga DATABASE_URL i wykonanej migracji). Uruchamia serwer na wolnym porcie.
 // Dane testowe (zadania, wnioski, reguły) są oznaczone prefiksem [TEST] i usuwane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const PORT = 3900 + Math.floor(Math.random() * 90), URL = 'http://localhost:' + PORT;
 let passed = 0;

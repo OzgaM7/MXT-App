@@ -60,13 +60,13 @@
         ${sec('Przychody i koszty (PLN)', trend(M, fin, { money: true }), dataTable(M, fin, true))}
         ${sec('Oferty', trend(M, off), `<p class="small muted">Wysłane łącznie: ${esc(d.oferty.wyslane_razem)} · przyjęte: ${esc(d.oferty.przyjete_razem)} · odrzucone: ${esc(d.oferty.odrzucone_razem)} · średnia wartość wysłanej: ${esc(pln(d.oferty.srednia_wartosc_pln))}</p>${dataTable(M, off)}`)}
         ${sec('Montaże', trend(M, ins), `<p class="small muted">Odebrane: ${esc(d.montaze.odebrane_razem)} · opóźnione w toku: ${esc(d.montaze.opoznione)} · terminowość: ${esc(pctv(d.montaze.terminowosc_pct))} (odbiór najpóźniej dzień po terminie)</p>${dataTable(M, ins)}`)}
-        ${sec('Reklamacje', trend(M, cpl), `<p class="small muted">Otwarte: ${esc(d.reklamacje.otwarte)} · Ciepłomierze i podzielniki: ${esc(d.reklamacje.dzial1)} · Części samochodowe: ${esc(d.reklamacje.dzial2)}</p>${dataTable(M, cpl)}`)}
+        ${sec('Reklamacje', trend(M, cpl), `<p class="small muted">Otwarte: ${esc(d.reklamacje.otwarte)} · Ciepłomierze i podzielniki: ${esc(d.reklamacje.dzial1)}${window.MXT.hidden('czesci') && !d.reklamacje.dzial2 ? '' : ` · Części samochodowe: ${esc(d.reklamacje.dzial2)}`}</p>${dataTable(M, cpl)}`)}
         ${sec('Zadania', trend(M, tsk), `<p class="small muted">Otwarte: ${esc(d.zadania.otwarte)} · po terminie: ${esc(d.zadania.po_terminie)} · przydzielone agentom: ${esc(d.zadania.dla_agentow)}</p>${dataTable(M, tsk)}`)}
         ${sec('Agenci AI – uruchomienia', trend(M, [{ label: 'Uruchomienia', values: d.agenci.uruchomienia }]), `<p class="small muted">Koszt w 12 mies.: ${esc(new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'USD' }).format(sumL(d.agenci.koszt_usd)))}</p>`)}
       </div>
       <div class="cols cols-even">
         ${sec('Najwięksi klienci (przychody, 12 mies.)', table(['Klient', { t: 'Przychód', num: 1 }], d.klienci_top.map(x => `<tr><td>${esc(U().firm(x.klient))}</td><td class="num">${esc(pln(x.przychod))}</td></tr>`), 'Brak przychodów przypisanych do klientów.'))}
-        ${sec('Sprzedaż według krajów', table(['Kraj', { t: 'Transakcje', num: 1 }, { t: 'Sprzedaż PLN', num: 1 }], d.sprzedaz_kraje.map(x => `<tr><td>${esc(x.kraj)}</td><td class="num">${esc(x.transakcje)}</td><td class="num">${esc(pln(x.sprzedaz))}</td></tr>`), 'Brak sprzedaży.'))}
+        ${window.MXT.hidden('czesci') ? '' : sec('Sprzedaż według krajów', table(['Kraj', { t: 'Transakcje', num: 1 }, { t: 'Sprzedaż PLN', num: 1 }], d.sprzedaz_kraje.map(x => `<tr><td>${esc(x.kraj)}</td><td class="num">${esc(x.transakcje)}</td><td class="num">${esc(pln(x.sprzedaz))}</td></tr>`), 'Brak sprzedaży.'))}
       </div>
       ${sec('Szkolenia', `<p>Opublikowane kursy: <b>${esc(d.szkolenia.kursy)}</b> · wydane zaświadczenia: <b>${esc(d.szkolenia.zaswiadczenia)}</b> · podejścia do testów: ${esc(d.szkolenia.podejscia)} · średni wynik: ${esc(d.szkolenia.sredni_wynik == null ? '–' : d.szkolenia.sredni_wynik + '%')}</p>`)}`;
   }
@@ -207,7 +207,7 @@
       <p class="muted small" id="ru-fields">Pola zdarzenia do użycia w treści: <span class="mono"></span></p>
       <div data-ra="zadanie">${field('ru-t', 'Tytuł zadania', '<input id="ru-t" name="title" maxlength="200" value="{{tytul}}">')}
         <div class="field-row">${field('ru-as', 'Przydziel do', `<select id="ru-as" name="assignee_id"><option value="">– nieprzypisane –</option><optgroup label="Pracownicy">${meta.users.map(u => `<option value="${u.id}">${esc(u.login)}</option>`).join('')}</optgroup><optgroup label="Agenci AI">${d.agents.map(a => `<option value="${esc(a.id)}">${esc(a.display_name)}</option>`).join('')}</optgroup></select>`)}
-          ${field('ru-dep', 'Dział', `<select id="ru-dep" name="department_id"><option value="">– bez działu –</option>${meta.departments.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`)}</div>
+          ${field('ru-dep', 'Dział', `<select id="ru-dep" name="department_id"><option value="">– bez działu –</option>${meta.departments.filter(x => window.MXT.depOk(x.id)).map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>`)}</div>
         <div class="field-row">${field('ru-p', 'Priorytet', '<select id="ru-p" name="priority"><option value="normalny">Normalny</option><option value="wysoki">Wysoki</option><option value="pilny">Pilny</option><option value="niski">Niski</option></select>')}${field('ru-dd', 'Termin (dni od zdarzenia)', '<input id="ru-dd" name="due_days" type="number" min="0" max="365" value="2">')}</div>
         ${field('ru-desc', 'Opis', '<textarea id="ru-desc" name="description" rows="2"></textarea>')}</div>
       <div data-ra="email" hidden>${field('ru-rc', 'Odbiorcy (adresy wewnętrzne)', '<input id="ru-rc" name="recipients">')}${field('ru-s', 'Temat', '<input id="ru-s" name="subject" maxlength="200">')}${field('ru-b', 'Treść (pusta = wszystkie pola zdarzenia)', '<textarea id="ru-b" name="body" rows="3"></textarea>')}</div>

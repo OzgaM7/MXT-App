@@ -4,6 +4,7 @@
 // marża i raport sprzedaży, propozycje zamówień z minimów, wyniki działów (Ubezpieczenia = zysk, nie kwota polis),
 // przepływy, eksport dla księgowości, integracje bez atrap, uprawnienia. Dane robocze [T-ERP7] są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');

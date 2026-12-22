@@ -2,6 +2,7 @@
 // po telefonie/e-mailu/identyfikatorze, karta klienta 360°, globalne wyszukiwanie z filtrem uprawnień, zapisane widoki,
 // asystent telefoniczny bez działalności taxi. Dane robocze [T-ERP3] są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), assert = require('assert/strict'), path = require('path');
 const bcrypt = require('bcryptjs');
 const { pool } = require('../db');

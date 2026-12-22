@@ -10,10 +10,11 @@
 
   async function importDialog(dep, after, opts = {}) {
     const av = await api('faktury/dostepnosc').catch(() => ({ ai: false }));
+    const deps = Object.entries(DEPS).filter(([k]) => window.MXT.depOk(k));
     const box = modal('Importuj faktury', `
       <p>Wybierz faktury (PDF, skan lub zdjęcie – można kilka naraz). ${av.ai ? 'Dane odczyta AI, a Ty sprawdzisz je przed zapisem.' : 'Automatyczny odczyt jest wyłączony – po wczytaniu uzupełnisz dane ręcznie, plik zostanie dołączony do wpisu.'}</p>
       ${opts.project_label ? `<p class="fv-proj">Faktury zostaną przypisane do projektu <b>${esc(opts.project_label)}</b>.</p>` : ''}
-      ${dep ? '' : field('fv-dep', 'Dział', `<select id="fv-dep" name="dep">${Object.entries(DEPS).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>`)}
+      ${dep ? '' : deps.length < 2 ? `<input type="hidden" name="dep" value="${deps[0][0]}">` : field('fv-dep', 'Dział', `<select id="fv-dep" name="dep">${deps.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>`)}
       <label class="fv-drop" for="fv-files"><input id="fv-files" name="files" type="file" accept="application/pdf,image/jpeg,image/png" multiple required>
         <span class="fv-drop-t"><b>Wybierz pliki</b> albo przeciągnij je tutaj</span><span class="muted small">PDF, JPG, PNG · do 10 MB każdy</span><span class="fv-names muted small"></span></label>
       <p class="fv-progress muted small" hidden></p>`,

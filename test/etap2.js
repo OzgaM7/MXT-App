@@ -2,6 +2,7 @@
 // Tryb testowy na głównym serwerze; tryb rzeczywisty sprawdzany na drugim serwerze podłączonym do lokalnej atrapy API Anthropic
 // (bez prawdziwego klucza i bez kosztów). Dane robocze są sprzątane na końcu.
 'use strict';
+require('./_setup');
 const { spawn } = require('child_process'), http = require('http'), assert = require('assert/strict'), path = require('path');
 const { pool } = require('../db');
 let passed = 0;

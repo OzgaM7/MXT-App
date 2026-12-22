@@ -9,6 +9,7 @@ const mail = require('../lib/mail');
 const runner = require('../lib/ai/runner');
 const { wrap, idParam, V, bad } = require('./_util');
 
+const { hidden } = require('../lib/ukryte');
 const r = express.Router();
 const use = requirePerm('tasks.use');
 
@@ -61,7 +62,7 @@ r.post('/:id/szkic-odpowiedzi', idParam, use, wrap(async (req, res) => {
   const m = (await pool.query(`SELECT m.*, c.name AS customer_name, c.kind, c.language, c.departments FROM communications m LEFT JOIN customers c ON c.id = m.customer_id WHERE m.id = $1`, [req.params.id])).rows[0];
   if (!m) throw bad(404, 'Nie znaleziono wiadomości.');
   if (m.direction !== 'przychodzaca') throw bad(400, 'Szkic odpowiedzi przygotowuje się dla wiadomości przychodzącej.');
-  const agentId = V.oneOf((req.body || {}).agent_id || (m.kind === 'klient_zagraniczny' ? 'eksport' : ['wspolnota', 'spoldzielnia', 'zarzadca'].includes(m.kind) ? 'handlowiec' : 'kierownik_sprzedazy'),
+  const agentId = V.oneOf((req.body || {}).agent_id || (hidden('czesci') ? 'handlowiec' : m.kind === 'klient_zagraniczny' ? 'eksport' : ['wspolnota', 'spoldzielnia', 'zarzadca'].includes(m.kind) ? 'handlowiec' : 'kierownik_sprzedazy'),
     ['eksport', 'handlowiec', 'kierownik_sprzedazy', 'technik', 'rozliczenia'], 'Agent');
   const out = await runner.run(agentId, { kind: 'zadanie', user: req.user, topic: `Szkic odpowiedzi na e-mail: ${m.subject}`, noTools: true,
     context: `Wiadomość od klienta (${m.customer_name || m.email_from}, język: ${m.language || 'pl'}).\nTemat: ${m.subject}\n\n${m.body}\n\n` +

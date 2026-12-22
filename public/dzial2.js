@@ -116,5 +116,5 @@
     await B().complaintsPanel(body, DEP, reload, { sales });
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Części samochodowe', perm: 'departments.view', render: page });
+  window.MXT_MODULES.register(PATH, { title: 'Części samochodowe', perm: 'departments.view', mod: 'czesci', render: page });
 })();

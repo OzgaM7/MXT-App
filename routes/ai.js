@@ -10,6 +10,7 @@ const runner = require('../lib/ai/runner');
 const board = require('../lib/ai/board');
 const tools = require('../lib/ai/tools');
 const provider = require('../lib/ai/provider');
+const ukryte = require('../lib/ukryte');
 
 const r = express.Router();
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => {
@@ -38,7 +39,7 @@ async function agentRows() {
     FROM agents a JOIN agent_settings s ON s.agent_id = a.id LEFT JOIN departments d ON d.id = a.department_id
     LEFT JOIN agent_prompt_versions v ON v.agent_id = a.id AND v.is_current ORDER BY a.sort_order`);
   const stopped = await ops.agentsStopped();
-  return q.rows.map(a => {
+  return q.rows.filter(a => !ukryte.deptHidden(a.department_id)).map(a => {
     const c = catalog.byId(a.id);
     return { ...a, tools: tools.toolList(c), operations: c.operations.map(o => ({ id: o, label: (ops.OPERATIONS[o] || {}).label || o })),
       status: stopped ? 'zatrzymany' : a.is_active ? 'aktywny' : 'wylaczony' };
@@ -230,7 +231,7 @@ r.get('/karta-wynikow', requirePerm('command.view'), wrap(async (req, res) => {
       (SELECT count(*)::int FROM agent_feedback f JOIN agent_runs x ON x.id = f.run_id WHERE x.agent_id = a.id AND f.rating = -1 AND f.created_at >= now() - make_interval(days => $1)) AS fb_down
     FROM agents a JOIN agent_settings s ON s.agent_id = a.id LEFT JOIN agent_runs r ON r.agent_id = a.id AND r.created_at >= now() - make_interval(days => $1)
     GROUP BY a.id, s.display_name, s.avatar, s.avatar_color, a.title, a.agent_group, a.department_id, s.cost_limit, a.sort_order ORDER BY a.sort_order`, [days]);
-  res.json({ days, agents: q.rows.map(a => {
+  res.json({ days, agents: q.rows.filter(a => !ukryte.deptHidden(a.department_id)).map(a => {
     const parts = [];
     if (a.runs) parts.push([0.4, a.ok / a.runs]);
     if (a.ops_ok + a.ops_rejected) parts.push([0.3, a.ops_ok / (a.ops_ok + a.ops_rejected)]);

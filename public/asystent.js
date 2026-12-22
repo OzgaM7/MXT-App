@@ -8,6 +8,7 @@
   const PATH = '/dzial/asystent-telefoniczny';
   const TABS = [['rozmowy', 'Rozmowy'], ['zgloszenia', 'Zgłoszenia'], ['integracja', 'Integracja z botem']];
   const DEPT = { podzielniki: 'Podzielniki', ubezpieczenia: 'Ubezpieczenia', czesci: 'Części', inne: 'Inne' };
+  const depts = () => Object.fromEntries(Object.entries(DEPT).filter(([k]) => k !== 'czesci' || !window.MXT.hidden('czesci')));
   const OUT = { rezerwacja: 'Rezerwacja', zgloszenie: 'Zgłoszenie', oddzwonienie: 'Oddzwonienie', przekazanie: 'Przekazana', informacja: 'Informacja', przerwana: 'Przerwana' };
   const OUT_CLS = { rezerwacja: 'ok', zgloszenie: 'ok', oddzwonienie: 'ok', przekazanie: 'w_toku', informacja: 'off', przerwana: 'warn' };
   const REV = { nowa: 'Do przejrzenia', sprawdzona: 'Sprawdzona', blad_danych: 'Błąd w danych' };
@@ -63,7 +64,7 @@
         ${kpi('Do przejrzenia', sum.do_przejrzenia, 'warn', 'transkrypcje bez oceny', 'nowa')}
       </section>
       <form class="toolbar" id="af"><label class="visually-hidden" for="a-q">Szukaj</label><input id="a-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: telefon, treść podsumowania" value="${esc(st.q)}">
-        <label class="visually-hidden" for="a-d">Dział</label><select id="a-d" name="dzial" class="select-sm">${opts(DEPT, st.dzial, 'Każdy dział')}</select>
+        <label class="visually-hidden" for="a-d">Dział</label><select id="a-d" name="dzial" class="select-sm">${opts(depts(), st.dzial, 'Każdy dział')}</select>
         <label class="visually-hidden" for="a-w">Wynik</label><select id="a-w" name="wynik" class="select-sm">${opts(OUT, st.wynik, 'Każdy wynik')}</select>
         <label class="visually-hidden" for="a-p">Przegląd</label><select id="a-p" name="przeglad" class="select-sm">${opts(REV, st.przeglad, 'Przegląd: wszystkie')}</select>
         <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button>${xl}</form>
@@ -123,7 +124,7 @@
     const VIEWS = [['otwarte', 'Do załatwienia'], ['nowe', 'Nowe'], ['w_toku', 'W toku'], ['zalatwione', 'Załatwione'], ['anulowane', 'Anulowane'], ['wszystkie', 'Wszystkie']];
     body.innerHTML = `<div class="seg seg-wrap" role="tablist" aria-label="Widok">${VIEWS.map(([k, v]) => `<button type="button" class="seg-b${st.zst === k ? ' seg-on' : ''}" data-v="${k}" role="tab" aria-selected="${st.zst === k}">${v}</button>`).join('')}</div>
       <form class="toolbar" id="zf"><label class="visually-hidden" for="z-q">Szukaj</label><input id="z-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: klient, telefon, adres, opis" value="${esc(st.zq)}">
-        <label class="visually-hidden" for="z-d">Dział</label><select id="z-d" name="dzial" class="select-sm">${opts(DEPT, st.zdzial, 'Każdy dział')}</select>
+        <label class="visually-hidden" for="z-d">Dział</label><select id="z-d" name="dzial" class="select-sm">${opts(depts(), st.zdzial, 'Każdy dział')}</select>
         <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button></form>
       <p class="muted small">Wizyty serwisowe umówione przez asystentkę trafiają od razu do modułu Serwisy (status „Nowe”, do weryfikacji). Tu zostają sprawy do oddzwonienia i załatwienia przez biuro.</p>
       <section class="panel">${list.length ? `<ul class="ast-queue">${list.map(x => `<li class="ast-item${x.urgent && ['nowe', 'w_toku'].includes(x.status) ? ' ast-urgent' : ''}" id="rq-${x.id}">
@@ -183,10 +184,10 @@
         <div class="table-wrap"><table class="table"><thead><tr><th>Pole</th><th>Znaczenie</th></tr></thead><tbody>
           <tr><td><code>call_sid</code></td><td>Identyfikator rozmowy u operatora (np. Twilio CallSid), wymagany</td></tr>
           <tr><td><code>rozpoczeta</code>, <code>zakonczona</code></td><td>Data i godzina ISO 8601</td></tr>
-          <tr><td><code>dzial</code></td><td>${Object.keys(DEPT).map(x => `<code>${x}</code>`).join(', ')}</td></tr>
+          <tr><td><code>dzial</code></td><td>${Object.keys(depts()).map(x => `<code>${x}</code>`).join(', ')}</td></tr>
           <tr><td><code>wynik</code></td><td>${Object.keys(OUT).map(x => `<code>${x}</code>`).join(', ')}</td></tr>
           <tr><td><code>transkrypcja</code></td><td>Lista <code>{rola: asystent|klient, tekst, czas}</code></td></tr>
-          <tr><td><code>zgloszenia</code></td><td>Lista spraw; <code>rodzaj</code>: ${Object.keys(KIND).map(x => `<code>${x}</code>`).join(', ')}. Wizyta serwisowa z adresem tworzy zlecenie w Serwisach.</td></tr>
+          <tr><td><code>zgloszenia</code></td><td>Lista spraw; <code>rodzaj</code>: ${Object.keys(KIND).filter(k => k !== 'zapytanie_czesci' || !window.MXT.hidden('czesci')).map(x => `<code>${x}</code>`).join(', ')}. Wizyta serwisowa z adresem tworzy zlecenie w Serwisach.</td></tr>
           <tr><td><code>test</code></td><td><code>true</code> – rozmowa testowa</td></tr></tbody></table></div>
         <details class="ast-details"><summary>Przykładowa rozmowa (JSON)</summary><pre class="ast-pre">${esc(JSON.stringify(s.przyklad, null, 2))}</pre></details></section>`;
     if (!adm) return;

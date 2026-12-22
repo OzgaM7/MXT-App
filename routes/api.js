@@ -27,7 +27,7 @@ r.get('/meta', requirePerm('departments.view'), wrap(async (req, res) => {
     pool.query(`SELECT a.id, s.display_name, a.title, a.department_id, s.is_active FROM agents a JOIN agent_settings s ON s.agent_id = a.id ORDER BY a.sort_order`).catch(() => ({ rows: [] }))
   ]);
   res.json({
-    departments: d.rows, users: u.rows, roles: ROLES, roleKeys: ROLE_KEYS, roleHelp: ROLE_HELP, agents: ag.rows,
+    departments: d.rows, users: u.rows, roles: ROLES, roleKeys: ROLE_KEYS, roleHelp: ROLE_HELP, agents: ag.rows.map(a => ({ ...a, hidden: require('../lib/ukryte').deptHidden(a.department_id) })),
     permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, v]) => [k, { label: v.label, roles: v.roles }])),
     levels: ops.LEVELS,
     operations: Object.fromEntries(Object.entries(ops.OPERATIONS).map(([k, v]) => [k, { ...v, requestable: ops.REQUESTABLE_BY_USER.includes(k) }]))
