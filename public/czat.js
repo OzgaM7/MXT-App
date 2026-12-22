@@ -133,6 +133,7 @@
     const t = await loadThread().catch(e => { sel = null; toast(e.message); return null; });   // najpierw rozmowa (oznacza przeczytane), potem lista
     const d = await api('czat');
     if (!alive()) return;
+    window.MXT.chatCount();
     body.innerHTML = `<div class="cz${sel ? ' cz-open' : ''}"><ul class="cz-list" id="cz-list">${listHtml(d)}</ul><section class="cz-thread" id="cz-thread">${threadHtml(t, d)}</section></div>`;
     const box = body.querySelector('.cz'), list = body.querySelector('#cz-list');
     const scrollEnd = () => { const m = body.querySelector('#cz-msgs'); if (m) m.scrollTop = m.scrollHeight; };
@@ -174,7 +175,7 @@
       try {
         const t2 = await loadThread(), d2 = await api('czat');
         if (!alive() || !document.body.contains(box)) return;
-        Object.assign(d, d2);
+        Object.assign(d, d2); window.MXT.chatCount();
         if (!list.contains(document.activeElement)) { list.innerHTML = listHtml(d); bindList(); }
         const m = body.querySelector('#cz-msgs');
         if (t2 && m) {
@@ -204,5 +205,5 @@
     else await messenger(inner, alive, rerender);
   }
 
-  window.MXT_MODULES.register(PATH, { title: 'Komunikator', perm: 'chat.use', render: hubPage }, { tab: true, after: '/wiedza' });
+  window.MXT_MODULES.register(PATH, { title: 'Komunikator', perm: 'chat.use', render: hubPage, topbar: true });   // otwierany z górnego paska (public/app.js), bez pozycji w menu
 })();

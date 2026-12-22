@@ -54,20 +54,20 @@
   // Grupy modułów MXT w menu bocznym. Odczyty pokazują się tu tylko kontom bez dostępu do działów
   // (biuro ma je w dziale); „Moje montaże” i „Moje serwisy” – każdemu, kto jest pracownikiem z funkcją Monter / Serwisant, także właścicielowi.
   const GROUP = { '/command-center': 'Zarządzanie', '/zadania': 'Zarządzanie', '/wnioski': 'Zarządzanie', '/akceptacje': 'Zarządzanie',
-    '/crm': 'Firma', '/finanse': 'Firma', '/wiedza': 'Firma', '/komunikacja': 'Firma', '/bi': 'Firma',
+    '/crm': 'Firma', '/finanse': 'Firma', '/wiedza': 'Firma', '/bi': 'Firma',
     '/ai-board': 'Agenci AI', '/ai-workforce': 'Agenci AI', '/karta-wynikow': 'Agenci AI', '/ustawienia-ai': 'Agenci AI', '/automatyzacje': 'Agenci AI',
     '/bezpieczenstwo': 'Administracja', '/konta': 'Administracja' };
   const FIELD = ['/odczyty'];
   // Moduły ERP (własne strony z zakładkami) dostępne z tego samego menu bocznego.
   const ERP_NAV = { '/pulpit-wlasciciela': 'Zarządzanie', '/finanse': 'Firma', '/magazyn': 'Firma', '/pracownicy': 'Firma', '/szkolenia': 'Firma' };
-  const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/akceptacje', '/finanse', '/crm', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/komunikacja', '/bi'];
+  const NAV_ORDER = ['/pulpit-wlasciciela', '/command-center', '/zadania', '/akceptacje', '/finanse', '/crm', '/magazyn', '/pracownicy', '/wiedza', '/szkolenia', '/bi'];
   function navTabs(u) {
     const office = (u.permissions || []).includes('departments.view');
     const list = [...TABS, ...Object.keys(ERP_NAV)].filter((p, i, a) => a.indexOf(p) === i && ROUTES[p] && allowed(u, ROUTES[p]) && !(office && FIELD.includes(p)));
     const order = ['', 'Zarządzanie', 'Moja praca', 'Firma', 'Agenci AI', 'Administracja'];
     const pos = p => { const i = NAV_ORDER.indexOf(p); return i < 0 ? 999 + TABS.indexOf(p) : i; };
     // Krótkie nazwy do menu dolnego na telefonie (pełne nazwy się tam nie mieszczą, np. „Communication …”).
-    const SHORT = { '/komunikacja': 'Czat', '/akceptacje': 'Wnioski', '/wnioski': 'Wnioski', '/moje-montaze': 'Montaże', '/moje-serwisy': 'Serwisy',
+    const SHORT = { '/akceptacje': 'Wnioski', '/wnioski': 'Wnioski', '/moje-montaze': 'Montaże', '/moje-serwisy': 'Serwisy',
       '/powiadomienia': 'Powiadom.', '/pulpit-wlasciciela': 'Pulpit', '/command-center': 'Start', '/ai-workforce': 'Agenci AI', '/ustawienia-ai': 'AI',
       '/bezpieczenstwo': 'Audyt', '/karta-wynikow': 'Wyniki', '/szkolenia': 'Szkolenia', '/moj-czas': 'Mój czas' };
     return list.map(p => [p, ROUTES[p].title, GROUP[p] || ERP_NAV[p] || (office && p.startsWith('/moje-') ? 'Moja praca' : ''), SHORT[p]])
@@ -78,7 +78,8 @@
     document.body.classList.add('ws-mode');
     const scr = root.closest('.screen'); if (scr) scr.classList.add('screen-ws');
     const tabs = navTabs(me());
-    if (!tabs.some(t => t[0] === path) && ROUTES[path]) tabs.unshift([path, ROUTES[path].title, '']);
+    // Moduł z górnego paska (Komunikator) nie ma pozycji w menu bocznym – 5. pole ukrywa ją, a nagłówek i ścieżka działają jak zwykle.
+    if (!tabs.some(t => t[0] === path) && ROUTES[path]) ROUTES[path].topbar ? tabs.push([path, ROUTES[path].title, '', '', true]) : tabs.unshift([path, ROUTES[path].title, '']);
     const body = deptFrame(root, 'MXT', tabs, path, p => go(p));
     const h = root.querySelector('.ws-title'); if (h) h.textContent = title;
     const sub = root.querySelector('.ws-sub'); if (sub && lead) { sub.textContent = lead; sub.hidden = false; }
@@ -866,7 +867,8 @@
     const dep = deps.find(d => d.slug === slug) || { slug, name: title }, isDept = deps.some(d => d.slug === slug);
     const cur = tabs.find(t => t[0] === active) || tabs[0] || [active, title];
     const groups = [];
-    for (const t of tabs) { const g = t[2] || ''; let G = groups.find(x => x.name === g); if (!G) groups.push(G = { name: g, items: [] }); G.items.push(t); }
+    const shown = tabs.filter(t => !t[4]);
+    for (const t of shown) { const g = t[2] || ''; let G = groups.find(x => x.name === g); if (!G) groups.push(G = { name: g, items: [] }); G.items.push(t); }
     const on = t => t[0] === cur[0];
     const item = (t, cls, short) => `<button type="button" class="${cls}${on(t) ? ' on' : ''}" data-dtab="${esc(t[0])}"${on(t) ? ' aria-current="page"' : ''}>${icon(t[0])}<span class="ws-l">${esc(short ? t[3] || t[1] : t[1])}</span><span class="ws-badge" data-badge="${esc(t[0])}" hidden></span></button>`;
     // W każdym dziale: skrót do Pulpitu właściciela (tylko role z dostępem do pulpitu).
@@ -887,7 +889,7 @@
         <p class="pop-h">Działy</p>${deps.map(d => popI('/dzial/' + d.slug, DEP_IC[d.slug] || 'all', d.name, d.slug === slug)).join('')}
         ${popI('/dzialy', 'all', 'Wszystkie działy', location.pathname === '/dzialy')}</div></div>`;
     // Menu dolne (telefon): do 5 pozycji; przy większej liczbie 4 pierwsze + „Więcej” z pełną listą.
-    const many = tabs.length > 5, first = many ? tabs.slice(0, 4) : tabs, moreOn = many && !first.some(on);
+    const many = shown.length > 5, first = many ? shown.slice(0, 4) : shown, moreOn = many && shown.some(on) && !first.some(on);
     root.innerHTML = `<div class="ws" data-dept="${esc(slug)}">
       <aside class="ws-side" aria-label="Menu działu">${logo}${switcher}<nav class="ws-nav" aria-label="Funkcje działu">${navList('ws-i')}</nav></aside>
       <div class="ws-main">
@@ -899,7 +901,7 @@
           <div class="mod-body" id="mod-body"><p class="muted loading">Wczytywanie…</p></div>
         </div>
       </div>
-      ${tabs.length > 1 ? `<nav class="ws-bnav" aria-label="Funkcje działu">${first.map(t => item(t, 'ws-b', true)).join('')}
+      ${shown.length && tabs.length > 1 ? `<nav class="ws-bnav" aria-label="Funkcje działu">${first.map(t => item(t, 'ws-b', true)).join('')}
         ${many ? `<button type="button" class="ws-b${moreOn ? ' on' : ''}" data-pop aria-haspopup="true" aria-expanded="false">${icon('wiecej')}<span class="ws-l">Więcej</span><span class="ws-badge" data-badge="__more" hidden></span></button>
         <div class="pop ws-more" role="dialog" aria-label="Wszystkie funkcje działu" hidden><nav class="ws-nav">${navList('ws-i')}</nav></div>` : ''}</nav>` : ''}
     </div>`;

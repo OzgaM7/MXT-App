@@ -753,6 +753,7 @@ div.kpi { cursor: default; }
 
 /* ---------- rozbudowa działu 1, etap 1: dzwonek, powiadomienia, konta, „Moje montaże”, eksport ---------- */
 .bell { position: relative; padding: 0 10px; }
+.bell[aria-current=page] { color: var(--accent); background: var(--accent-soft); }
 .bell svg { width: 20px; height: 20px; display: block; }
 .bell-n { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff;
   font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
@@ -946,6 +947,8 @@ div.kpi { cursor: default; }
   body.ws-mode .userbar { top: 8px; right: 24px; background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   body.ws-mode .menu { top: 60px; right: 24px; }
 }
+/* wąski laptop: ścieżka i ikony mieszczą się obok siebie – nazwa konta i rola są wtedy ukryte */
+@media (min-width: 900px) and (max-width: 1279px) { body.ws-mode .userbar-name, body.ws-mode .userbar .role-chip { display: none; } }
 @media (min-width: 900px) and (max-width: 1100px) { .ws { --sw: 224px; } .ws-content { padding: 24px 24px 40px; } .ws-top { padding-left: 24px; } }
 
 @media (max-width: 899px) {
@@ -1432,6 +1435,7 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 .rp-list { display: flex; flex-direction: column; }
 .rp-row { font: inherit; text-align: left; display: grid; grid-template-columns: minmax(220px, 2.2fr) repeat(3, minmax(110px, 1fr)) minmax(130px, 1.1fr); gap: 14px; align-items: center;
   padding: 14px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; border-radius: 10px; }
+@media (min-width: 900px) and (max-width: 1060px) { .rp-row { grid-template-columns: minmax(140px, 1.6fr) repeat(3, minmax(92px, 1fr)) minmax(90px, .9fr); gap: 10px; } }
 .rp-row:last-child { border-bottom: 0; }
 .rp-row:hover { background: var(--bg); }
 .rp-row:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
@@ -1644,10 +1648,11 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
   #menu-toggle { padding: 0 9px; } #menu-toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .userbar { padding: 3px 4px; gap: 2px; }
   body.ws-mode .userbar { position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 4px); background: transparent; border-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .ws-mhead { padding: max(6px, env(safe-area-inset-top)) 150px 6px max(12px, env(safe-area-inset-left)); min-height: 60px; }
+  .ws-mhead { padding: max(6px, env(safe-area-inset-top)) 192px 6px max(12px, env(safe-area-inset-left)); min-height: 60px; }
   .ws-mhead .ws-logo { width: 58px; }
   .ws-mhead .ws-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+@media (max-width: 374px) { .ws-mhead .ws-logo { display: none; } }
 
 .hs-chip { max-width: 100%; }
 @media (max-width: 899px) { .mp-zl .hs-chip { white-space: normal; text-align: left; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; } }

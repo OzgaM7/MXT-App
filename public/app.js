@@ -65,6 +65,7 @@
     document.body.classList.remove('ws-mode');   // przywraca je render() modułu działu
     if (!user) { document.title = 'MXT · Logowanie'; return show('login'); }
     const p = location.pathname.replace(/\/+$/, '') || '/';
+    for (const [id, to] of [['#chat-open', '/komunikacja'], ['#bell', '/powiadomienia']]) p === to ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current');
     // Hasło startowe lub zresetowane: żaden inny ekran, dopóki użytkownik nie ustawi własnego hasła (serwer też to wymusza).
     if (user.mustChangePassword && p !== '/zmiana-hasla') { history.replaceState({}, '', '/zmiana-hasla'); return passwordScreen(true); }
     if (p === '/zmiana-hasla') return passwordScreen(!!user.mustChangePassword);
@@ -161,19 +162,33 @@
   const homePath = () => can('departments.view') ? '/dzialy' : can('field.own') ? '/moje-montaze' : can('service.own') ? '/moje-serwisy'
     : can('readings.manage') ? '/odczyty' : can('stock.view') && window.MXT_MODULES && window.MXT_MODULES.routes['/magazyn'] ? '/magazyn' : '/powiadomienia';
 
-  // ---------- dzwonek: licznik nieprzeczytanych powiadomień ----------
+  // ---------- górny pasek: liczniki nieprzeczytanych powiadomień (dzwonek) i wiadomości (Komunikator) ----------
+  const setCount = (btn, badge, n, name) => {
+    badge.hidden = !n; badge.textContent = n > 99 ? '99+' : String(n);
+    btn.setAttribute('aria-label', n ? `${name}: ${n} nieprzeczytanych` : name);
+  };
+  async function chatCount() {
+    const b = $('#chat-open');
+    b.hidden = !can('chat.use') || !!user.mustChangePassword;
+    if (b.hidden) return;
+    try {
+      const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      setCount(b, $('#chat-n'), (d.prywatne || 0) + (d.komunikaty || 0) + (d.pokoje || 0), 'Komunikator');
+    } catch (e) { /* brak sieci – licznik odświeży się później */ }
+  }
   const bell = {
     timer: null,
     async refresh() {
+      chatCount();
       const b = $('#bell');
       b.hidden = !user || !!user.mustChangePassword;
       if (b.hidden) return;
       try {
         const r = await fetch('/api/powiadomienia/licznik', { credentials: 'same-origin', cache: 'no-store' });
         if (!r.ok) return;
-        const n = (await r.json()).nieprzeczytane || 0, badge = $('#bell-n');
-        badge.hidden = !n; badge.textContent = n > 99 ? '99+' : String(n);
-        b.setAttribute('aria-label', n ? `Powiadomienia: ${n} nieprzeczytanych` : 'Powiadomienia');
+        setCount(b, $('#bell-n'), (await r.json()).nieprzeczytane || 0, 'Powiadomienia');
       } catch (e) { /* brak sieci – licznik odświeży się później */ }
     },
     start() {
@@ -185,6 +200,7 @@
     }
   };
   $('#bell').addEventListener('click', () => { closeMenu(); go('/powiadomienia'); });
+  $('#chat-open').addEventListener('click', () => { closeMenu(); go('/komunikacja'); });
   $('#search-open').addEventListener('click', () => { closeMenu(); window.MXT_UI.searchOpen(); });
   bell.start();
 
@@ -258,7 +274,7 @@
   window.addEventListener('popstate', route);
 
   // Interfejs dla modułów (public/modules.js).
-  window.MXT = { api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), departments: () => DEPARTMENTS };
+  window.MXT = { api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), chatCount, departments: () => DEPARTMENTS };
 
   // ---------- zmiana hasła ----------
   // Te same reguły sprawdza serwer (lib/password.js) – tutaj tylko podpowiedź na żywo.
