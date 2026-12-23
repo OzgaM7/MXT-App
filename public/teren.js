@@ -149,7 +149,7 @@
         <a class="btn btn-secondary btn-sm" href="${esc(mapUrl(x))}" target="_blank" rel="noopener">Nawiguj (mapy)</a></div>
       ${progressHtml(x)}
       <dl class="kv">${x.buildings_count != null ? `<dt>Liczba budynków</dt><dd>${esc(x.buildings_count)}</dd>` : `<dt>Lokale w budynku</dt><dd>${esc(x.units_count || '–')}</dd>`}<dt>Ogrzewanie</dt><dd>${esc(x.heating_type || '–')}</dd>
-        <dt>Urządzenia</dt><dd>${esc(x.devices_installed)} zamontowanych z ${esc(x.devices_planned)} planowanych</dd></dl>
+        <dt>Urządzenia</dt><dd>${esc(Math.max(Number(x.devices_installed) || 0, (x.progress || []).reduce((n, b) => n + (Number(b.devices_count) || 0), 0)))} zamontowanych${Number(x.devices_planned) ? ` z ${esc(x.devices_planned)} planowanych` : ''}</dd></dl>
       ${x.scope ? `<p class="label-sm">Zakres prac</p><p class="pre-wrap">${esc(x.scope)}</p>` : ''}
       ${mats.length ? `<p class="label-sm">Materiały</p><ul class="plain">${mats.map(m => `<li>${esc(m.nazwa)} – ${esc(m.ilosc)} ${esc(m.jm || 'szt.')}</li>`).join('')}</ul>` : ''}
       ${x.notes ? `<p class="label-sm">Uwagi</p><p class="pre-wrap">${esc(x.notes)}</p>` : ''}
