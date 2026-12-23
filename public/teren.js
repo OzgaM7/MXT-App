@@ -204,7 +204,7 @@
       ${pick}
       <div id="mf-other"${left.length ? ' hidden' : ''}>${U().field('mf-o', left.length ? 'Adres budynku' : 'Budynek (adres)', '<input id="mf-o" name="other" maxlength="200" autocomplete="off" placeholder="np. Słoneczna 7">')}</div>
       ${U().field('mf-d', 'Dzień zakończenia', `<input id="mf-d" name="work_date" type="date" required value="${today}" min="${min}" max="${today}">`)}
-      <div class="field-row">${U().field('mf-n', 'Zamontowane urządzenia (opcjonalnie)', '<input id="mf-n" name="devices_count" type="number" min="0" step="1" inputmode="numeric">')}</div>
+      <div class="field-row">${U().field('mf-n', x.devices_required ? 'Zamontowane urządzenia' : 'Zamontowane urządzenia (opcjonalnie)', '<input id="mf-n" name="devices_count"' + (x.devices_required ? ' required' : '') + ' type="number" min="0" step="1" inputmode="numeric">')}</div>
       ${U().field('mf-u', 'Uwagi (opcjonalnie)', '<textarea id="mf-u" name="notes" rows="2" maxlength="1000" placeholder="np. 2 lokale niedostępne – brak lokatora"></textarea>')}`,
     { submit: 'Zakończ budynek', onSubmit: async f => {
       const building = (U().val(f, 'pick') || U().val(f, 'other') || '').trim();

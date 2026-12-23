@@ -1143,3 +1143,11 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 @media (max-width: 480px) { .pl-d > div { grid-template-columns: 1fr; gap: 0; margin-bottom: 3px; } .pl-d dt { font-size: 12.5px; } }
 /* kropka „online” na liście Zespołu */
 .on-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #22a55b; margin-left: 6px; vertical-align: 1px; }
+/* Zarobki */
+.za-m { display: flex; align-items: center; gap: 4px; margin: 0; } .za-m b { min-width: 150px; text-align: center; font-weight: 600; }
+.za-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; } .za-sum b { font-size: 26px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.za-back { align-self: flex-start; justify-self: start; } #e-st .panel-sub, #zr .panel-sub { margin-bottom: 10px; } #zr .panel-sub { margin-top: 0; padding-top: 0; border-top: 0; } :is(#e-st, #zr) > .flabel { margin: 12px 0 6px; } .za-calc { margin: 0; font-weight: 600; min-height: 1.4em; }
+.za-w { list-style: none; margin: 0; padding: 0; } .za-w li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .za-w li:first-child { border-top: 0; }
+.za-row { display: grid; grid-template-columns: minmax(0, 1fr) 110px auto; gap: 8px; margin-bottom: 8px; } .za-row input { min-width: 0; font: inherit; height: var(--h); padding: 0 10px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface); color: var(--ink); }
+.za-set { margin-top: 12px; } .za-set .field { max-width: 320px; } .za-od { margin-top: 12px; } .za-od .field { max-width: 240px; }
+@media (max-width: 640px) { .za-row input { font-size: 16px; } }

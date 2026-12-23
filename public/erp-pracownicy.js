@@ -11,19 +11,19 @@
   const EMP = { '': '–', umowa_o_prace: 'Umowa o pracę', zlecenie: 'Umowa zlecenie', b2b: 'B2B', inne: 'Inne' };
   const ABS = { urlop: 'Urlop', l4: 'Zwolnienie lekarskie', szkolenie: 'Szkolenie', delegacja: 'Delegacja', inne: 'Inne' };
   const REL = { installation: 'Montaż', service_order: 'Serwis', reading: 'Odczyt', project: 'Projekt', inne: 'Inne' };
-  const TABS = [['kartoteka', 'Pracownicy'], ['nieobecnosci', 'Nieobecności'], ['czas', 'Czas pracy']];
+  const TABS = [['kartoteka', 'Pracownicy'], ['nieobecnosci', 'Nieobecności'], ['czas', 'Czas pracy'], ['zarobki', 'Zarobki']];
   const { td, ctable } = window.MXT_UI;
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');   // data lokalna, nie UTC
   let tab = 'kartoteka';
   const st = { od: iso(new Date(Date.now() - 30 * 864e5)), osoba: '', wyl: false };
 
   async function page(root, path, alive) {
-    const sp = U().urlParams(), tabs = U().allowTabs(TABS, { nieobecnosci: 'employees.manage', czas: 'employees.manage' });
+    const sp = U().urlParams(), tabs = U().allowTabs(TABS, { nieobecnosci: 'employees.manage', czas: 'employees.manage', zarobki: 'employees.manage' });
     tab = U().pickTab(tabs, sp.get('tab'), tab);
     const body = U().deptFrame(root, 'Pracownicy', tabs, tab, t => { tab = t; reload(); });
     const reload = () => U().render(path, root);
     const panel = document.createElement('div'); panel.className = 'mod-body';
-    await ({ kartoteka, nieobecnosci, czas }[tab])(panel, reload, alive);
+    await ({ kartoteka, nieobecnosci, czas, zarobki: window.MXT_ZAROBKI.team }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel); U().wsHoist(root);
     if (location.search) history.replaceState({}, '', location.pathname);
@@ -84,6 +84,7 @@
           ${field('e-e', 'Forma zatrudnienia', `<select id="e-e" name="employment">${Object.entries(EMP).map(([k, t]) => `<option value="${k}"${(x.employment || '') === k ? ' selected' : ''}>${t}</option>`).join('')}</select>`)}
           ${field('e-h', 'Zatrudnienie od', `<input id="e-h" name="hired_at" type="date" value="${esc(x.hired_at ? String(x.hired_at).slice(0, 10) : '')}">`)}</div>
         ${field('e-n', 'Notatki kadrowe', `<textarea id="e-n" name="hr_notes" rows="2" maxlength="2000">${esc(x.hr_notes || '')}</textarea>`)}` : ''}
+      ${hr() ? '<div id="e-st"></div>' : ''}
       ${a ? `<h3 class="panel-sub">Konto: ${esc(a.login)}</h3>${roleField}
         <p class="muted small">Ostatnie logowanie: ${esc(a.last_login ? U().fdt(a.last_login) : 'jeszcze nie')} · powiadomienia na telefon: ${a.push_devices ? 'włączone' : 'wyłączone'}</p>
         ${self ? '' : `<div class="ap-actions">${a.is_active ? '<button type="button" class="btn btn-secondary btn-sm" id="e-pw">Resetuj hasło</button>' : ''}<button type="button" class="btn btn-secondary btn-sm" id="e-tog">${a.is_active ? 'Wyłącz konto' : 'Włącz konto'}</button><button type="button" class="btn btn-ghost btn-sm txt-danger" id="e-del">Usuń konto</button></div>`}` : ''}
@@ -92,11 +93,13 @@
       ${w && !linked ? `<div class="ap-actions">${U().delBtn('d1/instalatorzy/' + w.id, 'Pracownik ' + w.name, 'Odznacz „Pracuje w firmie” – przydziały zostaną w historii.', 'Usuń osobę')}</div>` : ''}`,
     { submit: o ? 'Zapisz' : 'Dodaj osobę', wide: !!(a || x), onSubmit: async f => {
       const g = n => val(f, n), base = { name: g('name'), phone: g('phone'), email: g('email'), position: g('position') };
+      if (o && rates) await rates.save(w ? w.id : o.id);
       if (x && hr()) { await api('pracownicy/' + x.id, { updated_at: x.updated_at, position: base.position, hourly_rate: g('hourly_rate'), employment: g('employment'), hired_at: g('hired_at') || null, hr_notes: g('hr_notes') }, 'PATCH'); x.updated_at = undefined; }
       if (!o || w) {
         const b = { ...base, department_id: g('department_id'), is_monter: f.elements.is_monter.checked, is_serwisant: f.elements.is_serwisant.checked };
         if (w || made) { const r = await api('d1/instalatorzy/' + (w || made).id, w ? { ...b, is_active: f.elements.active.checked, updated_at: w.updated_at } : b, 'PATCH'); if (w && r && r.updated_at) w.updated_at = r.updated_at; }
         else made = await api('d1/instalatorzy', b);
+        if (!o && rates) await rates.save(made.id);
       }
       if (a) {
         const b = { full_name: base.name, phone: base.phone, email: base.email };
@@ -109,6 +112,7 @@
       }
       toast(o ? 'Zapisano.' : 'Osoba dodana.'); reload();
     } });
+    const rates = hr() ? window.MXT_ZAROBKI.ratesForm(box.querySelector('#e-st'), o ? (w ? w.id : o.id) : null) : null;
     let made = null;   // nieudane założenie konta (np. zajęty login) nie dodaje osoby drugi raz
     const on = (sel, ev, cb) => { const el = box.querySelector(sel); if (el) el.addEventListener(ev, cb); }, act = fn2 => () => fn2().catch(e => toast(e.message));
     on('#a-role', 'change', e => { box.querySelector('#a-role-help').textContent = help[e.target.value] || ''; });

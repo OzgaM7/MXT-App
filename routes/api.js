@@ -320,6 +320,7 @@ r.use('/d1', require('./erp/rozliczenia'));   // Rozliczenie projektów (finanse
 r.use('/d1', require('./erp/powierzony'));     // Magazyn materiału powierzonego (zleceniodawcy, podmagazyny projektów)
 r.use('/magazyn', require('./erp/magazyn'));
 r.use('/', require('./erp/pracownicy'));
+r.use('/', require('./erp/zarobki'));      // stawki za prace, Moje zarobki
 r.use('/', require('./erp/polisy'));
 r.use('/', require('./erp/czesci'));
 r.use('/', require('./erp/finanse').router);

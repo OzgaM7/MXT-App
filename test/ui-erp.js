@@ -471,6 +471,13 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.waitForSelector(card, { state: 'detached' });
     ok(true, 'administrator usuwa wniosek');
     // komunikator
+    // Zarobki: stawka w karcie osoby i zestawienie administratora
+    await p.goto(BASE + '/pracownicy'); await p.waitForSelector('[data-e]'); await p.click('#w-new'); await p.waitForSelector('#zr-m'); await p.fill('#w-n', '[T-UI] Stawka ' + tag); await p.fill('#zr-m', '4.5'); await p.selectOption('#zr-z', 'urzadzenie');
+    await p.click('#zr-add'); await p.fill('.za-row .za-n', 'Demontaż'); await p.fill('.za-row .za-s', '12'); await p.click('#modal-box [type=submit]'); await p.waitForSelector(`[data-e]:has-text("Stawka ${tag}")`);
+    await p.click(`[data-e]:has-text("Stawka ${tag}")`); await p.waitForSelector('#zr-d'); ok(await p.inputValue('#zr-m') === '4.5' && await p.inputValue('#zr-z') === 'urzadzenie' && await p.inputValue('.za-row .za-s') === '12', 'karta osoby: stawki zapisane przy dodawaniu osoby');
+    await p.goto(BASE + '/pracownicy?tab=zarobki'); await p.click(`[data-zo]:has-text("Stawka ${tag}")`); await p.click('#za-add'); await p.fill('#zj-n', 'Demontaż'); await p.fill('#zj-i', '3'); ok(await p.inputValue('#zj-s') === '12' && /36,00/.test(await p.textContent('#zj-k')), 'inna praca: stawka z konta i kwota');
+    await p.click('#modal-box [type=submit]'); await p.waitForSelector('[data-zed]'); ok(/36,00/.test(await p.textContent('.za-sum')), 'zarobki osoby: 3 × 12 zł');
+    { const wid = (await pool.query(`SELECT id FROM installers WHERE name = $1`, ['[T-UI] Stawka ' + tag])).rows[0].id; await pool.query(`DELETE FROM system_settings WHERE key = $1 OR (key LIKE 'zarobki.praca:%' AND value->>'osoba' = $2)`, ['stawki:' + wid, wid]); await pool.query('DELETE FROM installers WHERE id = $1', [wid]); }
     await w.goto(BASE + '/komunikacja'); await w.waitForSelector('#cz-q');
     await w.fill('#cz-q', 'tui.admin' + tag); await w.click(`[data-sel="z:${AD_ID}"]`); await w.waitForSelector('#cz-text');
     await w.fill('#cz-text', '[T-UI] Dzień dobry ' + tag); await w.click('#cz-form [type=submit]');

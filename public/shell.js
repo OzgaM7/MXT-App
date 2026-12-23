@@ -41,7 +41,7 @@
     zamowienia: '<path d="M3 4h2l2.4 11h11.2L21 8H6.3"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="17" cy="19.5" r="1.5"/>',
     produkty: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
     analityka: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', zakupy: '<path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
-    wyniki: '<path d="M3 20h18M5 16l4-5 4 3 6-8"/>', naleznosci: '<path d="M12 3v14M7 12l5 5 5-5"/><path d="M4 21h16"/>',
+    wyniki: '<path d="M3 20h18M5 16l4-5 4 3 6-8"/>', zarobki: '<path d="M4 7h15a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12v3"/><path d="M16.5 13.5h.01"/>', naleznosci: '<path d="M12 3v14M7 12l5 5 5-5"/><path d="M4 21h16"/>',
     zobowiazania: '<path d="M12 17V3M7 8l5-5 5 5"/><path d="M4 21h16"/>', przeplywy: '<path d="M4 8h13l-3-3M20 16H7l3 3"/>',
     zatwierdz: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>', wiedza: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
     ai: '<rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
@@ -58,7 +58,7 @@
   const D1 = '/dzial/podzielniki-i-montaze';
   const NAV = [
     ['', [['/start', 'Start', 'pulpit'], ['/zadania', 'Zadania', 'zadania'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/pomocnik', 'Asystent AI', 'ai'],
-      ['/moje-montaze', 'Moje montaże', 'harmonogram'], ['/moje-serwisy', 'Moje serwisy', 'serwisy'], ['/odczyty', 'Odczyty', 'odczyty']]],
+      ['/moje-montaze', 'Moje montaże', 'harmonogram'], ['/moje-serwisy', 'Moje serwisy', 'serwisy'], ['/moje-zarobki', 'Moje zarobki', 'zarobki'], ['/odczyty', 'Odczyty', 'odczyty']]],
     ['Działy', [[D1, 'Ciepłomierze i podzielniki', 'odczyty'], ['/dzial/sprzedaz-czesci-i-eksport', 'Części samochodowe', 'zamowienia'],
       ['/dzial/ubezpieczenia', 'Ubezpieczenia', 'polisy']]],
     ['Firma', [['/crm', 'Klienci', 'klienci'], ['/finanse', 'Finanse', 'wyniki'], ['/magazyn', 'Magazyn firmy', 'stany'], ['/pracownicy', 'Zespół', 'kartoteka'],
@@ -68,7 +68,7 @@
       ['/bezpieczenstwo', 'Ustawienia', 'admin', [['/bezpieczenstwo', 'Bezpieczeństwo'], ['/automatyzacje', 'Automatyzacje']]]]]
   ];
   // Pasek na dole telefonu: pierwsze pozycje, do których konto ma dostęp (po Start praca w terenie).
-  const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'], ['/pomocnik', 'Asystent', 'ai'],
+  const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'], ['/pomocnik', 'Asystent', 'ai'], ['/moje-zarobki', 'Zarobki', 'zarobki'],
     [D1 + '?tab=harmonogram', 'Harmonogram', 'harmonogram'], ['/odczyty', 'Odczyty', 'odczyty'], ['/magazyn', 'Magazyn', 'stany'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/crm', 'Klienci', 'klienci']];
 
   const office = () => (me().permissions || []).includes('departments.view');

@@ -57,13 +57,15 @@ setInterval(() => { const t = Date.now(); for (const [k, v] of tries) if (t - v.
 // Stały czas odpowiedzi przy nieistniejącym loginie (nie zdradza, które loginy istnieją).
 const DUMMY_HASH = bcrypt.hashSync('nieistniejace-konto', 12);
 
+// Funkcje pracownika powiązanego z kontem – z nich też wynikają uprawnienia (lib/rbac.js), więc musi je mieć każda odpowiedź z kontem.
+const FUNKCJE = `EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_monter) AS is_monter,
+       EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_serwisant) AS is_serwisant`;
 async function currentUser(req) {
   const token = req.cookies[COOKIE];
   if (!token || typeof token !== 'string' || token.length > 100) return null;
   const r = await pool.query(
     `SELECT u.id, u.login, u.role, u.extra_roles, u.full_name, u.must_change_password,
-       EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_monter) AS is_monter,
-       EXISTS (SELECT 1 FROM installers i WHERE i.user_id = u.id AND i.is_active AND i.is_serwisant) AS is_serwisant
+       ${FUNKCJE}
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now() AND u.is_active`, [sha(token)]);
   return r.rows[0] || null;
@@ -79,7 +81,7 @@ app.post('/api/login', async (req, res, next) => {
     const t = tries.get(key) || { n: 0, ts: Date.now() };
     if (t.n >= 10) return res.status(429).json({ error: 'Zbyt wiele nieudanych prób. Spróbuj ponownie za kilka minut.' });
 
-    const r = await pool.query('SELECT id, login, role, extra_roles, full_name, password_hash, must_change_password, is_active FROM users WHERE lower(login) = $1', [login]);
+    const r = await pool.query(`SELECT u.id, u.login, u.role, u.extra_roles, u.full_name, u.password_hash, u.must_change_password, u.is_active, ${FUNKCJE} FROM users u WHERE lower(u.login) = $1`, [login]);
     const u = r.rows[0];
     const ok = await bcrypt.compare(password, u ? u.password_hash : DUMMY_HASH);
     if (!u || !ok) {

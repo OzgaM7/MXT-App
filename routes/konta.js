@@ -153,6 +153,7 @@ r.delete('/:id', idParam, manage, wrap(async (req, res) => {
     if (t.id === req.user.id) throw bad(400, 'Nie możesz usunąć własnego konta.');
     const h = await userHistory(client, t.id);
     if (h.length) throw bad(409, `Konto ma historię w systemie (${h.map(([l, k]) => `${l}: ${k}`).join(', ')}) – nie można go usunąć. Wyłącz konto: pracownik nie zaloguje się, a jego wpisy zostaną.`);
+    await client.query('DELETE FROM system_settings WHERE key = $1', ['stawki:' + t.id]);
     await client.query('DELETE FROM users WHERE id = $1', [t.id]);   // sesje, powiadomienia i urządzenia push usuwają się kaskadowo
     await assertAdminLeft(client);
     await audit(req, 'konto.usuniecie', { resource: 'users', resourceId: t.id, details: { konto: t.login, rola: t.role }, client });

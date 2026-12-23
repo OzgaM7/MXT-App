@@ -9,6 +9,7 @@ const { requirePerm } = require('../lib/rbac');
 const { crewsOfUser } = require('../lib/scope');
 const { wrap, idParam, bad, UUID } = require('./_util');
 const M = require('../lib/montaz');
+const { plToday } = require('../lib/dzis');
 
 const r = express.Router();
 const field = requirePerm('field.own');
@@ -60,7 +61,7 @@ r.get('/montaze/:id', idParam, field, wrap(async (req, res) => {
   ]);
   delete x.crew_id; delete x.mine;
   res.json({ ...x, team: team.rows, devices: dev.rows.map(d => ({ ...d, type_label: DEV_LABEL[d.type] || d.type })),
-    buildings_total: M.totalOf(x), buildings: M.suggestions(x), progress: await M.list(pool, x.id, req.user.id), back_days: M.BACK_DAYS });
+    buildings_total: M.totalOf(x), buildings: M.suggestions(x), devices_required: await require('../lib/zarobki').perDevice(x.id, req.user.id, plToday()), progress: await M.list(pool, x.id, req.user.id), back_days: M.BACK_DAYS });
 }));
 
 // ---------- zakończenie montażu na budynku (montaż na osiedlu kończy się budynek po budynku) ----------
