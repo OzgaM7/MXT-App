@@ -153,11 +153,11 @@
   const WN_ST = { oczekuje: 'Oczekuje', zatwierdzona: 'Zaakceptowany', odrzucona: 'Odrzucony', wykonana: 'Wykonany', wycofana: 'Wycofany' };
   function approvalCard(a, { admin, mine }) {
     const M = META || { operations: {} }, op = M.operations[a.operation_type] || { label: a.operation_type };
-    const pilny = (a.payload || {}).priorytet === 'pilny';
+    const pilny = (a.payload || {}).priorytet === 'pilny', plan = a.operation_type === 'asystent.plan' && (a.payload || {}).plan_id;
     const acts = [];
     if (admin && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="ok" data-id="${a.id}">Akceptuj</button><button type="button" class="btn btn-secondary btn-sm" data-act="no" data-id="${a.id}">Odrzuć</button>`);
-    if ((mine || admin) && a.status === 'zatwierdzona' && a.operation_type !== 'wniosek') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="exec" data-id="${a.id}">Wykonaj</button>`);
-    if (mine && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="edit" data-id="${a.id}">Zmień</button>`);
+    if ((plan ? admin : mine || admin) && a.status === 'zatwierdzona' && a.operation_type !== 'wniosek') acts.push(`<button type="button" class="btn btn-primary btn-sm" data-act="exec" data-id="${a.id}">Wykonaj</button>`);
+    if (mine && a.status === 'oczekuje' && !plan) acts.push(`<button type="button" class="btn btn-secondary btn-sm" data-act="edit" data-id="${a.id}">Zmień</button>`);
     if (mine && !admin && a.status === 'oczekuje') acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-act="withdraw" data-id="${a.id}">Wycofaj</button>`);
     if (admin) acts.push(`<button type="button" class="btn btn-ghost btn-sm ap-del" data-act="del" data-id="${a.id}">Usuń</button>`);
     return `<article class="ap-card ap-${esc(a.status)}${pilny && a.status === 'oczekuje' ? ' ap-pilny' : ''}">
@@ -166,7 +166,7 @@
         ${a.amount != null ? `<div class="ap-amount">${esc(money(a.amount, a.currency))}</div>` : ''}
       </div>
       <h3 class="ap-title">${esc(a.title)}</h3>
-      ${a.description ? (a.requested_by_type === 'agent' ? `<div class="ap-desc ap-desc-ai">${pre(a.description)}</div>` : `<p class="ap-desc">${esc(a.description)}</p>`) : ''}
+      ${plan ? `<div class="ap-plan" data-ap-plan="${esc(plan)}"></div>` : a.description ? (a.requested_by_type === 'agent' ? `<div class="ap-desc ap-desc-ai">${pre(a.description)}</div>` : `<p class="ap-desc">${esc(a.description)}</p>`) : ''}
       <p class="ap-who muted small">${esc(a.requested_by_label || a.requested_by)}${a.requested_by_type === 'agent' ? ' (agent AI)' : ''} · ${esc(fdt(a.created_at))}${a.decided_at ? ` · decyzja: ${esc(a.decided_by_name || 'automatycznie')}, ${esc(fdt(a.decided_at))}` : ''}</p>
       ${a.decision_note ? `<div class="ap-note"><b>Odpowiedź:</b> ${esc(a.decision_note)}</div>` : ''}
       ${acts.length ? `<div class="ap-actions">${acts.join('')}</div>` : ''}
@@ -174,6 +174,7 @@
   }
 
   function bindApprovalActions(box, list, reload) {
+    box.querySelectorAll('[data-ap-plan]').forEach(e => window.MXT_PLAN.into(e, e.dataset.apPlan));
     box.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
       const a = list.find(x => x.id === b.dataset.id); if (!a) return;
       const act = b.dataset.act;
@@ -185,12 +186,13 @@
           <p class="muted small">Zgłosił(a): ${esc(a.requested_by_label || a.requested_by)}</p>
           ${field('f-note', 'Odpowiedź dla zgłaszającego' + (ok ? ' (opcjonalnie)' : ''), `<textarea id="f-note" name="note" rows="4" maxlength="2000"${ok ? '' : ' required'} placeholder="${ok ? 'np. Zgoda, proszę zamówić do piątku.' : 'Powód odrzucenia'}"></textarea>`)}`,
         { submit: ok ? 'Akceptuję' : 'Odrzucam', danger: !ok, onSubmit: async f => {
-          await api('approvals/' + a.id + '/decyzja', { decision: ok ? 'zatwierdz' : 'odrzuc', version: a.version, note: val(f, 'note') });
+          const r = await api('approvals/' + a.id + '/decyzja', { decision: ok ? 'zatwierdz' : 'odrzuc', version: a.version, note: val(f, 'note') });
+          if (r.plan) { toast(r.plan.stan === 'wykonany' ? 'Plan wykonany.' : 'Plan przerwany. Szczegóły są w zakładce „Rozpatrzone”.'); return reload(); }
           toast(ok ? 'Wniosek zaakceptowany – zgłaszający dostał odpowiedź.' : 'Wniosek odrzucony – zgłaszający dostał odpowiedź.'); reload();
         } });
       }
       if (act === 'exec') return modal('Wykonaj operację', `<p>Wykonać zatwierdzoną operację <b>${esc(a.title)}</b>?</p>`,
-        { submit: 'Wykonaj', onSubmit: async () => { await api('approvals/' + a.id + '/wykonaj', {}); toast('Operacja wykonana.'); reload(); } });
+        { submit: 'Wykonaj', onSubmit: async () => { const r = await api('approvals/' + a.id + '/wykonaj', {}); toast(r.plan && r.plan.stan !== 'wykonany' ? 'Plan znowu się przerwał. Szczegóły są na karcie.' : 'Operacja wykonana.'); reload(); } });
       if (act === 'withdraw') return modal('Wycofaj wniosek', `<p>Wycofać wniosek <b>${esc(a.title)}</b>?</p>`,
         { submit: 'Wycofaj', danger: true, onSubmit: async () => { await api('approvals/' + a.id + '/wycofaj', {}); toast('Wniosek wycofany.'); reload(); } });
       if (act === 'del') return modal('Usuń wniosek', `<p>Usunąć wniosek <b>${esc(a.title)}</b>? Tej operacji nie można cofnąć.</p>`,
@@ -221,7 +223,7 @@
     const SHOW = 6;
     body.innerHTML = `
       <form class="st-ask" id="st-ask"><label class="visually-hidden" for="st-q">Zapytaj Asystenta AI</label>${icon('ai', 'ic')}
-        <input id="st-q" name="q" maxlength="1000" autocomplete="off" placeholder="Zapytaj Asystenta AI…"><button type="submit" class="btn btn-secondary btn-sm">Zapytaj</button></form>
+        <input id="st-q" name="q" maxlength="1000" autocomplete="off" placeholder="Zapytaj albo wydaj polecenie Asystentowi AI…"><button type="submit" class="btn btn-secondary btn-sm">Wyślij</button></form>
       <div class="cols">
         <section class="panel"><div class="panel-head"><h2 class="panel-title">Wymaga uwagi</h2>${al.length ? `<span class="muted small">${al.length}</span>` : ''}</div>
           ${al.length ? `<ul class="att-list">${al.slice(0, SHOW).map(row).join('')}</ul>${al.length > SHOW ? `<details class="att-more"><summary>Pokaż pozostałe (${al.length - SHOW})</summary><ul class="att-list">${al.slice(SHOW).map(row).join('')}</ul></details>` : ''}`

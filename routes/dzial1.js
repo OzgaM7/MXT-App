@@ -22,7 +22,7 @@ const INST_ST = ['zaplanowany', 'w_toku', 'wykonany', 'odebrany', 'anulowany'];
 // rentowność: przychody − koszty (PLN) z Finance Intelligence
 const { PROFIT } = require('../lib/erp/profit');   // przychody z finansów, koszty z księgi kosztów (materiały, robocizna)
 const { plToday } = require('../lib/dzis');
-const dni = require('../lib/dni');
+const { rozloz, byAddress } = require('../lib/rozklad');
 const usun = require('../lib/usun');
 
 // ---------- budynki ----------
@@ -352,7 +352,6 @@ r.post('/montaze', use, wrap(async (req, res) => {
 // podglad: true – sam plan (bez zapisu). Terminy: kolejka od dnia startu, `dziennie` montaży na dzień, z pominięciem niedziel, świąt
 // i (domyślnie) sobót; montaż wielodniowy zachowuje liczbę dni roboczych. Podział „rowno”: każdy pracownik dostaje sąsiadujące adresy
 // i własną kolejkę. Kolizje z innymi montażami pracownika są pokazywane w podglądzie, ale nie blokują zapisu.
-const byAddress = new Intl.Collator('pl', { numeric: true, sensitivity: 'base' });
 r.post('/montaze/zbiorczo', use, wrap(async (req, res) => {
   const b = req.body || {};
   const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(v => V.uuid(v, 'Montaż', true)))];
@@ -380,27 +379,7 @@ r.post('/montaze/zbiorczo', use, wrap(async (req, res) => {
     const people = new Map((await client.query('SELECT id, name, is_active, user_id FROM installers')).rows.map(i => [i.id, i]));
     for (const w of wids) if (!people.has(w) || !people.get(w).is_active) throw bad(400, 'Nie znaleziono aktywnego pracownika.');
 
-    rows.sort(order === 'adres' ? (x, y) => byAddress.compare(x.sort_address, y.sort_address) || x.planned_date.localeCompare(y.planned_date)
-      : (x, y) => x.planned_date.localeCompare(y.planned_date) || byAddress.compare(x.sort_address, y.sort_address));
-    // Kolejki: jedna wspólna albo po jednej na pracownika (sąsiednie adresy razem).
-    const byWorker = split === 'rowno' && wids.length > 1;
-    const queues = byWorker ? wids.map((w, i) => ({ workers: [w], xs: rows.slice(Math.round(i * rows.length / wids.length), Math.round((i + 1) * rows.length / wids.length)) })) : [{ workers: wids, xs: rows }];
-    const plan = [];
-    for (const q of queues) {
-      let day = start ? dni.nextWorkday(start, sat) : null, used = 0;
-      for (const x of q.xs) {
-        const end0 = x.planned_end && x.planned_end > x.planned_date ? x.planned_end : x.planned_date;
-        const p = { x, date: x.planned_date, end: x.planned_end, workers: mode === 'bez_zmian' ? x.had : mode === 'dodaj' ? [...new Set([...x.had, ...q.workers])] : q.workers };
-        if (start) {
-          const len = end0 === x.planned_date ? 1 : Math.max(1, dni.workdaysBetween(x.planned_date, end0, sat));
-          const next = d => dni.nextWorkday(dni.addDays(d, 1), sat);
-          if (used && (len > 1 || used >= perDay)) { day = next(day); used = 0; }
-          p.date = day; p.end = len > 1 ? dni.addWorkdays(day, len, sat) : null;
-          if (len > 1) { day = next(p.end); used = 0; } else used++;
-        }
-        plan.push(p);
-      }
-    }
+    const plan = rozloz(rows, { start, perDay, sat, order, split, wids, mode });
     const all = [...new Set(plan.flatMap(p => p.workers))];
     const other = all.length ? (await client.query(`SELECT w.installer_id, x.number, x.planned_date AS a, greatest(x.planned_date, coalesce(x.planned_end, x.planned_date)) AS z FROM installation_workers w JOIN installations x ON x.id = w.installation_id
       WHERE w.installer_id = ANY($1::uuid[]) AND x.status IN ('zaplanowany','w_toku') AND NOT (x.id = ANY($2::uuid[]))`, [all, ids])).rows : [];

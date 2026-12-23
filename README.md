@@ -300,6 +300,18 @@ Zakładka **Asystent AI** (`/pomocnik`) jest dostępna dla każdego konta, a na 
 - **Prywatność:** rozmowa zostaje na urządzeniu pracownika i znika po wylogowaniu. Rejestr zdarzeń zapisuje koszt i liczbę pytań, bez treści.
 - **Limity:** 80 pytań na osobę na dobę i miesięczny limit kosztów (domyślnie 30 USD), który zmienia administrator pod rozmową. Wyłącznik bezpieczeństwa AI zatrzymuje też asystenta.
 
+### Asystent wykonuje polecenia (wersja 68)
+Krótkie polecenie albo zdjęcie, PDF lub Excel z harmonogramem, fakturą lub WZ → asystent przygotowuje plan, a człowiek go zatwierdza. Kod: `lib/asystent/`.
+- **`akcje.js`** – zamknięta lista działań (pole, uprawnienie, czy ważne). Nowe działanie dopisuje się tylko tutaj; test `test/asystent-plany.js` wymaga sprawdzenia każdego.
+- **`dane.js`** – źródła, które asystent czyta. **`dokumenty.js`** – załączniki i kroki budowane z zapisanego odczytu (model nie przepisuje adresów ani kwot).
+- **`plany.js`** – plan w `system_settings` (`asystent.plan:<id>`, 60 dni). Kroki to żądania do API MXT z sesją osoby, która zatwierdziła, więc obowiązują te same uprawnienia i rejestr zdarzeń.
+- **Kto zatwierdza:** zadania od razu (chyba że w rozmowie jest plik); reszta – autor polecenia; ważne (projekty, wpisy od 5 000 zł, usuwanie, e-mail do klienta, zakupy, ponad 30 montaży) – opiniuje Zarząd AI, decyduje administrator na karcie lub we Wnioskach.
+- **Poza zasięgiem:** konta, hasła, role, ustawienia AI i bezpieczeństwa, klucze, anonimizacja, ukryte moduły.
+- **Przerwany plan:** wykonane kroki się nie powtarzają. Gdy nie wiadomo, czy krok się zapisał, plan nie wykona się ponownie.
+
+### Komunikator i obecność (wersja 68)
+Wygląd komunikatora (lista rozmów, dymki, ptaszki odczytu, emoji). Kto jest online: `lib/obecnosc.js` (pamięć serwera, aktywność z ostatnich 90 s, bez zapisu w bazie), widoczne w Komunikatorze i w Zespole.
+
 ## Aplikacja na telefon i komputer
 
 MXT App instaluje się z przeglądarki (PWA): menu konta → „Aplikacja na telefon i komputer” (`/aplikacja`). Przycisk „Zainstaluj aplikację” jest też w górnym pasku, na telefonie nad treścią i pod logowaniem; znika po instalacji. Android, Windows i Mac mają przycisk „Zainstaluj aplikację”, iPhone instrukcję „Do ekranu początkowego”. Aktualizuje się sama po każdym wdrożeniu.

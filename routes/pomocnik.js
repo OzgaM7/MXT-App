@@ -4,7 +4,7 @@ const express = require('express');
 const { pool } = require('../db');
 const { audit } = require('../lib/audit');
 const { requirePerm, can } = require('../lib/rbac');
-const P = require('../lib/pomocnik');
+const P = require('../lib/pomocnik'), plany = require('../lib/asystent/plany');
 const { wrap, bad } = require('./_util');
 
 const r = express.Router();
@@ -12,14 +12,20 @@ const use = requirePerm('chat.use'), admin = requirePerm('ai.settings');
 const name = u => u.full_name || u.login;
 
 r.get('/', use, wrap(async (req, res) => {
-  const [st, to, mats] = await Promise.all([P.settings(), P.recipients(req.user.id), P.materials(req.user)]);
-  res.json({ enabled: st.enabled, recipients: to.map(name), materials: mats.length, ...(can(req.user, 'ai.settings') ? { admin: { limit_usd: Number(st.limit_usd), ...(await P.usage()) } } : {}) });
+  const [st, to, mats, pending] = await Promise.all([P.settings(), P.recipients(req.user.id), P.materials(req.user), plany.pending(req.user)]);
+  res.json({ enabled: st.enabled, recipients: to.map(name), materials: mats.length, pending, ...(can(req.user, 'ai.settings') ? { admin: { limit_usd: Number(st.limit_usd), ...(await P.usage()) } } : {}) });
 }));
 r.post('/', use, wrap(async (req, res) => {
   const b = req.body || {};
-  try { res.json(await P.ask(req, b.message, b.history)); }
+  try { res.json(await P.ask(req, b.message, b.history, b.files)); }
   catch (e) { if (!e.status) throw e; res.status(e.status).json({ error: e.message, can_forward: !!e.can_forward }); }
 }));
+// ---------- plany asystenta: podgląd, zatwierdzenie (wykonanie), odrzucenie ----------
+const one = async (req, p) => { const v = await plany.view(req.user, p); if (!v) throw bad(404, 'Nie znaleziono planu.'); return v; };
+r.get('/plany/:id', use, wrap(async (req, res) => { res.json(await one(req, await plany.get(req.params.id))); }));
+r.post('/plany/:id/zatwierdz', use, wrap(async (req, res) => { res.json(await one(req, await plany.approve(req, req.params.id))); }));
+r.post('/plany/:id/odrzuc', use, wrap(async (req, res) => { res.json(await one(req, await plany.reject(req, req.params.id, String((req.body || {}).note || '').slice(0, 1000)))); }));
+
 r.post('/przekaz', use, wrap(async (req, res) => {
   const q = String((req.body || {}).message || '').trim();
   if (!q) throw bad(400, 'Wpisz pytanie.');

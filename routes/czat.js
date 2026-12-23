@@ -12,6 +12,7 @@ const { audit } = require('../lib/audit');
 const { requirePerm, can, ROLES } = require('../lib/rbac');
 const { notify } = require('../lib/notify');
 const S = require('../lib/czat-szyfr');
+const presence = require('../lib/obecnosc');
 const { wrap, bad } = require('./_util');
 
 const r = express.Router();
@@ -41,7 +42,7 @@ async function room(id, userId, client = pool) {
   return x;
 }
 const members = async id => (await pool.query(`SELECT u.id, ${NAME} AS name, u.login, u.role, u.is_active, m.role AS member_role FROM chat_room_members m JOIN users u ON u.id = m.user_id
-  WHERE m.room_id = $1 ORDER BY m.role = 'wlasciciel' DESC, ${NAME}`, [id])).rows.map(x => ({ ...x, role_label: ROLES[x.role] || x.role }));
+  WHERE m.room_id = $1 ORDER BY m.role = 'wlasciciel' DESC, ${NAME}`, [id]).then(q => presence.mark(q.rows))).map(x => ({ ...x, role_label: ROLES[x.role] || x.role }));
 const unreadSql = `(SELECT count(*)::int FROM chat_messages x WHERE x.room_id = c.id AND x.sender_id <> $1
   AND x.created_at > coalesce((SELECT rr.last_read_at FROM chat_room_reads rr WHERE rr.room_id = c.id AND rr.user_id = $1), m0.joined_at, '-infinity'::timestamptz))`;
 
@@ -72,6 +73,7 @@ r.get('/', use, wrap(async (req, res) => {
       max(m.created_at) AS last_at,
       (SELECT body FROM chat_messages WHERE recipient_id IS NULL AND room_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 1) AS last_body
     FROM chat_messages m WHERE m.recipient_id IS NULL AND m.room_id IS NULL`, [me])).rows[0];
+  await presence.mark(people);
   await S.decRows(people, ['last_body']); await S.decRows(rooms, ['last_body']);
   res.json({
     me: { id: me }, can_broadcast: can(req.user, 'chat.broadcast'),
@@ -80,6 +82,9 @@ r.get('/', use, wrap(async (req, res) => {
     broadcasts: { n: b.n, unread: b.unread, last_at: b.last_at, last_body: b.last_body ? preview(await S.dec(b.last_body)) : null }
   });
 }));
+
+// Kto jest teraz w aplikacji (Zespół).
+r.get('/online', use, wrap(async (req, res) => res.json({ ids: presence.onlineIds() })));
 
 // Liczba nieprzeczytanych (znaczek w menu).
 r.get('/nieprzeczytane', use, wrap(async (req, res) => {
@@ -100,7 +105,8 @@ r.get('/z/:id', use, wrap(async (req, res) => {
   await pool.query('UPDATE chat_messages SET read_at = now() WHERE recipient_id = $1 AND sender_id = $2 AND read_at IS NULL', [me, p.id]);
   const q = await pool.query(`SELECT * FROM (SELECT id, sender_id, recipient_id, body, created_at, read_at FROM chat_messages
       WHERE (sender_id = $1 AND recipient_id = $2) OR (sender_id = $2 AND recipient_id = $1) ORDER BY created_at DESC, id DESC LIMIT 200) x ORDER BY created_at, id`, [me, p.id]);
-  res.json({ peer: { id: p.id, name: p.name, login: p.login, role_label: ROLES[p.role] || p.role, is_active: p.is_active }, messages: await S.decRows(q.rows) });
+  await presence.mark([p]);
+  res.json({ peer: { id: p.id, name: p.name, login: p.login, role_label: ROLES[p.role] || p.role, is_active: p.is_active, online: p.is_active && p.online, last_seen: p.last_seen }, messages: await S.decRows(q.rows) });
 }));
 
 r.post('/z/:id', use, wrap(async (req, res) => {

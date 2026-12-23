@@ -308,6 +308,10 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.goto(BASE + '/start'); await p.fill('#st-q', 'Pokaż moje zadania'); await p.click('#st-ask button'); await p.waitForSelector('.pm-a .cz-bubble');
     const an = await p.textContent('.pm-a .cz-bubble'); ok(/Do zrobienia/.test(an) && !/q=/.test(p.url()), `pytanie ze Start → odpowiedź asystenta (${an.slice(0, 80)}; ${p.url()})`);
     await p.reload(); await p.waitForSelector('.pm-a .cz-bubble'); ok((await p.$$('.cz-mine')).length === 1, 'po odświeżeniu rozmowa zostaje, pytanie nie wysyła się drugi raz');
+    await p.fill('#pm-text', 'dodaj klienta: [T-UI] Plan ' + tag); await p.click('#pm-form [type=submit]'); await p.waitForSelector('.pl [data-plok]');
+    ok(!(await pool.query(`SELECT 1 FROM customers WHERE name = $1`, ['[T-UI] Plan ' + tag])).rows.length, 'plan asystenta: przed zatwierdzeniem nic nie zapisano');
+    await p.click('.pl [data-plok]'); await p.waitForSelector('.pl-gotowe'); ok((await pool.query(`DELETE FROM customers WHERE name = $1`, ['[T-UI] Plan ' + tag])).rowCount === 1, 'plan asystenta: „Zatwierdź” zapisuje klienta');
+    await p.reload(); await p.waitForSelector('.pl-gotowe'); ok(!(await p.$('.pl [data-plok]')), 'po odświeżeniu karta pokazuje wykonany plan');
     await p.click('#pm-new'); await p.waitForSelector('.pm-hello'); ok(!(await p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('mxt-pomocnik:') && localStorage[k] !== '[]'))).length, 'nowa rozmowa usuwa poprzednią');
     await p.goto(BASE + '/aplikacja'); await p.waitForSelector('.app-steps'); ok(/iPhone/.test(await p.textContent('.mod-body')) && /Android/.test(await p.textContent('.mod-body')), 'strona instalacji aplikacji');
 

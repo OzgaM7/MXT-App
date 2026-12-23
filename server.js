@@ -15,8 +15,8 @@ app.disable('x-powered-by');
 app.set('trust proxy', +process.env.TRUST_PROXY || 0);
 // Załączniki PDF (Knowledge Base, materiały szkoleniowe) przesyłane jako base64 w JSON – większy limit tylko dla tych ścieżek.
 app.use(['/api/wiedza', '/api/szkolenia/admin'], express.json({ limit: '15mb' }));
-// Import montaży: arkusz Excel (do 5 MB) albo umowa / harmonogram PDF, skan lub zdjęcie (do 10 MB) – przesyłane jako base64.
-app.use(['/api/d1/import/excel', '/api/d1/import/dokument', '/api/faktury/odczyt', '/api/d1/mp/odczyt'], express.json({ limit: '16mb' }));
+// Import montaży: arkusz Excel (do 5 MB) albo umowa / harmonogram PDF, skan lub zdjęcie (do 10 MB) – przesyłane jako base64. Asystent AI: załączniki w rozmowie.
+app.use(['/api/d1/import/excel', '/api/d1/import/dokument', '/api/faktury/odczyt', '/api/d1/mp/odczyt', '/api/pomocnik'], express.json({ limit: '16mb' }));
 // Zdjęcia z telefonu (zmniejszone w przeglądarce) i protokół z podpisem w zleceniach serwisowych.
 app.use(['/api/serwisy/:id/zdjecia', '/api/serwisy/:id/protokol', '/api/moje/serwisy/:id/zdjecia', '/api/moje/serwisy/:id/protokol'], express.json({ limit: '4mb' }));
 // Asystent telefoniczny: rozmowa z pełną transkrypcją od bota.
@@ -44,6 +44,7 @@ app.use((req, res, next) => {
   next();
 });
 
+const presence = require('./lib/obecnosc');   // kto jest online (Komunikator, Zespół)
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
 const cookieOpts = () => ({
   httpOnly: true, sameSite: 'strict', path: '/',
@@ -119,6 +120,7 @@ app.post('/api/logout', async (req, res, next) => {
     const endpoint = String((req.body || {}).push_endpoint || '');
     const off = u && endpoint ? (await pool.query('DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint = $2', [u.id, endpoint])).rowCount : 0;
     if (token) await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha(String(token))]);
+    if (u) presence.leave(u.id);
     if (u) await audit({ user: u, ip: req.ip }, 'wylogowanie');
     res.clearCookie(COOKIE, { path: '/' });
     res.json({ ok: true, push: off > 0 });
@@ -171,6 +173,7 @@ app.use('/api', async (req, res, next) => {
     // Konto z hasłem startowym lub zresetowanym: dostęp do modułów dopiero po ustawieniu własnego hasła.
     if (u.must_change_password) return res.status(403).json({ error: 'Najpierw ustaw nowe hasło.', code: 'must_change_password' });
     req.user = { ...u, type: 'user' };
+    presence.touch(u.id);
     req.sessionHash = sha(String(req.cookies[COOKIE]));   // bieżąca sesja (np. odblokowanie strefy GHOST)
     next();
   } catch (e) { next(e); }

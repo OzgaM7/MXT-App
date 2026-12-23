@@ -67,7 +67,7 @@ const use = (name, input) => ({ content: [{ type: 'tool_use', id: 'tu_' + name, 
     eq((await pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE details::text LIKE '%kosztuje%'`)).rows[0].n, 0, 'rejestr bez treści pytań');
     // ręczne przekazanie
     r = await call(P, 'pomocnik/przekaz', ck.szef, { message: 'Pytanie szefa' }); eq(r.j.forwarded_to.join(), 'Osoba pawel', 'administrator pyta drugiego');
-    eq((await call(P, 'pomocnik/przekaz', ck.monter, { message: ' ' })).s, 400, 'puste pytanie odrzucone'); eq((await call(P, 'pomocnik', ck.monter, { message: 'x'.repeat(2001) })).s, 400, 'za długie pytanie odrzucone');
+    eq((await call(P, 'pomocnik/przekaz', ck.monter, { message: ' ' })).s, 400, 'puste pytanie odrzucone'); eq((await call(P, 'pomocnik', ck.monter, { message: 'x'.repeat(4001) })).s, 400, 'za długie pytanie odrzucone');
 
     // ---------- tryb rzeczywisty (atrapa API) ----------
     const inst = (await pool.query(`INSERT INTO installers (name, user_id, is_active) VALUES ('Osoba monter', $1, true) RETURNING id`, [id.monter])).rows[0].id;
@@ -76,7 +76,7 @@ const use = (name, input) => ({ content: [{ type: 'tool_use', id: 'tu_' + name, 
     script = [use('moje_sprawy', {}), say('Jutro: MOJ-OBIEKT.')];
     r = await call(P2, 'pomocnik', ck.monter, { message: 'Co mam jutro?', history: [{ role: 'assistant', text: 'odrzucone' }, { role: 'user', text: 'Cześć' }, { role: 'assistant', text: 'Dzień dobry' }] });
     eq(r.j.text, 'Jutro: MOJ-OBIEKT.', 'odpowiedź modelu'); const [q1, q2] = seen.slice(-2);
-    eq(q1.messages.map(m => m.role).join(), 'user,assistant,user', 'historia rozmowy zaczyna się od pracownika'); ok(!('temperature' in q1) && q1.tools.length === 3, 'trzy narzędzia, bez temperature');
+    eq(q1.messages.map(m => m.role).join(), 'user,assistant,user', 'historia rozmowy zaczyna się od pracownika'); ok(!('temperature' in q1) && q1.tools.length === 6, 'sześć narzędzi, bez temperature');
     const sys = q1.system.map(b => b.text).join('\n'); ok(/Plombowanie podzielnika/.test(sys) && !/Tajna procedura|Reklamacje klientów/.test(sys), 'lista materiałów wg uprawnień');
     ok(/Osoba pawel, Osoba szef/.test(sys) && !/Magazyn firmy/.test(sys) && /Moje montaże/.test(sys), 'opis aplikacji wg uprawnień');
     const res1 = JSON.stringify(q2.messages.at(-1)); ok(/MOJ-OBIEKT/.test(res1) && !/CUDZY-OBIEKT/.test(res1), 'tylko własne montaże');

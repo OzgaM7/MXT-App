@@ -35,6 +35,7 @@ r.get('/meta', requirePerm('departments.view'), wrap(async (req, res) => {
 }));
 
 // ---------- zadania ----------
+const plany = require('../lib/asystent/plany');   // rejestruje też obsługę decyzji o planach
 const TASK_STATUS = ['nowe', 'w_toku', 'zakonczone', 'anulowane'], PRIORITY = ['niski', 'normalny', 'wysoki', 'pilny'];
 function taskInput(b, partial) {
   const o = {};
@@ -142,6 +143,11 @@ r.post('/approvals/:id/wycofaj', idParam, requirePerm('approvals.request'), wrap
   res.json(await ops.withdraw(req.user, req.params.id, req));
 }));
 r.post('/approvals/:id/wykonaj', idParam, requirePerm('approvals.request'), wrap(async (req, res) => {
+  const ap = (await pool.query('SELECT operation_type, payload FROM approvals WHERE id = $1', [req.params.id])).rows[0];
+  if (ap && ap.operation_type === 'asystent.plan') {   // ponowienie po błędzie: te same zasady co „Zatwierdź” na karcie planu
+    if (!can(req.user, 'approvals.decide')) return res.status(403).json({ error: 'Plan wykonuje administrator.' });
+    return res.json({ plan: await plany.view(req.user, await plany.run(req, ap.payload.plan_id)) });
+  }
   res.json(await ops.execute(req.user, req.params.id, req));
 }));
 
@@ -160,6 +166,8 @@ r.post('/approvals/:id/decyzja', idParam, requirePerm('approvals.decide'), wrap(
   require('../lib/events').emit('operacja.decyzja', { tytul: a.title, typ: a.operation_type, status: a.status, administrator: req.user.login });
   // Odpowiedź dla zgłaszającego (decyzja i komentarz administratora).
   await require('../lib/wnioski').onDecision(a, req.user).catch(e => console.error('wniosek – powiadomienie:', e.message));
+  // Plan Asystenta AI: po zgodzie od razu się wykonuje (z uprawnieniami osoby, która zatwierdziła).
+  if (a.operation_type === 'asystent.plan' && a.status === 'zatwierdzona') return res.json({ ...a, plan: await plany.view(req.user, await plany.run(req, a.payload.plan_id)) });
   res.json(a);
 }));
 r.delete('/approvals/:id', idParam, requirePerm('approvals.decide'), wrap(async (req, res) => {

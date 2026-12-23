@@ -1,7 +1,7 @@
 // Service worker MXT: zapamiętuje pliki aplikacji, żeby działała jak zainstalowana (PWA), i pokazuje powiadomienia push.
 // Zapytania /api/* zawsze idą do serwera (bez cache).
 // Listę plików i skrót wersji wstawia serwer (lib/statyczne.js), więc każde wydanie ma własną, spójną pamięć.
-const CACHE = 'mxt-v67-__WERSJA__';
+const CACHE = 'mxt-v68-__WERSJA__';
 const SHELL = ['/', /*PLIKI*/, '/logo-app.png', '/logos/podzielniki.png', '/logos/ubezpieczenia.png', '/manifest.webmanifest', '/icons/mxt-app-192.png', '/icons/mxt-app-48.png'];
 
 self.addEventListener('install', e => {

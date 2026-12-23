@@ -35,7 +35,8 @@
   const FN = [['is_monter', 'Monter', 'przydział do montaży, „Moje montaże”'], ['is_serwisant', 'Serwisant', 'przydział do serwisów, „Moje serwisy”']];
   const hr = () => has('employees.manage'), adm = () => has('users.manage');
   async function kartoteka(body, reload, alive) {
-    const [ws, d, acc, M] = await Promise.all([api('d1/pracownicy-dzialu'), hr() ? api('pracownicy?od=' + st.od) : null, adm() ? api('konta') : [], U().meta()]);
+    const [ws, d, acc, M, live] = await Promise.all([api('d1/pracownicy-dzialu'), hr() ? api('pracownicy?od=' + st.od) : null, adm() ? api('konta') : [], U().meta(), api('czat/online').catch(() => ({ ids: [] }))]);
+    const online = new Set(live.ids.map(String)), nOn = online.size;
     if (!alive()) return;
     // Pracownik + jego konto; konto bez wpisu pracownika też jest na liście.
     const xOf = new Map((d ? d.rows : []).map(x => [x.id, x])), aOf = new Map(acc.map(a => [a.id, a])), used = new Set();
@@ -47,13 +48,13 @@
     const away = act.filter(o => o.x && o.x.nieobecnosc).length;
     const status = o => !o.on ? chip('off', o.x && !o.x.is_active ? 'konto wyłączone' : 'nieaktywny') : o.x && o.x.nieobecnosc ? chip('warn', `${ABS[o.x.nieobecnosc.kind]} do ${fd(o.x.nieobecnosc.date_to)}`)
       : o.a && o.a.must_change_password ? chip('warn', 'hasło tymczasowe') : d ? chip('ok', 'dostępny') : '';
-    body.innerHTML = `<p data-ws-sub>${act.length} ${act.length === 1 ? 'osoba' : act.length % 10 > 1 && act.length % 10 < 5 && (act.length % 100 < 10 || act.length % 100 > 20) ? 'osoby' : 'osób'}${away ? ` · dziś nieobecnych: ${away}` : ''}</p>
+    body.innerHTML = `<p data-ws-sub>${act.length} ${act.length === 1 ? 'osoba' : act.length % 10 > 1 && act.length % 10 < 5 && (act.length % 100 < 10 || act.length % 100 > 20) ? 'osoby' : 'osób'}${nOn ? ` · online: ${nOn}` : ''}${away ? ` · dziś nieobecnych: ${away}` : ''}</p>
       <div data-ws-actions hidden><button type="button" class="btn btn-primary" id="w-new">Dodaj osobę</button></div>
       ${off ? `<label class="toggle"><input type="checkbox" id="e-off"${st.wyl ? ' checked' : ''}> Pokaż nieaktywnych (${off})</label>` : ''}
       <section class="panel">${ctable(['Osoba', 'Funkcje', 'Kontakt', { t: 'Montaże', num: 1 }, ...(d ? [{ t: 'Serwisy', num: 1 }, { t: 'Godziny (30 dni)', num: 1 }] : []), { t: 'Sprzęt', num: 1 }, ...(d ? ['Dziś'] : [])], rows.map(o => { const w = o.w || {}, x = o.x || {}, login = x.login || w.user_login;
         const tel = w.phone || x.phone, mail = w.email || x.email, role = [x.role || w.user_role, ...(x.extra_roles || [])].filter(Boolean).map(r => roles[r] || r).join(' + ');
         return `<tr class="${o.on ? '' : 'row-off'}">
-        ${td('Osoba', `<button type="button" class="linkish" data-e="${esc(o.id)}"><b>${esc(o.name)}</b></button><div class="muted small">${esc([w.position || x.position, login ? `${login} (${role})` : 'bez konta'].filter(Boolean).join(' · '))}</div>`, 'td-wide')}
+        ${td('Osoba', `<button type="button" class="linkish" data-e="${esc(o.id)}"><b>${esc(o.name)}</b></button>${online.has(String(o.id)) ? '<span class="on-dot" role="img" aria-label="online w aplikacji" title="online w aplikacji"></span>' : ''}<div class="muted small">${esc([w.position || x.position, login ? `${login} (${role})` : 'bez konta'].filter(Boolean).join(' · '))}</div>`, 'td-wide')}
         ${td('Funkcje', FN.filter(([k]) => w[k]).map(([, l]) => chip('soon', l)).join(' ') || '<span class="muted">–</span>')}
         ${td('Kontakt', [tel && `<a href="tel:${esc(tel.replace(/[^\d+]/g, ''))}">${esc(tel)}</a>`, mail && `<a href="mailto:${esc(mail)}">${esc(mail)}</a>`].filter(Boolean).join('<br>') || '<span class="muted">–</span>', 'small')}
         ${td('Montaże', esc(w.upcoming || '–'), 'num')}${d ? td('Serwisy', esc(x.serwisy_otwarte || '–'), 'num') + td('Godziny', Number(x.godziny) ? esc(h(x.godziny)) : '–', 'num') : ''}

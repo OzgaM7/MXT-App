@@ -232,6 +232,9 @@ r.post('/excel', use, wrap(async (req, res) => {
   if (!b.zatwierdz) return res.json(a);
   const rows = a.rows.filter(o => o.status === 'ok');
   if (!rows.length) throw bad(400, 'Brak poprawnych wierszy do importu.');
+  // Projekt dla całej listy (montaże bez własnego kontraktu w arkuszu).
+  const projectId = V.uuid(b.project_id, 'Kontrakt');
+  if (projectId && !(await pool.query('SELECT 1 FROM projects WHERE id = $1 AND department_id = $2', [projectId, DEP])).rows[0]) throw bad(400, 'Nie znaleziono kontraktu.');
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -250,14 +253,14 @@ r.post('/excel', use, wrap(async (req, res) => {
       const number = await docs.nextNumber(client, 'MZ');
       const x = (await client.query(`INSERT INTO installations (number, project_id, building_id, crew_id, planned_date, planned_end, scope, devices_planned, materials, notes, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, number, crew_id, planned_date`,
-        [number, d.project ? d.project.id : null, building, d.crew ? d.crew.id : null, d.planned_date, d.planned_end || null, d.scope, d.devices_planned, JSON.stringify(d.materials), d.notes, req.user.id])).rows[0];
+        [number, d.project ? d.project.id : projectId, building, d.crew ? d.crew.id : null, d.planned_date, d.planned_end || null, d.scope, d.devices_planned, JSON.stringify(d.materials), d.notes, req.user.id])).rows[0];
       created.push({ ...x, building_name: d.name || d.address });
     }
     await audit(req, 'montaz.import_excel', { resource: 'installations', details: { plik: name, montaze: created.length, nowe_budynki: built.size,
       pominiete: a.summary.bledy + a.summary.duplikaty }, client });
     await notifyCrews(client, created);
     await client.query('COMMIT');
-    res.status(201).json({ utworzono: created.length, nowe_budynki: built.size, pominieto: a.summary.bledy + a.summary.duplikaty, numery: created.map(x => x.number) });
+    res.status(201).json({ utworzono: created.length, nowe_budynki: built.size, pominieto: a.summary.bledy + a.summary.duplikaty, numery: created.map(x => x.number), ids: created.map(x => x.id), project_id: projectId });
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 
@@ -353,7 +356,7 @@ r.post('/dokument/:id/zatwierdz', idParam, use, wrap(async (req, res) => {
       related_type: projectId ? 'project' : 'installation', related_id: projectId || (created[0] && created[0].id), userId: req.user.id });
     await docs.addVersion(client, doc.id, { content: { odczyt: imp.mode, dane: imp.extracted }, file: imp.file_pdf, fileName: imp.file_name.replace(/\.[a-z0-9]+$/i, '') + '.pdf',
       mime: 'application/pdf', note: 'Dokument źródłowy montażu', userId: req.user.id });
-    const result = { project_id: projectId, project_number: projectNumber, installations: created.map(x => x.number), document_id: doc.id };
+    const result = { project_id: projectId, project_number: projectNumber, installations: created.map(x => x.number), ids: created.map(x => x.id), document_id: doc.id };
     await client.query(`UPDATE doc_imports SET status = 'zatwierdzony', result = $2, confirmed_at = now() WHERE id = $1`, [imp.id, JSON.stringify(result)]);
     await audit(req, 'montaz.import_dokumentu', { resource: 'doc_imports', resourceId: imp.id, details: { plik: imp.file_name, kontrakt: projectNumber, montaze: result.installations }, client });
     await notifyCrews(client, created);
@@ -363,3 +366,5 @@ r.post('/dokument/:id/zatwierdz', idParam, use, wrap(async (req, res) => {
 }));
 
 module.exports = r;
+module.exports.analyse = analyse;   // podgląd arkusza dla Asystenta AI (lib/asystent)
+module.exports.sheetRows = sheetRows;
