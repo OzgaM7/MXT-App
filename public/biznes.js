@@ -11,8 +11,8 @@
   const DEP = { 'podzielniki-i-montaze': 'Ciepłomierze i podzielniki', 'sprzedaz-czesci-i-eksport': 'Części samochodowe', ubezpieczenia: 'Ubezpieczenia' };
   const PROJ_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
   const SRV_ST = { nowe: 'Nowe', oczekuje: 'Do przydzielenia', przypisane: 'Przydzielone', zaplanowane: 'Zaplanowane', w_realizacji: 'W realizacji', ponowna_wizyta: 'Ponowna wizyta',
-    wykonane: 'Wykonane', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
-  const INST_LBL = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany', anulowany: 'Anulowany' };
+    wykonane: 'Zakończone', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
+  const INST_LBL = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Zakończony', odebrany: 'Odebrany', anulowany: 'Anulowany' };
   const OFFER_ST = { szkic: 'Szkic', do_akceptacji: 'Czeka na akceptację', wyslana: 'Wysłana', przyjeta: 'Przyjęta przez klienta', odrzucona: 'Odrzucona przez klienta', anulowana: 'Anulowana' };
   const CPL_ST = { zgloszona: 'Zgłoszona', w_analizie: 'W analizie', w_naprawie: 'W naprawie', rozwiazana: 'Rozwiązana', odrzucona: 'Odrzucona' };
   const CHAN = { email: 'E-mail', telefon: 'Telefon', spotkanie: 'Spotkanie', notatka: 'Notatka', system: 'System' };

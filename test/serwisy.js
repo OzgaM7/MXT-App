@@ -120,7 +120,9 @@ const day = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.ge
     eq((await call(`moje/serwisy/${o1.id}/protokol`, { czynnosci: 'Wymiana', podpis: 'data:image/png;base64,' + png.toString('base64') }, s1.c)).s, 400, 'podpis wymaga nazwiska');
     r = await call(`moje/serwisy/${o1.id}/protokol`, { czynnosci: 'Wymieniono baterię i plombę podzielnika, sprawdzono odczyt.', uzyte: 'Bateria 3,6 V – 1 szt.', uwagi: 'Lokator obecny',
       potwierdzajacy: 'Anna Kowalska', podpis: 'data:image/png;base64,' + png.toString('base64') }, s1.c);
-    eq(r.s, 201); eq(r.j.status, 'wykonane'); ok(/^PS\//.test(r.j.number), 'numer protokołu PS/…');
+    eq(r.s, 201); eq(r.j.status, 'wykonane'); eq(r.j.protokol.stan, 'czeka', 'protokół czeka na decyzję'); eq((await call(`moje/serwisy/${o1.id}/protokol`, null, s1.c)).s, 404, 'przed decyzją nie ma protokołu');
+    r = await call(`protokoly/serwis/${o1.id}/decyzja`, { generuj: true }, A); eq(r.s, 200); ok(/^PS\//.test(r.j.number), 'numer protokołu PS/…');
+    { const v = JSON.parse((await pool.query(`SELECT v.content FROM service_orders o JOIN document_versions v ON v.document_id = o.protocol_document_id WHERE o.id = $1`, [o1.id])).rows[0].content); ok(['Wymieniono baterię', 'Bateria 3,6', 'Lokator obecny', 'Anna Kowalska'].every(q => JSON.stringify(v).includes(q)), 'treść z formularza serwisanta'); }
     r = await call(`moje/serwisy/${o1.id}/protokol`, null, s1.c); eq(r.s, 200); ok((await r.buf()).subarray(0, 5).toString() === '%PDF-', 'protokół PDF');
     const doc = (await pool.query(`SELECT d.kind, d.department_id, v.file_size FROM service_orders o JOIN documents d ON d.id = o.protocol_document_id
       JOIN document_versions v ON v.document_id = d.id WHERE o.id = $1`, [o1.id])).rows[0];
@@ -155,7 +157,7 @@ const day = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.ge
     ok((await notes(s1.id, 'serwis.zmiana_terminu')).some(n => n.related_id === o3.id), 'zmiana terminu wizyty → powiadomienie');
     await call(`moje/serwisy/${o3.id}/status`, { status: 'w_realizacji' }, s1.c);
     await call(`moje/serwisy/${o3.id}/protokol`, { czynnosci: 'Kontrola' }, s1.c);
-    r = await call(`serwisy/${o3.id}/do-poprawy`, { powod: 'Uzupełnij numer podzielnika' }, A); eq(r.j.status, 'w_realizacji', 'cofnięcie do poprawy');
+    r = await call(`serwisy/${o3.id}/do-poprawy`, { powod: 'Uzupełnij numer podzielnika' }, A); eq(r.j.status, 'w_realizacji', 'cofnięcie do poprawy'); eq((await pool.query(`SELECT count(*)::int n FROM notifications WHERE kind = 'protokol.decyzja' AND related_id = $1`, [o3.id])).rows[0].n, 0, 'poprawka: pytanie o protokół znika'); eq((await call(`protokoly/serwis/${o3.id}/decyzja`, { generuj: true }, A)).s, 409);
     ok((await notes(s1.id, 'serwis.do_poprawy')).length === 1, 'serwisant wie o poprawce');
 
     // ---------- zlecenie z reklamacji ----------

@@ -438,6 +438,7 @@ r.delete('/montaze/:id/budynki/:bid', idParam, use, wrap(async (req, res) => {
     if (!x) throw bad(404, 'Nie znaleziono montażu.');
     const out = await M.undoBuilding(client, req, x, req.params.bid, { own: false });
     await client.query('COMMIT');
+    if (out.status !== 'wykonany') await require('../lib/protokol').after('montaz', x.id, req.user.id, false);
     res.json(out);
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
@@ -493,6 +494,7 @@ r.patch('/montaze/:id', idParam, use, wrap(async (req, res) => {
       await notifyCrew(client, x.crew_id, x, 'montaz.zmiana_terminu', `Zmiana terminu montażu ${x.number}`);
     }
     await client.query('COMMIT');
+    if (x.status !== old.status) await require('../lib/protokol').after('montaz', x.id, req.user.id, x.status === 'wykonany');
     res.json(x);
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
@@ -513,7 +515,7 @@ async function installationHistory(c, x) {
   const out = Object.entries(r).filter(([, n]) => n > 0);
   if (x.protocol_document_id) out.push(['protokół odbioru', 1]);
   if (x.settled_at) out.push(['rozliczenie', 1]);
-  if (['wykonany', 'odebrany'].includes(x.status)) out.push(['status „' + ({ wykonany: 'Wykonany', odebrany: 'Odebrany' })[x.status] + '”', 1]);
+  if (['wykonany', 'odebrany'].includes(x.status)) out.push(['status „' + ({ wykonany: 'Zakończony', odebrany: 'Odebrany' })[x.status] + '”', 1]);
   return out;
 }
 r.get('/montaze/:id/powiazania', idParam, use, wrap(async (req, res) => {
@@ -575,20 +577,18 @@ r.post('/montaze/:id/protokol', idParam, use, wrap(async (req, res) => {
       FROM installations x LEFT JOIN buildings b ON b.id = x.building_id LEFT JOIN customers cx ON cx.id = x.customer_id
       LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN crews cr ON cr.id = x.crew_id WHERE x.id = $1 FOR UPDATE OF x`, [req.params.id])).rows[0];
     if (!x) throw bad(404, 'Nie znaleziono montażu.');
-    if (!['wykonany', 'odebrany'].includes(x.status)) throw bad(409, 'Protokół odbioru generuje się dla montażu w stanie „wykonany”.');
-    // Ten sam dokument co protokół utworzony przy zakończeniu montażu (jeden numer na zlecenie) – odbiór dopisuje wersję.
-    const P = require('../lib/protokol'), prev = (await client.query(`SELECT id, title FROM documents WHERE id = $1 OR (kind = 'protokol' AND related_type = 'installation' AND related_id = $2) ORDER BY (id = $1) DESC NULLS LAST, created_at LIMIT 1`, [x.protocol_document_id, x.id])).rows[0];
-    const number = prev ? P.numberOf(prev.title) : await docs.nextNumber(client, 'PO');
-    const docId = prev ? prev.id : (await docs.createDocument(client, { kind: 'protokol', title: `Protokół odbioru ${number}`, department_id: DEP, related_type: 'installation', related_id: x.id, userId: req.user.id })).id;
-    await client.query(`UPDATE installations SET status = 'odebrany', protocol_document_id = $2, accepted_by = $3, accepted_at = now(), updated_at = now() WHERE id = $1`, [x.id, docId, accepted]);
-    const data = await P.build(client, 'montaz', x.id);
-    data.uwagi = V.str(b.notes, 2000) || data.uwagi;
-    const file = await pdf.workProtocol({ ...data, tytul: 'Protokół odbioru', number });
-    const v = await docs.addVersion(client, docId, { content: P.contentOf(data), file, fileName: number.replace(/\//g, '-') + '.pdf', mime: 'application/pdf', note: 'Protokół odbioru', userId: req.user.id });
-    await audit(req, 'montaz.protokol_odbioru', { resource: 'installations', resourceId: x.id, details: { protokol: number, wersja: v, urzadzenia: data.urzadzenia.length }, client });
+    if (!['wykonany', 'odebrany'].includes(x.status)) throw bad(409, 'Protokół odbioru generuje się dla montażu w stanie „Zakończony”.');
+    // Odbiór zapisuje się zawsze. Dokument (jeden numer na zlecenie) powstaje od razu, gdy odbiera administrator albo protokół był już zatwierdzony;
+    // w innym razie czeka na decyzję administratora, a po wcześniejszym „nie” pytanie wraca.
+    const P = require('../lib/protokol'), notes = V.str(b.notes, 2000), was = (await P.state(client, x.id)).stan, go = was === 'tak' || can(req.user, 'employees.manage');
+    await client.query(`UPDATE installations SET status = 'odebrany', accepted_by = $2, accepted_at = now(), updated_at = now() WHERE id = $1`, [x.id, accepted]);
+    if (notes) await P.setting(client, P.DRAFT + x.id, { uwagi: notes });
+    const p = go ? await P.approve(client, 'montaz', x.id, req.user.id, 'Protokół odbioru') : { id: null, number: '', version: null };
+    await audit(req, 'montaz.odbior', { resource: 'installations', resourceId: x.id, details: { numer: x.number, odebral: accepted, ...(p.number ? { protokol: p.number, wersja: p.version } : {}) }, client });
     await client.query('COMMIT');
-    require('../lib/events').emit('montaz.odebrany', { numer: x.number, budynek: x.building_name, protokol: number });
-    res.status(201).json({ document_id: docId, version: v, number });
+    require('../lib/events').emit('montaz.odebrany', { numer: x.number, budynek: x.building_name, protokol: p.number });
+    if (!go) await P.after('montaz', x.id, req.user.id, was === 'nie');
+    res.status(201).json({ document_id: p.id, version: p.version, number: p.number, stan: go ? 'tak' : 'czeka' });
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 

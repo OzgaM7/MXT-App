@@ -27,9 +27,9 @@
   }
   const tiles = d => `<section class="kpis za-k">${Object.entries(TYP).map(([k, l]) => { const s = d.sumy[k]; return `<div class="kpi kpi-neutral"><span class="muted small">prace: ${esc(s.prace)}</span><span class="kpi-v">${esc(pln(s.kwota))}</span><span class="kpi-l">${l}</span></div>`; }).join('')}</section>`;
   // admin: przyciski poprawiania innych prac; pracownik może wycofać zgłoszenie przed potwierdzeniem.
-  function monthHtml(d, admin) {
+  function monthHtml(d, admin, q) {
     const { td, ctable } = U(), noRate = [...new Set(d.pozycje.filter(x => x.brak === 'stawka').map(x => TYP[x.typ].toLowerCase()))], noDev = d.pozycje.filter(x => x.brak === 'urzadzenia').length;
-    return `<section class="panel za-sum"><span class="muted">Razem</span><b>${esc(pln(d.razem))}</b>${d.czeka ? `<span class="muted small">czeka na potwierdzenie: ${esc(pln(d.czeka))}</span>` : ''}</section>
+    return `<section class="panel za-sum">${q ? `<span class="za-t"><span class="muted small">Dzisiaj</span><b>${esc(pln(q.dzis.kwota))}</b></span>` : ''}<span class="za-t"><span class="muted small">${q ? 'W tym miesiącu' : 'Razem'}</span><b>${esc(pln(d.razem))}</b></span>${d.czeka ? `<span class="muted small">czeka na potwierdzenie: ${esc(pln(d.czeka))}</span>` : ''}</section>
       ${tiles(d)}
       ${noRate.length ? `<p class="notice notice-off">Bez stawki: <b>${esc(noRate.join(', '))}</b>. Te prace nie są doliczone. ${admin ? 'Uzupełnij stawkę w karcie osoby albo w zadaniu.' : 'Stawkę ustala administrator.'}</p>` : ''}
       ${noDev ? `<p class="notice notice-off">Bez liczby urządzeń: <b>${esc(noDev)}</b>. ${admin ? 'Stawka jest za urządzenie, więc te budynki nie są doliczone.' : 'W „Moje montaże” cofnij zgłoszenie budynku i dodaj je ponownie z liczbą urządzeń.'}</p>` : ''}
@@ -38,6 +38,15 @@
         ${td('Szczegóły', esc([x.numer, x.opis].filter(Boolean).join(' · ') || '–') + (x.z.length || x.uwaga ? `<div class="muted small">${esc([x.z.length ? 'razem z: ' + x.z.join(', ') : '', x.uwaga].filter(Boolean).join(' · '))}</div>` : ''))}
         ${td('Ilość × stawka', calc(x), 'num')}${td('Kwota', x.kwota == null ? '–' : esc(pln(x.kwota)), 'num')}
         ${td('', (x.protokol ? `<a class="btn btn-ghost btn-sm" href="/api/protokoly/${esc(x.protokol)}/pdf" target="_blank" rel="noopener">Protokół</a>` : '') + (x.zadanie ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-ztask="${esc(x.id)}">Edytuj</button>` : '') : x.typ !== 'inne' ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zkto="${esc(x.id)}">Kto wykonał</button>` : '') : admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zed="${esc(x.id)}">${x.czeka ? 'Sprawdź' : 'Edytuj'}</button>` : x.czeka ? `<button type="button" class="btn btn-ghost btn-sm" data-zdel="${esc(x.id)}">Wycofaj</button>` : ''), 'td-actions')}</tr>`), 'Brak wykonanych prac w tym miesiącu.')}</section>`;
+  }
+
+  // Dziś i w tym miesiącu: pasek na ekranach pracownika. stripHtml rezerwuje miejsce, strip wpisuje kwoty (bez zasięgu pasek znika).
+  const tile = (l, v) => `<span class="za-t"><span class="muted small">${l}</span><b>${esc(pln(v.kwota))}</b><span class="muted small">prace: ${esc(v.prace)}</span></span>`;
+  const stripHtml = off => off || !U().has('earnings.own') ? '' : '<button type="button" class="za-strip" id="za-strip" aria-label="Moje zarobki"><span class="za-t"><span class="muted small">Dzisiaj</span><b>…</b></span><span class="za-t"><span class="muted small">W tym miesiącu</span><b>…</b></span></button>';
+  async function strip(root) {
+    const el = root.querySelector('#za-strip'); if (!el) return;
+    el.addEventListener('click', () => U().go('/moje-zarobki'));
+    try { const d = await api('zarobki/moje/skrot'); el.innerHTML = tile('Dzisiaj', d.dzis) + tile('W tym miesiącu', d.miesiac); } catch (e) { el.remove(); }
   }
 
   // Kto wykonał pracę: przydzieleni są zaznaczeni, resztę dodaje się z rozwijanej listy. Ten sam wybór w „Moje montaże”, protokole serwisu i Zarobkach.
@@ -75,10 +84,10 @@
   // ---------- pracownik ----------
   async function mine(root, path, alive) {
     const body = U().frame(root, path, 'Moje zarobki', 'Wykonane prace × Twoja stawka.', '<button type="button" class="btn btn-secondary" id="za-new">Zgłoś inną pracę</button>');
-    const reload = () => U().render(path, root), d = await api('zarobki/moje?miesiac=' + cur());
+    const reload = () => U().render(path, root), now = cur() === U().today().slice(0, 7), [d, q] = await Promise.all([api('zarobki/moje?miesiac=' + cur()), now ? api('zarobki/moje/skrot') : null]);
     if (!alive()) return;
     const s = d.stawki || {}, own = [s.montaz && `montaż ${pln(s.montaz.kwota)} za ${s.montaz.za === 'urzadzenie' ? 'urządzenie' : 'budynek'}`, s.serwis != null && `serwis ${pln(s.serwis)}`, s.odczyt != null && `odczyt ${pln(s.odczyt)}`, ...(s.inne || []).map(x => `${x.nazwa} ${pln(x.stawka)}`)].filter(Boolean);
-    body.innerHTML = `${monthBar()}${monthHtml(d, false)}<p class="muted small">${own.length ? 'Twoje stawki: ' + esc(own.join(' · ')) + '.' : 'Nie masz jeszcze ustalonych stawek.'} Kwoty są wyliczeniem z aplikacji, a nie paskiem wypłaty.</p>`;
+    body.innerHTML = `${monthBar()}${monthHtml(d, false, q)}<p class="muted small">${own.length ? 'Twoje stawki: ' + esc(own.join(' · ')) + '.' : 'Nie masz jeszcze ustalonych stawek.'} Kwoty są wyliczeniem z aplikacji, a nie paskiem wypłaty.</p>`;
     bindMonth(body, reload);
     root.querySelector('#za-new').addEventListener('click', () => jobForm({ title: 'Zgłoś inną pracę', inne: s.inne || [], submit: 'Zgłoś', minDay: U().dayPlus(-d.back_days), note: 'Praca doliczy się do zarobków, gdy potwierdzi ją administrator.',
       send: async b => { await api('zarobki/moje/prace', b); toast('Zgłoszono do potwierdzenia.'); st.m = b.data.slice(0, 7); reload(); } }));
@@ -154,6 +163,6 @@
     } };
   }
 
-  window.MXT_ZAROBKI = { team, ratesForm, whoHtml, whoRead };
+  window.MXT_ZAROBKI = { team, ratesForm, whoHtml, whoRead, strip, stripHtml };
   window.MXT_MODULES.register('/moje-zarobki', { title: 'Moje zarobki', perm: 'earnings.own', render: mine });
 })();

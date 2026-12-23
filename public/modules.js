@@ -230,7 +230,7 @@
         <section class="panel"><div class="panel-head"><h2 class="panel-title">Wymaga uwagi</h2>${al.length ? `<span class="muted small">${al.length}</span>` : ''}</div>
           ${al.length ? `<ul class="att-list">${al.slice(0, SHOW).map(row).join('')}</ul>${al.length > SHOW ? `<details class="att-more"><summary>Pokaż pozostałe (${al.length - SHOW})</summary><ul class="att-list">${al.slice(SHOW).map(row).join('')}</ul></details>` : ''}`
             : '<p class="empty-inline">Nic pilnego. Wszystko pod kontrolą.</p>'}</section>
-        <div class="stack-col">
+        <div class="stack-col" id="st-side">
           ${pend ? `<section class="panel"><div class="panel-head"><h2 class="panel-title">${d.admin ? 'Do decyzji' : 'Moje wnioski'}</h2><button type="button" class="linkish" data-go="/akceptacje">Wszystkie</button></div><ul class="att-list">${pend}</ul></section>` : ''}
           <section class="panel"><div class="panel-head"><h2 class="panel-title">Moje zadania</h2><button type="button" class="linkish" data-go="/zadania">Wszystkie</button></div>
             ${d.tasks.length ? `<div class="task-list">${d.tasks.map(taskRow).join('')}</div>` : '<p class="empty-inline">Nie masz otwartych zadań.</p>'}</section>
@@ -241,6 +241,7 @@
     body.querySelector('#st-ask').addEventListener('submit', e => { e.preventDefault(); const v = body.querySelector('#st-q').value.trim(); go('/pomocnik' + (v ? '?q=' + encodeURIComponent(v) : '')); });
     body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
     bindTaskRows(body, d.tasks, reload);
+    window.MXT_PROTOKOL.pending(body.querySelector('#st-side'), reload, alive).catch(() => {});
   }
 
   // ---------- Zadania ----------
@@ -274,7 +275,7 @@
       ${t.people ? Z.whoHtml(t.people, 'Kto wykonał') : ''}`,
     { submit: 'Zakończ zlecenie', onSubmit: async f => {
       const r = await api('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: val(f, 'ilosc'), wykonano: val(f, 'wykonano'), wykonano_dnia: val(f, 'dzien'), ...(t.people ? { kto: Z.whoRead(f) } : {}) }, 'PATCH');
-      if (!window.MXT_PROTOKOL.done(r.protokol)) toast('Zlecenie zakończone.');
+      if (!window.MXT_PROTOKOL.done(r.protokol, '', after || undefined)) toast('Zlecenie zakończone.');
       if (after) after();
     } });
   }
@@ -285,7 +286,7 @@
       ${t.description ? `<p class="pre-wrap">${esc(t.description)}</p>` : ''}
       <dl class="kv">${p ? `<dt>Rodzaj</dt><dd>${esc(RODZAJ[p.typ])}</dd><dt>Ilość</dt><dd>${esc(String(p.ilosc).replace('.', ','))}</dd>${p.stawka != null ? `<dt>Stawka</dt><dd>${esc(money(p.stawka))}</dd>` : ''}${p.klient ? `<dt>Zlecający</dt><dd>${esc(firm(p.klient))}</dd>` : ''}${p.miejsce ? `<dt>Miejsce</dt><dd>${esc(p.miejsce)}</dd>` : ''}` : ''}
         <dt>Termin</dt><dd>${esc(fd(t.due_date))}</dd><dt>Zlecenie od</dt><dd>${esc(t.created_by_name || '–')}</dd></dl>
-      ${open ? `<div class="card-actions">${t.status === 'nowe' ? '<button type="button" class="btn btn-secondary" id="tv-go">Rozpocznij</button>' : ''}<button type="button" class="btn btn-primary" id="tv-end">${p ? 'Zakończ zlecenie' : 'Zakończ zadanie'}</button></div>` : p && t.status === 'zakonczone' ? `<div class="card-actions"><a class="btn btn-primary" href="${window.MXT_PROTOKOL.pdf('zadanie', t.id)}" target="_blank" rel="noopener">Protokół PDF</a></div>` : ''}`);
+      ${open ? `<div class="card-actions">${t.status === 'nowe' ? '<button type="button" class="btn btn-secondary" id="tv-go">Rozpocznij</button>' : ''}<button type="button" class="btn btn-primary" id="tv-end">${p ? 'Zakończ zlecenie' : 'Zakończ zadanie'}</button></div>` : p && t.status === 'zakonczone' ? `<div class="card-actions">${window.MXT_PROTOKOL.status('zadanie', t.id, t.protokol_stan)}</div>` : ''}`);
     const put = async status => { try { await api('tasks/' + t.id, { status }, 'PATCH'); toast('Status zmieniony.'); document.getElementById('modal').hidden = true; after(); } catch (e) { toast(e.message); } };
     const a = box.querySelector('#tv-go'), b = box.querySelector('#tv-end');
     if (a) a.addEventListener('click', () => put('w_toku'));
@@ -320,7 +321,7 @@
         <div class="field-row">${field('t-kl', 'Zlecający', `<select id="t-kl" name="praca_klient"><option value="">– wybierz –</option>${cust.map(c => `<option value="${esc(c.id)}"${p && p.klient_id === c.id ? ' selected' : ''}>${esc(firm(c.name))}</option>`).join('')}</select>`)}
         ${field('t-mi', 'Miejsce', `<input id="t-mi" name="praca_miejsce" maxlength="300" autocomplete="off" placeholder="adres" value="${esc(p ? p.miejsce : '')}">`)}
         ${pays ? field('t-pr', 'Przychód ze zlecenia (zł)', `<input id="t-pr" name="praca_przychod" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p && p.przychod != null ? p.przychod : '')}">`) : ''}</div>
-        ${done ? field('t-wy', 'Co zostało zrobione', `<textarea id="t-wy" name="wykonano" rows="2" maxlength="4000">${esc(p.wykonano)}</textarea>`) + `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('zadanie', t.id)}" target="_blank" rel="noopener">Protokół PDF</a>` : ''}${full && full.people ? window.MXT_ZAROBKI.whoHtml(full.people, 'Kto wykonał') : ''}</div>
+        ${done ? field('t-wy', 'Co zostało zrobione', `<textarea id="t-wy" name="wykonano" rows="2" maxlength="4000">${esc(p.wykonano)}</textarea>`) + window.MXT_PROTOKOL.status('zadanie', t.id, t.protokol_stan, 'btn-secondary btn-sm') : ''}${full && full.people ? window.MXT_ZAROBKI.whoHtml(full.people, 'Kto wykonał') : ''}</div>
       ${field('t-desc', 'Opis', `<textarea id="t-desc" name="description" rows="3">${esc(t ? t.description : '')}</textarea>`)}
       <div class="field-row">
         ${field('t-dep', 'Dział', `<select id="t-dep" name="department_id">${deps}</select>`)}
@@ -390,6 +391,8 @@
       <section class="panel">${list.length ? `<div class="task-list">${list.map(taskRow).join('')}</div>` : '<p class="empty-inline">Brak zadań w tym widoku.' + (boss ? ' Dodaj pierwsze zadanie przyciskiem „Nowe zadanie”.' : '') + '</p>'}</section>`;
     body.querySelectorAll('[data-scope]').forEach(b => b.addEventListener('click', () => { taskFilter.scope = b.dataset.scope; taskFilter.limit = ''; reload(); }));
     if (boss) body.querySelector('#tk-dep').addEventListener('change', e => { taskFilter.department = e.target.value; taskFilter.limit = ''; reload(); });
+    // Pracownik: ile zarobione dziś i w tym miesiącu.
+    if (!boss) { body.insertAdjacentHTML('afterbegin', window.MXT_ZAROBKI.stripHtml()); window.MXT_ZAROBKI.strip(body); }
     bindTaskRows(body, list, reload);
     moreBar(body, list, n => { taskFilter.limit = n; reload(); });
     // Link z powiadomienia: /zadania?z=<id> otwiera zadanie (w razie potrzeby w widoku „Wszystkie”).

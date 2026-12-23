@@ -6,7 +6,7 @@ const { pool } = require('../db');
 const { audit } = require('../lib/audit');
 const { requirePerm } = require('../lib/rbac');
 const S = require('../lib/service');
-const Z = require('../lib/zarobki');
+const Z = require('../lib/zarobki'), P = require('../lib/protokol');
 const { wrap, idParam, V, bad, sendPdf, checkFresh } = require('./_util');
 const usun = require('../lib/usun');
 const { notify } = require('../lib/notify');
@@ -47,7 +47,7 @@ async function card(id, { forTech = false } = {}) {
   const extra = forTech ? {} : {
     complaint: o.complaint_id ? (await pool.query('SELECT id, number, title, status FROM complaints WHERE id = $1', [o.complaint_id])).rows[0] || null : null
   };
-  return { ...o, events: ev.rows, photos: ph.rows, ...extra };
+  return { ...o, protokol_stan: ['wykonane', 'zatwierdzone', 'rozliczone', 'zamkniete'].includes(o.status) ? (await P.state(pool, id)).stan : null, events: ev.rows, photos: ph.rows, ...extra };
 }
 const strOpt = (v, max) => v === undefined ? undefined : V.str(v, max);
 
@@ -251,12 +251,14 @@ office.post('/:id/termin', idParam, manage, wrap(async (req, res) => {
 // Biuro: cofnięcie wykonanego zlecenia do poprawy (np. niepełny protokół).
 office.post('/:id/do-poprawy', idParam, manage, wrap(async (req, res) => {
   const note = V.str((req.body || {}).powod, 1000, true, 'Powód');
-  res.json(await withOrder(req, req.params.id, null, async (client, o) => {
-    if (o.status !== 'wykonane') throw bad(409, 'Do poprawy cofa się zlecenie w stanie „Wykonane”.');
+  const out = await withOrder(req, req.params.id, null, async (client, o) => {
+    if (o.status !== 'wykonane') throw bad(409, 'Do poprawy cofa się zlecenie w stanie „Zakończone”.');
     const x = await S.setStatus(client, o, 'w_realizacji', { userId: req.user.id, note, extra: { completed_at: null } });
     await S.toTech(client, x, 'serwis.do_poprawy', `Do poprawy: serwis ${o.number}`, note);
     return x;
-  }));
+  });
+  await P.after('serwis', req.params.id, req.user.id, false);
+  res.json(out);
 }));
 office.post('/:id/zatwierdz', idParam, approve, wrap(async (req, res) => {
   res.json(await withOrder(req, req.params.id, null, async (client, o) => {
@@ -268,14 +270,16 @@ office.post('/:id/zatwierdz', idParam, approve, wrap(async (req, res) => {
 }));
 office.post('/:id/anuluj', idParam, manage, wrap(async (req, res) => {
   const reason = V.str((req.body || {}).powod, 500, true, 'Powód anulowania');
-  res.json(await withOrder(req, req.params.id, null, async (client, o) => {
+  const out = await withOrder(req, req.params.id, null, async (client, o) => {
     if (['zatwierdzone', 'rozliczone', 'zamkniete', 'anulowane'].includes(o.status)) throw bad(409, 'Zlecenie jest już zamknięte.');
     const x = await S.setStatus(client, o, 'anulowane', { userId: req.user.id, note: reason, extra: { cancel_reason: reason } });
     await require('../lib/erp/stock').releaseFor(client, 'service_order', o.id);
     await S.toTech(client, o, 'serwis.anulowanie', `Anulowano serwis ${o.number}`, `${S.where(o)} · ${reason}`);
     await audit(req, 'serwis.anulowanie', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, powod: reason }, client });
     return x;
-  }));
+  });
+  await P.after('serwis', req.params.id, req.user.id, false);
+  res.json(out);
 }));
 
 // =================== wspólne: notatki, zdjęcia, protokół (biuro i serwisant) ===================
@@ -302,13 +306,12 @@ function shared(router, guard, scopeOf) {
     res.end(p.data);
   }));
   router.post('/:id/protokol', idParam, guard, wrap(async (req, res) => {
-    const out = await withOrder(req, req.params.id, scopeOf(req), async (client, o) => {
-      const who = await Z.setWho(client, o.id, (req.body || {}).kto);   // przed protokołem: wykonawcy są na wydruku
-      const r = await S.protocol(client, o, req.body, req.user);
-      await audit(req, 'serwis.protokol', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, protokol: r.number, wersja: r.version, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) }, client });
-      return r;
+    const x = await withOrder(req, req.params.id, scopeOf(req), async (client, o) => {
+      const who = await Z.setWho(client, o.id, (req.body || {}).kto), done = await S.protocol(client, o, req.body, req.user);
+      await audit(req, 'serwis.zakonczenie', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) }, client });
+      return done;
     });
-    res.status(201).json({ document_id: out.document_id, number: out.number, version: out.version, status: out.order.status });
+    res.status(201).json({ status: x.status, protokol: await P.after('serwis', x.id, req.user.id) });
   }));
 }
 shared(office, manage, () => null);
@@ -345,7 +348,7 @@ own.post('/:id/status', idParam, tech, wrap(async (req, res) => {
 }));
 own.get('/:id/protokol', idParam, tech, wrap(async (req, res) => {
   const o = (await pool.query('SELECT number, assigned_to, protocol_document_id FROM service_orders WHERE id = $1', [req.params.id])).rows[0];
-  if (!o || o.assigned_to !== req.user.id || !o.protocol_document_id) throw bad(404, 'Nie znaleziono protokołu.');
+  if (!o || o.assigned_to !== req.user.id || !o.protocol_document_id || (await P.state(pool, req.params.id)).stan !== 'tak') throw bad(404, 'Nie znaleziono protokołu.');
   const v = await require('../lib/docs').getVersion(o.protocol_document_id);
   sendPdf(res, v.file_data, v.file_name || 'protokol.pdf', req.query.pobierz !== '1');
 }));

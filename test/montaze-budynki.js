@@ -95,7 +95,7 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
     r = await call(`moje/montaze/${X.id}/budynki`, { building: 'Leśna 7', work_date: day(0), devices_count: 30 }, MA.c);
     ok(r.s === 201 && r.j.done === 3 && r.j.status === 'wykonany', 'wszystkie budynki: montaż „Wykonany”');
     const nK = (await call('powiadomienia?nowe=1', null, K.c)).j.filter(n => n.kind === 'montaz.wykonany' && n.title.includes(X.number));
-    ok(nK.length === 1 && /protokół odbioru/i.test(nK[0].body) && nK[0].link.includes('m=' + X.id), 'kierownik dostał powiadomienie „do odbioru”');
+    ok(nK.length === 1 && /zakończony – do odbioru/.test(nK[0].title) && nK[0].link.includes('m=' + X.id), 'kierownik dostał powiadomienie „do odbioru”');
     ok((await call('powiadomienia?nowe=1', null, MA.c)).j.every(n => n.kind !== 'montaz.wykonany'), 'monter nie dostaje powiadomienia biura');
     r = await call('moje/montaze', null, MA.c); ok(!r.j.some(x => x.id === X.id), '„Do zrobienia”: wykonany montaż znika z listy');
     r = await call('moje/montaze?zakres=wszystkie', null, MA.c); ok(r.j.some(x => x.id === X.id && x.status === 'wykonany'), '„Ostatnie 90 dni”: wykonany montaż widoczny');

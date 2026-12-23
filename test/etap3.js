@@ -55,7 +55,8 @@ const PDF_MIN = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').t
     eq((await call('d1/urzadzenia?q=' + sn, null, K)).j.length, 3, 'wyszukiwanie po numerze seryjnym');
     eq((await call(`d1/montaze/${mz.id}/protokol`, { accepted_by: 'Anna Nowak' }, U)).s, 409, 'protokół tylko po wykonaniu');
     eq((await call(`d1/montaze/${mz.id}`, { status: 'wykonany' }, U, 'PATCH')).s, 200);
-    r = await call(`d1/montaze/${mz.id}/protokol`, { accepted_by: 'Anna Nowak' }, U); eq(r.s, 201); ok(/^PO\//.test(r.j.number), 'numer protokołu');
+    r = await call(`d1/montaze/${mz.id}/protokol`, { accepted_by: 'Anna Nowak' }, U); eq(r.s, 201); ok(r.j.stan === 'czeka' && !r.j.number, 'odbiór przez biuro: protokół czeka na administratora');
+    r = await call(`protokoly/montaz/${mz.id}/decyzja`, { generuj: true }, A); eq(r.s, 200); ok(/^PO\//.test(r.j.number), 'numer protokołu'); r.j.document_id = (await call('protokoly/montaz/' + mz.id, null, K)).j.dokument_id;
     let f = await pdfOf(`dokumenty/${r.j.document_id}/plik`, K); eq(f.s, 200); ok(f.pdf && f.size > 5000, 'protokół odbioru PDF'); eq(f.type, 'application/pdf');
     eq((await call(`d1/montaze/${mz.id}`, null, U)).j.status, 'odebrany');
     // reklamacja po numerze seryjnym

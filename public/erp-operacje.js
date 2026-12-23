@@ -10,7 +10,7 @@
   const DEP = 'podzielniki-i-montaze', D1 = '/dzial/' + DEP;
   const TYPES = { montaz: 'Montaż', serwis: 'Serwis', odczyt: 'Odczyt' };
   const ST = { nowe: 'Nowe', do_przydzielenia: 'Do przydzielenia', przydzielone: 'Przydzielone', zaplanowane: 'Zaplanowane', w_realizacji: 'W realizacji',
-    wykonane: 'Wykonane', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
+    wykonane: 'Zakończone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
   const ST_CLS = { nowe: 'warn', do_przydzielenia: 'warn', przydzielone: 'w_toku', zaplanowane: 'w_toku', w_realizacji: 'w_toku', wykonane: 'ok', rozliczone: 'zatwierdzona', zamkniete: 'off', anulowane: 'off' };
   const TYPE_CLS = { montaz: 'lvl2', serwis: 'soon', odczyt: 'lvl1' };
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };

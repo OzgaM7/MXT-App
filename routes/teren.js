@@ -62,7 +62,7 @@ r.get('/montaze/:id', idParam, field, wrap(async (req, res) => {
   ]);
   const ids = await Z.teamOf(x.id);
   delete x.crew_id; delete x.mine;
-  res.json({ ...x, team: team.rows, devices: dev.rows.map(d => ({ ...d, type_label: DEV_LABEL[d.type] || d.type })),
+  res.json({ ...x, protokol_stan: ['wykonany', 'odebrany'].includes(x.status) ? (await P.state(pool, x.id)).stan : null, team: team.rows, devices: dev.rows.map(d => ({ ...d, type_label: DEV_LABEL[d.type] || d.type })),
     buildings_total: M.totalOf(x), buildings: M.suggestions(x), people: await Z.crew(ids.length ? ids : [req.user.id]), devices_required: await Z.perDevice([...ids, req.user.id], plToday()), progress: await M.list(pool, x.id, req.user.id), back_days: M.BACK_DAYS });
 }));
 
@@ -93,7 +93,9 @@ r.post('/montaze/:id/zakoncz', idParam, field, wrap(async (req, res) => {
 }));
 r.delete('/montaze/:id/budynki/:bid', idParam, field, wrap(async (req, res) => {
   if (!UUID.test(req.params.bid)) throw bad(404, 'Nie znaleziono wpisu.');
-  res.json(await tx(async c => M.undoBuilding(c, req, await lockMine(c, req), req.params.bid, { own: true })));
+  const out = await tx(async c => M.undoBuilding(c, req, await lockMine(c, req), req.params.bid, { own: true }));
+  if (out.status !== 'wykonany') await P.after('montaz', req.params.id, req.user.id, false);
+  res.json(out);
 }));
 
 module.exports = r;

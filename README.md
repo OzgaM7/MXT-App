@@ -51,7 +51,11 @@ założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN
 
 - **Zbiorcze planowanie montaży:** Harmonogram → „Zaznacz” albo „Zaplanuj ponownie” przy zaległych. Wybór pracowników, podział na wszystkich razem albo po równo,
   rozkład na dni robocze (`lib/dni.js`: weekendy i święta, Wigilia od 2025), podgląd przed zapisem, jedno powiadomienie na osobę. API: `POST /api/d1/montaze/zbiorczo`.
-- **Protokoły** (dział Ciepłomierze i podzielniki, ostatnia zakładka): po „Zakończ zlecenie” – montaż, serwis, odczyt i zadanie z rodzajem – protokół PDF z logo działu powstaje sam.
+- **Protokoły** (dział Ciepłomierze i podzielniki, ostatnia zakładka): po „Zakończ zlecenie” – montaż, serwis, odczyt i zadanie z rodzajem – zlecenie jest „Zakończone”, a wszyscy administratorzy dostają pytanie „Wygenerować protokół?”.
+  Wystarczy jedna odpowiedź (Start, Protokoły, karta z powiadomienia): „Tak” tworzy PDF z logo działu i numer, „Nie” zostawia zlecenie bez protokołu (można zmienić przyciskiem „Wygeneruj jednak”). U pozostałych powiadomienie zmienia się na wynik i jest przeczytane.
+  Ponowne zakończenie pyta jeszcze raz, numer zostaje. Odbiór zapisany przez administratora generuje protokół od razu. Zarobki liczą się od zakończenia przez pracownika, niezależnie od tej decyzji (`protokol.decyzja:<id>` w `system_settings`).
+- **Zarobione dziś i w tym miesiącu:** pasek u pracownika nad „Moje montaże”, „Moje serwisy” i „Zadania” oraz na górze „Moich zarobków”.
+- **Protokoły – numery i kwoty:**
   Numery: PO montaż, PS serwis, PW odczyt i zadanie; jedno zlecenie ma jeden numer. Pełny protokół (stawki, przychód, koszty, wynik) widzi tylko administrator, biuro i klient dostają wersję bez kwot,
   pracownik – z własnym wynagrodzeniem. Przychód: wpisy w Finansach przypisane do zlecenia, a gdy ich nie ma – kwota wpisana w zadaniu albo w karcie protokołu. Reguły: `lib/protokol.js`.
 - **Moje montaże bez internetu:** lista i karty najbliższych montaży zostają w telefonie; „Zakończ budynek” bez zasięgu czeka w kolejce i wysyła się samo
@@ -252,7 +256,7 @@ Osobny proces, niezależny od dużych montaży. Migracja `db/011_d1_serwisy.sql`
   - widzi wyłącznie zlecenia przypisane do niego; cudze zlecenie zwraca 404 i trafia do rejestru;
   - lista „Do zrobienia” / „Wykonane”, karta z adresem (nawigacja), telefonem klienta, opisem i historią;
   - ustala termin wizyty, rozpoczyna pracę, zgłasza ponowną wizytę (z powodem), dodaje zdjęcia z aparatu (zmniejszane w telefonie do 1600 px) i notatki;
-  - kończy zlecenie **protokołem serwisowym**: czynności, użyte części, uwagi, osoba potwierdzająca i **podpis palcem na ekranie** → PDF (numer PS/rok/nr) w dokumentach działu.
+  - kończy zlecenie **protokołem serwisowym**: czynności, użyte części, uwagi, osoba potwierdzająca i **podpis palcem na ekranie** ; PDF (numer PS/rok/nr) powstaje po decyzji administratora.
 - **Powiadomienia** (dzwonek, push, opcjonalnie e-mail): serwisant – przydział, przekazanie, zmiana terminu, anulowanie, pilne, do poprawy, termin realizacji jutro/dziś, po terminie; kierownik i administrator – przypomnienia o terminie przydziału (3 dni i 1 dzień przed, w dniu terminu, po terminie i po kolejnych 7 dniach), ponowna wizyta, zlecenie do zatwierdzenia, po terminie realizacji.
   Przypomnienia sprawdza harmonogram co 5 minut (`SERVICE_REMINDERS_MS`); klucze deduplikacji gwarantują, że to samo przypomnienie nie przyjdzie dwa razy. Ustawienia (dni przydziału, dni przypomnień) w `system_settings` → `service`.
 - **Eksport do Excela:** zestawienie serwisów z terminami, informacją „przydział w terminie”, flagami i liczbą zdjęć.

@@ -14,7 +14,7 @@
   const OLD = { rozliczenia: 'projekty', rozliczenie: 'projekty', kontrakty: 'projekty' };
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
   const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
-  const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany (protokół)', anulowany: 'Anulowany' };
+  const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Zakończony', odebrany: 'Odebrany', anulowany: 'Anulowany' };
   let tab = 'harmonogram', S = null;
   const st = { eqQ: '', eqW: '' };   // filtry listy sprzętu
   // Przycisk eksportu do Excela (te same filtry co na ekranie); tylko dla ról z uprawnieniem export.xlsx.
@@ -39,6 +39,7 @@
       if (srv) U().wsBadge(root, 'serwisy', srv.nieprzypisane, srv.po_terminie_przydzialu ? 'danger' : 'warn');
       if (odc) U().wsBadge(root, 'odczyty', odc.po_terminie, 'danger');
     }).catch(() => {});
+    if (U().has('employees.manage')) api('protokoly?stan=czeka').then(l => { if (alive()) U().wsBadge(root, 'protokoly', l.length, 'warn'); }).catch(() => {});
     const panel = document.createElement('div'); panel.className = 'mod-body';
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
@@ -275,15 +276,15 @@
     const d = await api('d1/montaze/' + x.id);
     const bs = d.progress || [], reported = bs.reduce((s, b) => s + (b.devices_count || 0), 0), dev = Math.max(d.devices.length, reported);
     const who = (d.workers || []).map(w => w.name).join(', ') || d.crew_name;
-    modal('Protokół odbioru – ' + x.number, `<p>${esc(d.building_name)}${d.address && d.address !== d.building_name ? ', ' + esc(d.address) : ''} · wykonali: ${esc(who || '–')} · urządzeń: <b>${esc(dev)}</b>${d.devices_planned ? ' z ' + esc(d.devices_planned) + ' planowanych' : ''}</p>
+    modal('Odbiór montażu ' + x.number, `<p>${esc(d.building_name)}${d.address && d.address !== d.building_name ? ', ' + esc(d.address) : ''} · wykonali: ${esc(who || '–')} · urządzeń: <b>${esc(dev)}</b>${d.devices_planned ? ' z ' + esc(d.devices_planned) + ' planowanych' : ''}</p>
       ${bs.length ? `<p class="muted small">W protokole będzie wykaz zakończonych budynków (${esc(bs.length)} z ${esc(Math.max(d.buildings_total || 0, bs.length))}) z dniem i liczbą urządzeń.</p>` : ''}
       ${dev < d.devices_planned ? '<p class="notice">Urządzeń jest mniej niż planowano. Dodaj brakujące numery seryjne w zakładce Urządzenia albo wpisz powód w uwagach.</p>' : ''}
       ${field('p-acc', 'Odbierający (przedstawiciel wspólnoty / zarządcy)', `<input id="p-acc" name="accepted_by" required maxlength="200" value="${esc(d.accepted_by || '')}">`)}
       ${field('p-notes', 'Uwagi do protokołu', `<textarea id="p-notes" name="notes" rows="3">${esc(d.notes || '')}</textarea>`)}
-      <p class="muted small">Protokół PDF zostanie zapisany jako dokument z wersjami, a montaż oznaczony jako odebrany.</p>`,
-    { submit: 'Generuj protokół PDF', onSubmit: async f => {
+      <p class="muted small">Montaż będzie „Odebrany”.${U().has('employees.manage') ? ' Protokół PDF powstanie od razu.' : ' Jeśli protokołu jeszcze nie ma, zdecyduje o nim administrator.'}</p>`,
+    { submit: 'Zapisz odbiór', onSubmit: async f => {
       const r = await api('d1/montaze/' + x.id + '/protokol', { accepted_by: val(f, 'accepted_by'), notes: val(f, 'notes') });
-      toast('Protokół ' + r.number + ' (wersja ' + r.version + ') gotowy – link „Protokół PDF” przy montażu.'); reload();
+      toast(r.stan === 'tak' ? 'Odbiór zapisany. Protokół ' + r.number + ' (wersja ' + r.version + ') gotowy.' : 'Odbiór zapisany. Administrator zdecyduje o protokole.'); reload();
     } });
   }
   // Harmonogram (widok uproszczony): lista montaży po dniach albo kalendarz miesiąca; nad listą cztery filtry
@@ -343,8 +344,8 @@
   const whoText = x => wks(x).length ? wks(x).map(w => w.name).join(', ') : x.crew_name || '';
   const ic = (k, c) => U().icon(k, c);
   const cursor = () => hst.kursor || todayL();
-  const ST_CHIP = { zaplanowany: ['neutral', 'Zaplanowany'], w_toku: ['w_toku', 'W toku'], wykonany: ['warn', 'Do protokołu'], odebrany: ['ok', 'Odebrany'], anulowany: ['off', 'Anulowany'] };
-  const FILTERS = [['nadchodzace', 'Nadchodzące'], ['bez', 'Bez pracowników'], ['protokol', 'Do protokołu'], ['wszystkie', 'Wszystkie']];
+  const ST_CHIP = { zaplanowany: ['neutral', 'Zaplanowany'], w_toku: ['w_toku', 'W toku'], wykonany: ['ok', 'Zakończony'], odebrany: ['ok', 'Odebrany'], anulowany: ['off', 'Anulowany'] };
+  const FILTERS = [['nadchodzace', 'Nadchodzące'], ['bez', 'Bez pracowników'], ['protokol', 'Do odbioru'], ['wszystkie', 'Wszystkie']];
   const pick = {
     nadchodzace: x => ACTIVE.includes(x.status),
     bez: x => ACTIVE.includes(x.status) && !assigned(x),
@@ -359,7 +360,7 @@
       : x.crew_id ? `<span class="crew-chip"><span class="crew-av" aria-hidden="true">${esc(initials(x.crew_name))}</span><span>${esc(x.crew_name)}</span></span>`
       : canAssign ? `<button type="button" class="hm-assign" data-iw="${x.id}">${ic('plus', 'ic ic-sm')}Przydziel</button>` : '<span class="muted">–</span>';
     const [tone, label] = ST_CHIP[x.status] || ['neutral', x.status];
-    const st = x.status === 'wykonany' ? `<button type="button" class="hs-proto" data-ip="${x.id}">Protokół odbioru</button>`
+    const st = x.status === 'wykonany' ? `<button type="button" class="hs-proto" data-ip="${x.id}">Zapisz odbiór</button>`
       : x.status === 'odebrany' && x.protocol_document_id ? `${chip('ok', 'Odebrany')} ${B().pdfLink('/api/dokumenty/' + x.protocol_document_id + '/plik', 'PDF')}`
       : late ? chip('deny', 'Po terminie') : chip(tone, label);
     // Postęp z telefonu montera: „zakończone 3/14 bud.”, przed pierwszym zgłoszeniem – sama liczba budynków.
@@ -386,7 +387,7 @@
   // Lista po dniach. Montaż trwający dziś – pod „Dziś”; nadchodzące rosnąco; „Wszystkie” – od najnowszych.
   function listHtml(xs) {
     if (!xs.length) return `<p class="hs-empty">${{ nadchodzace: 'Brak zaplanowanych montaży. Dodaj pierwszy przyciskiem „Dodaj montaż”.', bez: 'Wszystkie montaże mają przydzielonych pracowników.',
-      protokol: 'Nic nie czeka na protokół odbioru.', wszystkie: 'Brak montaży.' }[hst.filtr]}</p>`;
+      protokol: 'Nic nie czeka na odbiór.', wszystkie: 'Brak montaży.' }[hst.filtr]}</p>`;
     const t = todayL(), groups = new Map(), late = [];
     for (const x of xs) {
       const [a, b] = span(x);

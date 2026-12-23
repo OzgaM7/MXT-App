@@ -1154,4 +1154,9 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 .za-kto summary { cursor: pointer; font-size: 13.5px; font-weight: 500; padding: 6px 0; } .za-kto { flex-direction: column; gap: 6px; } .za-kto .toggle { display: flex; padding: 4px 0; }
 #t-calc { margin: 8px 0 12px; }
 /* Protokoły: rozliczenie zlecenia w karcie */
+.za-t { display: grid; gap: 1px; text-align: left; } .za-t b { font-variant-numeric: tabular-nums; }
+.panel.za-sum { gap: 8px 36px; }
+.za-strip { display: grid; grid-template-columns: 1fr 1fr; width: 100%; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--surface); color: inherit; font: inherit; cursor: pointer; } .za-strip b { font-size: 20px; letter-spacing: -.02em; } .za-strip .za-t + .za-t { padding-left: 16px; border-left: 1px solid var(--line); }
+.pt-ask { display: flex; flex-wrap: wrap; gap: 8px; }
+.pt-wait { list-style: none; margin: 0; padding: 0; } .pt-wait li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--line); } .pt-wait li:first-child { border-top: 0; } .pt-wait .linkish { display: grid; gap: 2px; flex: 1 1 220px; min-width: 0; text-align: left; white-space: normal; }
 .pt-sum { list-style: none; margin: 0 0 10px; padding: 0; } .pt-sum li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } .pt-sum b { white-space: nowrap; font-variant-numeric: tabular-nums; } .pt-sum .pt-total { border-bottom: 0; font-weight: 600; }

@@ -199,7 +199,7 @@ r.get('/:id', idParam, use, wrap(async (req, res) => {
   const s = (await pool.query(LIST + ' WHERE s.id = $2', [st.remind_days, req.params.id])).rows[0];
   if (!s) throw bad(404, 'Nie znaleziono obiektu.');
   const [h, dev] = await Promise.all([
-    pool.query(`SELECT x.*, coalesce(du.full_name, du.login) AS done_by_name, coalesce(cu.full_name, cu.login) AS cancelled_by_name FROM readings x
+    pool.query(`SELECT x.*, CASE WHEN x.cancelled_at IS NULL THEN ${require('../lib/protokol').STAN('x.id')} END AS protokol_stan, coalesce(du.full_name, du.login) AS done_by_name, coalesce(cu.full_name, cu.login) AS cancelled_by_name FROM readings x
       LEFT JOIN users du ON du.id = x.done_by LEFT JOIN users cu ON cu.id = x.cancelled_by WHERE x.schedule_id = $1 ORDER BY x.done_at DESC, x.created_at DESC LIMIT 100`, [s.id]),
     pool.query(`SELECT type, count(*)::int n FROM devices WHERE building_id = $1 AND status = 'zamontowane' GROUP BY type ORDER BY type`, [s.building_id])
   ]);
@@ -275,6 +275,7 @@ r.post('/:id/cofnij', idParam, adm, wrap(async (req, res) => {
     const upd = (await client.query(`UPDATE reading_schedules SET next_due = $2, last_done = $3, updated_at = now() WHERE id = $1 RETURNING *`, [s.id, x.prev_next_due, x.prev_last_done])).rows[0];
     await audit(req, 'odczyt.cofniecie', { resource: 'reading_schedules', resourceId: s.id, details: { odczyt: x.done_at, powod: reason }, client });
     await client.query('COMMIT');
+    await require('../lib/protokol').after('odczyt', x.id, req.user.id, false);
     res.json(upd);
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));

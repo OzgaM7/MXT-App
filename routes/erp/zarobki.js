@@ -39,6 +39,12 @@ r.get('/zarobki/moje', own, wrap(async (req, res) => {
   const d = await report(await person(req.user.id, by), by, m, await Z.config());
   res.json({ ...d, pozycje: d.pozycje.map(({ osoby, ...x }) => x), back_days: OWN_BACK });
 }));
+// Dziś i bieżący miesiąc – pasek nad „Moimi montażami”, „Moimi serwisami” i zadaniami.
+r.get('/zarobki/moje/skrot', own, wrap(async (req, res) => {
+  const m = month({ query: {} }), { by } = await Z.people(), today = plToday();
+  const d = await report(await person(req.user.id, by), by, m, await Z.config()), done = d.pozycje.filter(x => !x.czeka), now = done.filter(x => x.data === today);
+  res.json({ dzis: { kwota: Z.r2(now.reduce((s, x) => s + (x.kwota || 0), 0)), prace: now.length }, miesiac: { kwota: d.razem, prace: done.length }, braki: done.some(x => x.brak) });
+}));
 
 function jobFields(b) {
   const o = { nazwa: V.str(b.nazwa, 120, true, 'Rodzaj pracy'), ilosc: Z.r2(V.num(b.ilosc, 0.01, 10000, 'Ilość', 1)), data: V.date(b.data, 'Dzień', true), opis: V.str(b.opis, 500) };

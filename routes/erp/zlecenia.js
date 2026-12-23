@@ -17,7 +17,7 @@ const DEP = 'podzielniki-i-montaze';
 const TODAY = `(now() AT TIME ZONE 'Europe/Warsaw')::date`;
 const TYPES = { montaz: 'Montaż', serwis: 'Serwis', odczyt: 'Odczyt' };
 const STATUSES = { nowe: 'Nowe', do_przydzielenia: 'Do przydzielenia', przydzielone: 'Przydzielone', zaplanowane: 'Zaplanowane', w_realizacji: 'W realizacji',
-  wykonane: 'Wykonane', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
+  wykonane: 'Zakończone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
 const OPEN = `status NOT IN ('wykonane','rozliczone','zamkniete','anulowane')`;
 const projEvent = (c, projectId, kind, text, userId) => projectId ? c.query('INSERT INTO project_events (project_id, kind, text, created_by) VALUES ($1, $2, $3, $4)', [projectId, kind, text, userId]) : null;
 

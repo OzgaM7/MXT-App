@@ -97,7 +97,7 @@ async function saveWork(c, t, b, user, before) {
   await c.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [key, JSON.stringify(v)]);
   return { rodzaj: v.typ, ilosc: v.ilosc, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) };
 }
-const TASK_SELECT = `SELECT t.*, pr.value AS praca, kl.name AS klient_nazwa, inc.value->>'kwota' AS przychod, coalesce(nullif(au.full_name, ''), au.login, ags.display_name) AS assignee_name, d.name AS department_name, cu.login AS created_by_login, coalesce(nullif(cu.full_name, ''), cu.login) AS created_by_name, coalesce(au.login, ags.display_name) AS assignee_login,
+const TASK_SELECT = `SELECT t.*, pr.value AS praca, kl.name AS klient_nazwa, inc.value->>'kwota' AS przychod, CASE WHEN pr.key IS NOT NULL AND t.status = 'zakonczone' THEN ${P.STAN('t.id')} END AS protokol_stan, coalesce(nullif(au.full_name, ''), au.login, ags.display_name) AS assignee_name, d.name AS department_name, cu.login AS created_by_login, coalesce(nullif(cu.full_name, ''), cu.login) AS created_by_name, coalesce(au.login, ags.display_name) AS assignee_login,
   (t.due_date < current_date AND t.status IN ('nowe','w_toku')) AS overdue
   FROM tasks t LEFT JOIN departments d ON d.id = t.department_id LEFT JOIN users cu ON cu.id = t.created_by
   LEFT JOIN users au ON t.assignee_type = 'user' AND au.id::text = t.assignee_id
@@ -174,7 +174,7 @@ r.patch('/tasks/:id', idParam, requirePerm('tasks.own'), fresh('tasks'), wrap(as
   });
   // Przekazanie, zmiana statusu (informacja zwrotna dla drugiej strony), zmiana terminu.
   await told(require('../lib/zadania').onUpdate(before, after, req.user.id));
-  res.json({ ...await taskById(after.id, req.user), protokol: after.status === 'zakonczone' ? await P.after('zadanie', after.id, req.user.id) : null });
+  res.json({ ...await taskById(after.id, req.user), protokol: before.status === 'zakonczone' || after.status === 'zakonczone' ? await P.after('zadanie', after.id, req.user.id, before.status !== 'zakonczone') : null });
 }));
 
 r.delete('/tasks/:id', idParam, requirePerm('tasks.use'), wrap(async (req, res) => {
@@ -318,7 +318,7 @@ r.get('/command-center', requirePerm('command.view'), wrap(async (req, res) => {
   if (d3.reklamacje) alerts.push({ level: 'info', text: `Otwarte reklamacje: ${d3.reklamacje}.`, link: '/dzial/podzielniki-i-montaze' });
   if (d3.montaze_po_terminie) alerts.push({ level: 'ostrzezenie', text: `Montaże po terminie: ${d3.montaze_po_terminie} – zaplanuj ponownie.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
   if (d3.montaze_bez) alerts.push({ level: 'ostrzezenie', text: `Montaże w ciągu 3 dni bez pracowników: ${d3.montaze_bez}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
-  if (d3.do_odbioru) alerts.push({ level: 'info', text: `Montaże wykonane, czekają na protokół odbioru: ${d3.do_odbioru}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
+  if (d3.do_odbioru) alerts.push({ level: 'info', text: `Zakończone montaże do odbioru przez zlecającego: ${d3.do_odbioru}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
   if (d3.montaze_dzis) alerts.push({ level: 'info', text: `Montaże zaplanowane na dziś: ${d3.montaze_dzis}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
   // Wiadomości, których po wszystkich próbach nie udało się wysłać – administrator ponawia je w Automatyzacjach.
   if (can(req.user, 'automations.manage')) {

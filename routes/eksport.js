@@ -14,7 +14,7 @@ const DEP = 'podzielniki-i-montaze';
 const MAX = 50000;
 const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
 const DEV_ST = { magazyn: 'Magazyn', zamontowane: 'Zamontowane', zdemontowane: 'Zdemontowane', wadliwe: 'Wadliwe' };
-const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany', anulowany: 'Anulowany' };
+const INST_ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Zakończony', odebrany: 'Odebrany', anulowany: 'Anulowany' };
 const PRJ_ST = { oferta: 'Oferta', w_realizacji: 'W realizacji', zakonczony: 'Zakończony', rozliczony: 'Rozliczony', anulowany: 'Anulowany' };
 const { PROFIT } = require('../lib/erp/profit');   // te same przychody i koszty co zakładka „Rentowność”
 const margin = rows => rows.map(x => ({ ...x, marza: Math.round((x.przychod - x.koszt) * 100) / 100, marza_pct: x.przychod ? (x.przychod - x.koszt) / x.przychod : null }));

@@ -210,7 +210,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     eq((await call('d1/montaze/' + M3.id, null, UZ.c, 'DELETE')).s, 200, 'anulowany montaż bez historii można usunąć');
     r = await mkInst(); const M4 = r.j;
     await call('d1/montaze/' + M4.id, { status: 'wykonany' }, UZ.c, 'PATCH');
-    r = await call('d1/montaze/' + M4.id, null, UZ.c, 'DELETE'); ok(r.s === 409 && /Wykonany/.test(r.j.error), 'wykonany montaż nie jest usuwany (409)');
+    r = await call('d1/montaze/' + M4.id, null, UZ.c, 'DELETE'); ok(r.s === 409 && /Zakończony/.test(r.j.error), 'wykonany montaż nie jest usuwany (409)');
     ok((await pool.query(`SELECT count(*)::int n FROM audit_logs WHERE action = 'montaz.usuniecie' AND resource_id = ANY($1::text[])`, [[M1.id, M3.id]])).rows[0].n === 2, 'usunięcia montaży w dzienniku zdarzeń');
 
     // ---------- N4g: usuwanie wpisów bez historii we wszystkich modułach (lib/usun.js); z historią – 409 z podpowiedzią ----------

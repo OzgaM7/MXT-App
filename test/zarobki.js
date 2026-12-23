@@ -30,7 +30,7 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       let w = null; if (fn) { w = (await pool.query(`INSERT INTO installers (name, user_id, is_monter, is_serwisant) VALUES ($1, $2, $3, $4) RETURNING id`, [T + ' ' + login, id, fn.includes('m'), fn.includes('s')])).rows[0].id; inst.push(w); }
       const l = await call('login', { login, password: PASS }); return { id, w, c: l.c, perms: l.j.permissions };
     };
-    const A = await mk('tza.admin', 'administrator', 'ms'), K = await mk('tza.kier', 'kierownik'), M1 = await mk('tza.m1', 'pracownik', 'm'), M2 = await mk('tza.m2', 'pracownik', 'm'), S1 = await mk('tza.s1', 'pracownik', 's'), P = await mk('tza.prac', 'pracownik');
+    const A = await mk('tza.admin', 'administrator', 'ms'), A2 = await mk('tza.admin2', 'wlasciciel'), K = await mk('tza.kier', 'kierownik'), M1 = await mk('tza.m1', 'pracownik', 'm'), M2 = await mk('tza.m2', 'pracownik', 'm'), S1 = await mk('tza.s1', 'pracownik', 's'), P = await mk('tza.prac', 'pracownik');
     const me = async (u, q = '') => { const r = await call('zarobki/moje' + q, null, u.c); eq(r.s, 200, 'Moje zarobki: 200'); return r.j; };
 
     // ---------- uprawnienia ----------
@@ -169,6 +169,8 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       const P = require('../lib/protokol'), { execFileSync } = require('child_process');
       const pdfText = async (p, c) => { const q = await fetch(base + '/api/protokoly/' + p, { headers: { Cookie: c } }); if (q.status !== 200) return q.status; eq(q.headers.get('content-type'), 'application/pdf');
         return execFileSync('pdftotext', ['-layout', '-', '-'], { input: Buffer.from(await q.arrayBuffer()) }).toString().replace(/\u00a0/g, ' '); };
+      const D2 = async (u, b, c) => call('protokoly/' + u + '/decyzja', b, c), yes = async u => { const q = await D2(u, { generuj: true }, A.c); eq(q.s, 200, JSON.stringify(q.j)); ok(q.j.stan === 'tak' && !q.j.juz && q.j.number, 'decyzja „tak” daje numer'); return q.j.number; };
+      const who = c => Object.values({ A, A2, K, M1 }).find(q => q.c === c).id, asks = async (c, id, kind = 'protokol.decyzja') => (await pool.query('SELECT * FROM notifications WHERE user_id = $1 AND kind = $2 AND related_id = $3', [who(c), kind, id])).rows, docsOf = async id => (await pool.query(`SELECT count(*)::int n FROM documents WHERE related_id = $1`, [id])).rows[0].n;
       const mk1 = async b => { const q = await call('tasks', { title: T + ' Odczyt protokół', assignee_id: M1.id, ...b }, A.c); eq(q.s, 201, JSON.stringify(q.j).slice(0, 200)); tk.push(q.j.id); return q.j; };
       eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_przychod: 5 }, K.c)).s, 403, 'przychód wpisuje administrator');
       eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_klient: 'abc' }, A.c)).s, 400, 'nieznany zlecający');
@@ -177,7 +179,19 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       const seen = JSON.stringify([(await call('tasks/' + t.id, null, M1.c)).j, (await call('tasks/' + t.id, null, K.c)).j]); ok(!/777/.test(seen) && /Lipowa 5/.test(seen), 'pracownik i kierownik nie widzą przychodu');
       eq((await call('protokoly/zadanie/' + t.id, null, A.c)).s, 409, 'przed zakończeniem nie ma protokołu');
       r = await call('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: 80, wykonano: 'Odczytano 80 wodomierzy', wykonano_dnia: day(0), kto: [M1.w, M2.w] }, M1.c, 'PATCH'); eq(r.s, 200);
-      ok(/^PW\/\d{4}\/\d+$/.test(r.j.protokol.number), 'zakończenie tworzy protokół PW'); const nr = r.j.protokol.number, u = 'zadanie/' + t.id;
+      const u = 'zadanie/' + t.id; ok(r.j.protokol.stan === 'czeka' && !r.j.protokol.number && r.j.protokol.decyduje === false, 'zakończenie: czeka na decyzję'); eq(await docsOf(t.id), 0, 'przed decyzją nie ma dokumentu');
+      // Pytanie dostają obaj administratorzy, nikt poza nimi; wystarczy jedna decyzja.
+      for (const c of [A.c, A2.c]) { const n = await asks(c, t.id); ok(n.length === 1 && !n[0].read_at && /Wygenerować protokół/.test(n[0].title) && n[0].link.endsWith('p=zadanie.' + t.id) && !/777|2,00|zł/.test(n[0].title + n[0].body), 'pytanie o protokół, bez kwot ' + JSON.stringify(n)); eq((await asks(c, t.id, 'zadanie.status')).length, 0, 'bez drugiego powiadomienia o tym samym'); }
+      for (const c of [K.c, M1.c]) { eq((await asks(c, t.id)).length, 0, 'inni nie dostają pytania'); eq((await D2(u, { generuj: true }, c)).s, 403, 'decyduje tylko administrator'); }
+      for (const c of [A.c, M1.c, K.c]) eq(await pdfText(u + '/pdf', c), 409, 'przed decyzją nie ma PDF'); eq((await D2(u, {}, A.c)).s, 400);
+      ok((await call('protokoly?stan=czeka', null, A2.c)).j.some(q => q.id === t.id && !q.number), 'lista „do decyzji”'); r = await call('protokoly/' + u, null, A.c); ok(r.s === 200 && r.j.stan === 'czeka' && r.j.kwoty.przychod === 777.5, 'administrator widzi dane przed decyzją');
+      eq((await call('zarobki/moje', null, M1.c)).j.pozycje.find(q => q.id === t.id).protokol, null, 'zarobki liczą się od razu, link do protokołu po decyzji');
+      const [d1, d2] = await Promise.all([D2(u, { generuj: true }, A.c), D2(u, { generuj: false }, A2.c)]), first = [d1.j, d2.j].find(q => !q.juz), late = [d1.j, d2.j].find(q => q.juz);
+      ok(first && late && first.stan === late.stan && first.kto === late.kto, 'dwie naraz: liczy się pierwsza, druga osoba dostaje jej wynik');
+      if (first.stan === 'nie') { eq(await docsOf(t.id), 0, '„nie”: bez dokumentu'); eq((await D2(u, { generuj: true }, A.c)).j.stan, 'nie', 'zwykła odpowiedź nie zmienia decyzji'); eq((await D2(u, { generuj: true, zmien: true }, A.c)).j.stan, 'tak', '„Wygeneruj jednak”'); }
+      const nr = (await call('protokoly/' + u, null, A.c)).j.number; ok(/^PW\/\d{4}\/\d+$/.test(nr), 'numer PW po decyzji');
+      for (const c of [A.c, A2.c]) { eq((await asks(c, t.id)).length, 0); const n = await asks(c, t.id, 'protokol.status'); ok(n.length === 1 && n[0].read_at && /Zdecydował/.test(n[0].body), 'u obu powiadomienie zmieniło treść i jest przeczytane'); }
+      eq((await call('protokoly?stan=czeka', null, A2.c)).j.some(q => q.id === t.id), false, 'zniknęło z „do decyzji” u drugiej osoby');
       let x = await pdfText(u + '/pdf', A.c);
       for (const s of [nr, T + ' Zleceniodawca', 'Lipowa 5', 'Odczytano 80 wodomierzy', 'tza.m1', 'tza.m2', '2,00 zł', '80,00 zł', '160,00 zł', '777,50 zł', '617,50 zł']) ok(x.includes(s), 'pełny protokół zawiera: ' + s + '\n' + x);
       for (const [c, p, who] of [[A.c, '/pdf?wersja=klient', 'wersja dla klienta'], [K.c, '/pdf', 'kierownik']]) { x = await pdfText(u + p, c); ok(x.includes('Odczytano 80') && !/zł|777|Wynagrodzenie|WYNAGRODZENIE|WYNIK/.test(x), who + ': bez kwot'); }
@@ -190,7 +204,11 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       ok(!(await pool.query(`SELECT details::text t FROM audit_logs WHERE action = 'protokol.przychod' AND actor_id = $1`, [A.id])).rows.some(q => /1000/.test(q.t)), 'rejestr zdarzeń bez kwoty');
       // Ponowne otwarcie zdejmuje protokół z rejestru; ponowne zakończenie zachowuje numer.
       eq((await call('tasks/' + t.id, { status: 'w_toku' }, A.c, 'PATCH')).s, 200); ok(!(await call('protokoly', null, A.c)).j.some(q => q.id === t.id), 'ponownie otwarte znika z rejestru');
-      r = await call('tasks/' + t.id, { status: 'zakonczone', wykonano: 'Poprawka' }, M1.c, 'PATCH'); eq(r.j.protokol.number, nr, 'ten sam numer po ponownym zakończeniu');
+      r = await call('tasks/' + t.id, { status: 'zakonczone', wykonano: 'Poprawka' }, M1.c, 'PATCH'); ok(r.j.protokol.stan === 'czeka', 'ponowne zakończenie pyta jeszcze raz'); eq((await asks(A2.c, t.id)).length, 1); eq(await pdfText(u + '/pdf', M1.c), 409, 'stary protokół nie jest wydawany');
+      r = await call('tasks/' + t.id, { status: 'w_toku' }, A.c, 'PATCH'); eq((await asks(A2.c, t.id)).length, 0, 'cofnięte zakończenie: pytanie znika'); eq((await D2(u, { generuj: true }, A.c)).s, 409, 'niezakończonego nie da się zatwierdzić');
+      r = await call('tasks/' + t.id, { status: 'zakonczone', wykonano: 'Poprawka' }, M1.c, 'PATCH'); eq(await yes(u), nr, 'ten sam numer po ponownym zakończeniu');
+      r = await call('tasks/' + t.id, { description: 'Dopisek administratora' }, A.c, 'PATCH'); ok(r.j.protokol.stan === 'tak' && r.j.protokol.number === nr && !(await asks(A2.c, t.id)).length, 'edycja zakończonego zadania nie pyta ponownie');
+      ok(!(await pool.query(`SELECT details::text t FROM audit_logs WHERE action = 'protokol.decyzja' AND actor_id = ANY($1)`, [[A.id, A2.id]])).rows.some(q => /777|zł/.test(q.t)), 'decyzja w rejestrze bez kwot');
       eq((await call('tasks/' + t.id, null, A.c, 'DELETE')).s, 200); eq((await pool.query('SELECT 1 FROM documents WHERE related_id = $1 UNION ALL SELECT 1 FROM system_settings WHERE key LIKE $2', [t.id, '%' + t.id])).rows.length, 0, 'usunięte zadanie: bez protokołu i kwot');
       // Zwykłe zadanie nie ma protokołu.
       const z0 = await mk1({}); r = await call('tasks/' + z0.id, { status: 'zakonczone' }, M1.c, 'PATCH'); ok(r.s === 200 && r.j.protokol === null, 'zwykłe zadanie bez protokołu');
@@ -200,17 +218,25 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak dostępu' }, M1.c)).s, 409, 'bez żadnego budynku nie można zakończyć');
       r = await call(`moje/montaze/${Y.id}/budynki`, { building: 'Protokolna 1', work_date: day(0), devices_count: 40, kto: [M1.w] }, M1.c); ok(r.s === 201 && r.j.protokol === null, 'budynek w trakcie: jeszcze bez protokołu');
       eq((await call(`moje/montaze/${Y.id}/zakoncz`, {}, M1.c)).s, 400, 'powód wymagany'); eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak dostępu' }, S1.c)).s >= 403, true, 'obca osoba nie kończy');
-      r = await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak zgody na wejście' }, M1.c); ok(r.s === 200 && r.j.status === 'wykonany' && /^PO\//.test(r.j.protokol.number), 'zlecenie zakończone, protokół PO'); const po = r.j.protokol.number;
+      r = await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak zgody na wejście' }, M1.c); ok(r.s === 200 && r.j.status === 'wykonany' && r.j.protokol.stan === 'czeka', 'montaż zakończony, czeka na decyzję'); ok((await asks(A.c, Y.id)).length === 1 && (await asks(A2.c, Y.id)).length === 1 && !(await asks(A2.c, Y.id, 'montaz.wykonany')).length, 'montaż: jedno pytanie do każdego administratora'); eq((await call('moje/montaze/' + Y.id, null, M1.c)).j.protokol_stan, 'czeka'); const po = await yes('montaz/' + Y.id); ok(/^PO\//.test(po)); eq((await call('moje/montaze/' + Y.id, null, M1.c)).j.protokol_stan, 'tak', 'pracownik widzi gotowy protokół');
       eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'drugi raz' }, M1.c)).s, 409);
       x = await pdfText(`montaz/${Y.id}/pdf`, A.c); ok(/Protokolna 1/.test(x) && /brak zgody na wejście/.test(x) && /do odbioru/.test(x) && /nie wpisano/.test(x), 'montaż: budynki, powód, przychód do wpisania');
       await call('finanse', null, A.c); await pool.query(`INSERT INTO finance (department_id, kind, category, description, amount, currency, rate_pln, amount_pln, entry_date, installation_id, created_by) VALUES ('podzielniki-i-montaze', 'przychod', 'usluga', $1, 5000, 'PLN', 1, 5000, $2, $3, $4)`, [T, day(0), Y.id, A.id]);
       r = await call('protokoly/montaz/' + Y.id, null, A.c); ok(r.j.kwoty.przychod === 5000 && r.j.kwoty.zrodlo === 'finanse' && r.j.kwoty.praca.length === 1, 'przychód z Finansów, praca tylko tej osoby, która montowała'); eq((await call(`protokoly/montaz/${Y.id}/przychod`, { kwota: 1 }, A.c, 'PUT')).s, 409);
       r = await call(`d1/montaze/${Y.id}/protokol`, { accepted_by: 'Anna Odbiorowa' }, A.c); ok(r.s === 201 && r.j.number === po && r.j.version >= 2, 'odbiór: ten sam numer, nowa wersja'); x = await pdfText(`montaz/${Y.id}/pdf?wersja=klient`, A.c); ok(/Anna Odbiorowa/.test(x) && !/5 000|WYNIK/.test(x));
       ok((await call('zarobki/moje', null, M1.c)).j.pozycje.some(q => q.protokol === 'montaz/' + Y.id), 'Moje zarobki: link do protokołu');
+      // Odbiór przez biuro przed decyzją: montaż odebrany, protokół czeka na administratora.
+      { const V = await inst2('Odbiorowa 1', [M1.w]); r = await call(`moje/montaze/${V.id}/budynki`, { building: 'Odbiorowa 1', work_date: day(0), devices_count: 5 }, M1.c); eq(r.j.protokol.stan, 'czeka'); eq((await D2('montaz/' + V.id, { generuj: false }, A2.c)).j.stan, 'nie');
+        r = await call(`d1/montaze/${V.id}/protokol`, { accepted_by: 'Jan Zarządca', notes: 'Bez uwag klienta' }, K.c); ok(r.s === 201 && r.j.stan === 'czeka' && !r.j.number, 'odbiór przez kierownika nie generuje protokołu'); eq((await asks(A.c, V.id)).length, 1, 'po „nie” odbiór pyta ponownie'); await yes('montaz/' + V.id);
+        x = await pdfText(`montaz/${V.id}/pdf`, K.c); ok(/Jan Zarządca/.test(x) && /Bez uwag klienta/.test(x) && !/zł/.test(x), 'protokół odbioru: odbierający i uwagi'); await pool.query('UPDATE installations SET protocol_document_id = NULL WHERE id = $1', [V.id]); }
+      // Status ustawiony w biurze też pyta; cofnięcie zdejmuje pytanie.
+      { const W = await inst2('Biurowa 1', [M1.w]); await call('d1/montaze/' + W.id, { status: 'wykonany' }, K.c, 'PATCH'); eq((await asks(A.c, W.id)).length, 1, 'zakończenie w biurze: pytanie'); await call('d1/montaze/' + W.id, { status: 'w_toku' }, K.c, 'PATCH'); eq((await asks(A.c, W.id)).length, 0, 'cofnięte w biurze: pytanie znika'); }
+      // Skrót: dziś i bieżący miesiąc.
+      { const q = (await call('zarobki/moje/skrot', null, M1.c)).j, m = (await call('zarobki/moje', null, M1.c)).j, sum = m.pozycje.filter(v => !v.czeka && v.data === day(0)).reduce((s, v) => s + (v.kwota || 0), 0); ok(q.miesiac.kwota === m.razem && Math.abs(q.dzis.kwota - sum) < 0.01 && q.dzis.prace > 0, 'dziś i w tym miesiącu: ' + JSON.stringify(q)); eq((await call('zarobki/moje/skrot', null, K.c)).s, 403); }
       await pool.query('DELETE FROM finance WHERE installation_id = $1', [Y.id]); await pool.query('UPDATE installations SET protocol_document_id = NULL WHERE id = $1', [Y.id]);
 
       // Serwis i odczyt z wcześniejszych kroków też są w rejestrze.
-      const reg = (await call('protokoly', null, A.c)).j; for (const [k, re] of [['serwis', /^PS|^PW/], ['odczyt', /^PW/]]) { const q = reg.find(v => v.kind === k && [...ids.orders].concat(k === 'odczyt' ? [v.id] : []).includes(v.id)); ok(q && re.test(q.number), 'rejestr: ' + k + ' ' + JSON.stringify(q)); ok((await pdfText(`${k}/${q.id}/pdf`, A.c)).includes(q.number)); }
+      const reg = (await call('protokoly', null, A.c)).j; for (const [k, re] of [['serwis', /^PS|^PW/], ['odczyt', /^PW/]]) { const q = reg.find(v => v.kind === k && [...ids.orders].concat(k === 'odczyt' ? [v.id] : []).includes(v.id)); ok(q && q.stan === 'czeka' && !q.number, 'rejestr: ' + k + ' ' + JSON.stringify(q)); q.number = await yes(k + '/' + q.id); ok(re.test(q.number), 'numer ' + k); ok((await pdfText(`${k}/${q.id}/pdf`, A.c)).includes(q.number)); }
       eq((await call('protokoly/polisa/' + t.id, null, A.c)).s, 404); eq((await call('protokoly/montaz/' + t.id, null, A.c)).s, 404); ok(P.numberOf('Protokół odbioru PO/2026/012') === 'PO/2026/012');
     }
 
@@ -220,6 +246,7 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
     try {
       const all = [...users, ...inst];
       await pool.query('DELETE FROM tasks WHERE id = ANY($1)', [tk]); await pool.query('DELETE FROM system_settings WHERE key = ANY($1)', [tk.flatMap(i => ['zadanie.praca:' + i, 'zarobki.kto:' + i])]);
+      await pool.query(`DELETE FROM system_settings WHERE key LIKE 'protokol.%' AND split_part(key, ':', 2) = ANY($1)`, [[...tk, ...ids.installs, ...ids.orders, ...(await pool.query('SELECT id FROM readings WHERE created_by = ANY($1)', [users])).rows.map(q => q.id)]]);
       await pool.query(`DELETE FROM system_settings WHERE key = 'zarobki' OR key = ANY($1) OR (key LIKE 'zarobki.praca:%' AND value->>'osoba' = ANY($2))`, [all.map(i => 'stawki:' + i), all]);
       if (cfg) await pool.query(`INSERT INTO system_settings (key, value) VALUES ('zarobki', $1)`, [JSON.stringify(cfg.value)]);
       await pool.query(`DELETE FROM system_settings WHERE key LIKE 'zarobki.kto:%' AND value->'osoby' ?| $1`, [all]); await pool.query('DELETE FROM documents WHERE id = ANY($1)', [ids.docs || []]);

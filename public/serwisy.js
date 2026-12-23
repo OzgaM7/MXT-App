@@ -6,12 +6,12 @@
   const esc = v => U().esc(v), api = (...a) => U().api(...a), toast = m => U().toast(m), modal = (...a) => U().modal(...a);
   const field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), chip = (...a) => U().chip(...a), fd = v => U().fd(v), fdt = v => U().fdt(v);
   const ST = { nowe: 'Nowe', oczekuje: 'Oczekuje na przydzielenie', przypisane: 'Przypisane', zaplanowane: 'Zaplanowane', w_realizacji: 'W realizacji',
-    ponowna_wizyta: 'Wymaga ponownej wizyty', wykonane: 'Wykonane', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
+    ponowna_wizyta: 'Wymaga ponownej wizyty', wykonane: 'Zakończone', zatwierdzone: 'Zatwierdzone', rozliczone: 'Rozliczone', zamkniete: 'Zamknięte', anulowane: 'Anulowane' };
   const ST_CLS = { nowe: 'warn', oczekuje: 'warn', przypisane: 'w_toku', zaplanowane: 'w_toku', w_realizacji: 'w_toku', ponowna_wizyta: 'warn', wykonane: 'ok', zatwierdzone: 'ok', rozliczone: 'ok', zamkniete: 'off', anulowane: 'off' };
   const PRIO = { niski: 'Niski', normalny: 'Normalny', wysoki: 'Wysoki', pilny: 'Pilny' };
   const GROUP = { nowe: 'do_przydzielenia', oczekuje: 'do_przydzielenia', przypisane: 'zaplanowane', zaplanowane: 'zaplanowane', w_realizacji: 'zaplanowane',
     ponowna_wizyta: 'zaplanowane', wykonane: 'wykonane', zatwierdzone: 'wykonane', rozliczone: 'rozliczone', zamkniete: 'rozliczone', anulowane: 'anulowane' };
-  const G_LABEL = { do_przydzielenia: 'Do przydzielenia', zaplanowane: 'Zaplanowane', wykonane: 'Wykonane', rozliczone: 'Rozliczone', anulowane: 'Anulowane' };
+  const G_LABEL = { do_przydzielenia: 'Do przydzielenia', zaplanowane: 'Zaplanowane', wykonane: 'Zakończone', rozliczone: 'Rozliczone', anulowane: 'Anulowane' };
   const G_CLS = { do_przydzielenia: 'warn', zaplanowane: 'w_toku', wykonane: 'ok', rozliczone: 'ok', anulowane: 'off' };
   // Krótka informacja o etapie w tle (bez osobnego statusu): zgłoszenie do sprawdzenia, w trakcie, ponowna wizyta, do zatwierdzenia.
   const STEP = { nowe: 'zgłoszenie do sprawdzenia', w_realizacji: 'w trakcie', ponowna_wizyta: 'ponowna wizyta', wykonane: 'do zatwierdzenia' };
@@ -89,7 +89,7 @@
   }
   function protocolForm(base, o, after) {
     modal('Zakończ zlecenie – ' + o.number, `
-      <p class="muted small">Po zapisaniu zlecenie przejdzie do stanu „Wykonane”, a kierownik dostanie je do zatwierdzenia.</p>
+      <p class="muted small">Po zapisaniu zlecenie będzie „Zakończone”, a administrator dostanie pytanie, czy wygenerować protokół.</p>
       ${field('p-w', 'Wykonane czynności', '<textarea id="p-w" name="czynnosci" rows="4" required maxlength="4000" placeholder="np. wymiana baterii, plombowanie, kontrola odczytu"></textarea>')}
       ${field('p-u', 'Użyte części i urządzenia (opcjonalnie)', '<textarea id="p-u" name="uzyte" rows="2" maxlength="2000" placeholder="np. bateria 3,6 V – 1 szt., nr podzielnika"></textarea>')}
       ${field('p-n', 'Uwagi (opcjonalnie)', '<textarea id="p-n" name="uwagi" rows="2" maxlength="2000"></textarea>')}
@@ -97,13 +97,13 @@
       ${field('p-c', 'Osoba potwierdzająca wykonanie', `<input id="p-c" name="potwierdzajacy" maxlength="120" autocomplete="off" value="${esc(o.contact_name || '')}">`)}
       <p class="label-sm">Podpis osoby potwierdzającej (palcem na ekranie)</p>
       <canvas class="sig-pad" id="p-sig" aria-label="Pole podpisu"></canvas>
-      <div class="sig-actions"><button type="button" class="btn btn-ghost btn-sm" id="p-clear">Wyczyść podpis</button><span class="muted small">Bez podpisu protokół też można zapisać (np. gdy nikogo nie ma w lokalu).</span></div>`,
+      <div class="sig-actions"><button type="button" class="btn btn-ghost btn-sm" id="p-clear">Wyczyść podpis</button><span class="muted small">Bez podpisu też można zakończyć (np. gdy nikogo nie ma w lokalu).</span></div>`,
     { submit: 'Zakończ zlecenie', wide: true, onSubmit: async f => {
       if (val(f, 'czynnosci').trim().length < 3) throw new Error('Opisz wykonane czynności.');
       const body = { czynnosci: val(f, 'czynnosci'), uzyte: val(f, 'uzyte'), uwagi: val(f, 'uwagi'), potwierdzajacy: val(f, 'potwierdzajacy'), ...(o.people ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {}) };
       if (!pad.empty()) { if (!body.potwierdzajacy.trim()) throw new Error('Podaj imię i nazwisko osoby, która podpisała.'); body.podpis = pad.data(); }
       const r = await api(base + '/protokol', body);
-      after(); window.MXT_PROTOKOL.done({ kind: 'serwis', id: o.id, number: r.number });
+      after(); if (!window.MXT_PROTOKOL.done(r.protokol, '', after)) toast('Zlecenie zakończone.');
     } });
     const pad = signaturePad(document.getElementById('p-sig'));
     document.getElementById('p-clear').addEventListener('click', () => pad.clear());
@@ -153,7 +153,7 @@
     if (!alive()) return;
     const techs = techsAll.filter(t => t.is_serwisant);
     const F = [['aktywne', 'Otwarte', sum.otwarte], ['do_przydzielenia', 'Do przydzielenia', sum.nieprzypisane], ['zaplanowane', 'Zaplanowane', sum.w_realizacji],
-      ['wykonane', 'Wykonane', sum.wykonane], ['rozliczone', 'Rozliczone', sum.rozliczone], ['anulowane', 'Anulowane', sum.anulowane]];
+      ['wykonane', 'Zakończone', sum.wykonane], ['rozliczone', 'Rozliczone', sum.rozliczone], ['anulowane', 'Anulowane', sum.anulowane]];
     const xl = U().has('export.xlsx') ? `<a class="pop-i" href="/api/eksport/d1/serwisy" download><b>Eksport do Excela</b><span>wszystkie zlecenia serwisowe</span></a>` : '';
     body.innerHTML = `<p data-ws-sub>${sum.otwarte ? esc(sum.otwarte + ' otwartych zleceń') + (sum.nieprzypisane ? ' · ' + esc(sum.nieprzypisane) + ' do przydzielenia' : '') : 'Brak otwartych zleceń'}${sum.po_terminie_przydzialu ? ` · <b class="txt-danger">${esc(sum.po_terminie_przydzialu)} po terminie przydziału</b>` : ''}</p>
       <div data-ws-actions hidden>${xl ? `<div class="dd"><button type="button" class="btn btn-secondary btn-icon" data-pop aria-haspopup="true" aria-expanded="false" aria-label="Więcej: eksport" title="Eksport">⋯</button><div class="pop dd-menu" hidden>${xl}</div></div>` : ''}
@@ -254,7 +254,7 @@
       protokol: ['przypisane', 'zaplanowane', 'w_realizacji', 'ponowna_wizyta'].includes(o.status) && { html: btn('protokol', 'Zakończ zlecenie'), run: () => protocolForm(base, o, reload) },
       zatw: o.status === 'wykonane' && U().has('service.approve') && { html: btn('zatw', 'Zatwierdź wykonanie', 'btn-primary'), run: async () => { await api(base + '/zatwierdz', {}); toast('Zlecenie zatwierdzone.'); again(); } },
       popraw: o.status === 'wykonane' && { html: btn('popraw', 'Cofnij do poprawy'), run: () => ask('Cofnąć do poprawy?', 'Co trzeba poprawić (serwisant dostanie powiadomienie)', base + '/do-poprawy', v => ({ powod: v }), again, { submit: 'Cofnij' }) },
-      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} },
+      pdf: o.protokol_stan === 'tak' && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} },
       notatka: open && { html: btn('notatka', 'Dodaj notatkę'), run: () => ask('Notatka', 'Treść notatki (trafi do historii)', base + '/notatka', v => ({ notatka: v }), again) },
       foto: open && { html: btn('foto', 'Dodaj zdjęcie'), run: () => pickPhoto(base, again) },
       // ERP: materiały z magazynu i czas pracy na zlecenie (koszty zlecenia i projektu).
@@ -301,16 +301,17 @@
     }
     if (!alive()) return;
     const when = o => o.planned_date ? 'wizyta ' + fd(o.planned_date) : o.due_date ? 'termin ' + fd(o.due_date) : 'bez terminu';
-    body.innerHTML = `${offAt ? offNote(offAt) : ''}
+    body.innerHTML = `${offAt ? offNote(offAt) : ''}${window.MXT_ZAROBKI.stripHtml(offAt)}
       <div class="seg" role="tablist" aria-label="Zakres">
         <button type="button" class="seg-b${my.zakres === 'aktywne' ? ' seg-on' : ''}" data-z="aktywne" role="tab" aria-selected="${my.zakres === 'aktywne'}">Do zrobienia</button>
-        <button type="button" class="seg-b${my.zakres === 'zakonczone' ? ' seg-on' : ''}" data-z="zakonczone" role="tab" aria-selected="${my.zakres === 'zakonczone'}">Wykonane (60 dni)</button></div>
+        <button type="button" class="seg-b${my.zakres === 'zakonczone' ? ' seg-on' : ''}" data-z="zakonczone" role="tab" aria-selected="${my.zakres === 'zakonczone'}">Zakończone (60 dni)</button></div>
       ${list.length ? `<ul class="job-list">${list.map(o => `<li><button type="button" class="job${o.pilne ? ' job-urgent' : ''}" data-id="${o.id}">
           <span class="job-date">${esc(when(o))}</span>
           <span class="job-main"><b>${esc(o.client_name || addr(o))}</b><span class="muted">${esc(addr(o))}</span>
             <span class="small">${esc(o.number)} · ${esc(o.description.slice(0, 80))}${o.description.length > 80 ? '…' : ''}</span>${flags(o) ? `<span class="flags">${flags(o)}</span>` : ''}</span>
           ${chip(ST_CLS[o.status], ST[o.status])}</button></li>`).join('')}</ul>`
-        : `<section class="panel"><p class="empty-inline">${my.zakres === 'aktywne' ? 'Nie masz zleceń do realizacji.' : 'Brak wykonanych zleceń w ostatnich 60 dniach.'}</p></section>`}`;
+        : `<section class="panel"><p class="empty-inline">${my.zakres === 'aktywne' ? 'Nie masz zleceń do realizacji.' : 'Brak zakończonych zleceń w ostatnich 60 dniach.'}</p></section>`}`;
+    window.MXT_ZAROBKI.strip(body);
     body.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { my.zakres = b.dataset.z; reload(); }));
     body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => techCard(b.dataset.id, reload)));
     const z = new URLSearchParams(location.search).get('z');
@@ -338,7 +339,7 @@
         { submit: 'Zgłoś', onSubmit: async f => { if (val(f, 'notatka').trim().length < 3) throw new Error('Opisz powód.'); await api(base + '/status', { status: 'ponowna_wizyta', notatka: val(f, 'notatka'), planned_date: val(f, 'planned_date') || null }); toast('Zgłoszono potrzebę ponownej wizyty.'); again(); } }) },
       foto: active && { html: btn('foto', 'Dodaj zdjęcie'), run: () => pickPhoto(base, again) },
       czyn: active && { html: btn('czyn', 'Dodaj notatkę'), run: () => ask('Notatka / wykonana czynność', 'Treść (trafi do historii zlecenia)', base + '/notatka', v => ({ notatka: v, czynnosc: true }), again) },
-      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} }
+      pdf: o.protokol_stan === 'tak' && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} }
     });
   }
 

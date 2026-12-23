@@ -82,7 +82,7 @@
       const b = { done_at: val(f, 'done_at'), next_due: val(f, 'next_due'), result: val(f, 'result'), done_by: val(f, 'done_by'), note: val(f, 'note') };
       if (b.result === 'czesciowy') b.missing_units = val(f, 'missing_units');
       const r = await api('odczyty/' + s.id + '/wykonano', b);
-      after(); if (!window.MXT_PROTOKOL.done(r.protokol, `Kolejny termin: ${fd(r.schedule.next_due)}.`)) toast(`Zapisano odczyt. Kolejny termin: ${fd(r.schedule.next_due)}.`);
+      after(); if (!window.MXT_PROTOKOL.done(r.protokol, `Kolejny termin: ${fd(r.schedule.next_due)}.`, after)) toast(`Zapisano odczyt. Kolejny termin: ${fd(r.schedule.next_due)}.`);
     } });
     const box = document.getElementById('modal-box');
     box.querySelector('#d-at').addEventListener('change', e => { if (e.target.value) box.querySelector('#d-next').value = addMonths(e.target.value, s.cycle_months); });
@@ -173,7 +173,7 @@
       ${s.history.length ? `<ol class="timeline">${s.history.map(h => `<li><span class="tl-dot${h.cancelled_at ? ' tl-odrzucenie' : h.result === 'czesciowy' ? ' tl-zmiana' : ' tl-wykonanie'}"></span><div>
         <b>${esc(fd(h.done_at))}</b> · ${esc(h.result === 'czesciowy' ? 'częściowy (' + h.missing_units + ' lok. bez odczytu)' : 'pełny')} · ${esc(h.done_by_name || '–')}
         <div class="tl-note">termin ${esc(fd(h.due_date))} → kolejny ${esc(fd(h.next_due))}${h.note ? ' · ' + esc(h.note) : ''}</div>
-        ${h.cancelled_at ? '' : `<a class="linkish small" href="${window.MXT_PROTOKOL.pdf('odczyt', h.id)}" target="_blank" rel="noopener">Protokół PDF</a>`}
+        ${h.protokol_stan !== 'tak' ? '' : `<a class="linkish small" href="${window.MXT_PROTOKOL.pdf('odczyt', h.id)}" target="_blank" rel="noopener">Protokół PDF</a>`}
         ${h.cancelled_at ? `<div class="tl-note txt-danger">cofnięty ${esc(fdt(h.cancelled_at))} (${esc(h.cancelled_by_name || '')}): ${esc(h.cancel_reason)}</div>` : ''}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Brak zapisanych odczytów.</p>'}`, { wide: true });
     const box = document.getElementById('rc-actions');
     const on = (a, fn) => { const b = box.querySelector(`[data-a="${a}"]`); if (b) b.addEventListener('click', fn); };

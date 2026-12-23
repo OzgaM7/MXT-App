@@ -4,7 +4,7 @@
 (() => {
   const U = () => window.MXT_UI;
   const esc = v => U().esc(v), api = (...a) => U().api(...a), chip = (...a) => U().chip(...a), fd = v => U().fd(v);
-  const ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Wykonany', odebrany: 'Odebrany', anulowany: 'Anulowany' };
+  const ST = { zaplanowany: 'Zaplanowany', w_toku: 'W toku', wykonany: 'Zakończony', odebrany: 'Odebrany', anulowany: 'Anulowany' };
   const ST_CLS = { zaplanowany: 'w_toku', w_toku: 'warn', wykonany: 'ok', odebrany: 'ok', anulowany: 'off' };
   const st = { zakres: 'nadchodzace' };
   const wd = new Intl.DateTimeFormat('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -115,7 +115,7 @@
         <p>Poproś administratora, aby w menu Zespół powiązał Twoje konto z pracownikiem. Potem zobaczysz tu montaże, do których jesteś przydzielony.</p></section>`;
       return;
     }
-    body.innerHTML = `${offlineHtml(offAt)}
+    body.innerHTML = `${offlineHtml(offAt)}${window.MXT_ZAROBKI.stripHtml(offAt)}
       ${me.installer.crew_name || me.team.length > 1 ? `<section class="panel field-me"><div>${me.installer.crew_name ? `<p class="label-sm">Ekipa</p><b>${esc(me.installer.crew_name)}</b>` : `<p class="label-sm">Pracownik</p><b>${esc(me.installer.name)}</b>`}
         ${me.installer.leader ? `<span class="muted small"> · brygadzista: ${esc(me.installer.leader)}</span>` : ''}</div>
         <div class="field-team">${me.team.map(t => t.phone ? `<a class="chip chip-link" href="tel:${esc(tel(t.phone))}">${esc(t.name)} ☎</a>` : `<span class="chip">${esc(t.name)}</span>`).join('')}</div></section>` : ''}
@@ -128,6 +128,7 @@
             <span class="small">${esc(x.number)} · budynki: <b>${esc(x.buildings_done)}/${esc(x.buildings_total)}</b> zakończone</span></span>
           ${late(x) ? chip('deny', 'Po terminie') : chip(ST_CLS[x.status] || 'off', ST[x.status] || x.status)}</button></li>`).join('')}</ul>`).join('')
         : `<section class="panel"><p class="empty-inline">${st.zakres === 'nadchodzace' ? 'Brak zaplanowanych montaży.' : 'Brak montaży w tym okresie.'}</p></section>`}`;
+    window.MXT_ZAROBKI.strip(body);
     body.querySelectorAll('[data-drop]').forEach(b => b.addEventListener('click', () => { store.set(queueKey(), queue().filter(q => q.k !== b.dataset.drop)); reload(); }));
     body.querySelectorAll('[data-z]').forEach(b => b.addEventListener('click', () => { st.zakres = b.dataset.z; reload(); }));
     body.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => detail(b.dataset.id, reload)));
@@ -162,7 +163,7 @@
     const all = box.querySelector('#mf-all');
     if (all) all.addEventListener('click', () => U().modal('Zakończyć zlecenie?', `<p>Zakończone budynki: <b>${esc(x.progress.length)} z ${esc(x.buildings_total)}</b>. Po zakończeniu nie dodasz kolejnych.</p>
       ${U().field('ma-p', 'Dlaczego pozostałe nie są zrobione', '<textarea id="ma-p" name="powod" rows="2" required maxlength="500" placeholder="np. brak zgody wspólnoty na wejście"></textarea>')}`,
-    { submit: 'Zakończ zlecenie', onSubmit: async f => { const r = await api(`moje/montaze/${x.id}/zakoncz`, { powod: U().val(f, 'powod') }); if (!window.MXT_PROTOKOL.done(r.protokol)) U().toast('Zlecenie zakończone.'); reload(); } }));
+    { submit: 'Zakończ zlecenie', onSubmit: async f => { const r = await api(`moje/montaze/${x.id}/zakoncz`, { powod: U().val(f, 'powod') }); if (!window.MXT_PROTOKOL.done(r.protokol, '', reload)) U().toast('Zlecenie zakończone.'); reload(); } }));
     box.querySelectorAll('[data-unq]').forEach(b => b.addEventListener('click', () => {
       store.set(queueKey(), queue().filter(q => q.k !== b.dataset.unq)); reload(); detail(x.id, reload);
     }));
@@ -185,7 +186,7 @@
         <span class="muted small">${esc(day(p.work_date))} · ${p.pending ? '<b>czeka na wysłanie</b>' : esc(p.by_name || '–')}${p.devices_count != null ? ` · urządzenia: ${esc(p.devices_count)}` : ''}</span>
         ${p.notes ? `<span class="small pre-wrap">${esc(p.notes)}</span>` : ''}</span>
         ${p.pending ? `<button type="button" class="btn btn-ghost btn-sm" data-unq="${esc(p.id)}">Usuń</button>` : ''}${p.mine && open && x.status !== 'odebrany' ? `<button type="button" class="btn btn-ghost btn-sm" data-undo="${esc(p.id)}">Cofnij</button>` : ''}</li>`).join('');
-    const action = ['wykonany', 'odebrany'].includes(x.status) ? `<p class="notice">Zlecenie zakończone${x.status === 'wykonany' ? ' – czeka na odbiór przez biuro' : ''}.</p><a class="btn btn-primary mf-finish" href="${window.MXT_PROTOKOL.pdf('montaz', x.id)}" target="_blank" rel="noopener">Protokół PDF</a>`
+    const action = ['wykonany', 'odebrany'].includes(x.status) ? `<p class="notice">Zlecenie zakończone${x.status === 'wykonany' ? ' – czeka na odbiór przez biuro' : ''}.</p>${window.MXT_PROTOKOL.status('montaz', x.id, x.protokol_stan, 'btn-primary mf-finish')}`
       : !open ? ''
       : done >= total ? '<p class="notice">Wszystkie budynki zakończone.</p>'
       : `<button type="button" class="btn btn-primary mf-finish" id="mf-finish">${total === 1 ? 'Zakończ zlecenie' : 'Zakończ budynek'}</button>
@@ -226,9 +227,9 @@
         U().toast(`Zapisano w telefonie: ${building}. Wyśle się samo, gdy wróci internet.`);
         reload(); detail(x.id, reload); return;
       }
-      if (r.protokol) { window.MXT_PROTOKOL.done(r.protokol, r.total > 1 ? `Wszystkie budynki są gotowe (${r.done}/${r.total}).` : ''); reload(); return; }
+      if (r.protokol) { window.MXT_PROTOKOL.done(r.protokol, r.total > 1 ? `Wszystkie budynki są gotowe (${r.done}/${r.total}).` : '', reload); reload(); return; }
       U().toast(r.status === 'wykonany' && r.done >= r.total
-        ? `Wszystkie budynki zakończone (${r.done}/${r.total}) – montaż wykonany. Biuro dostało powiadomienie.`
+        ? `Wszystkie budynki zakończone (${r.done}/${r.total}) – montaż zakończony. Biuro dostało powiadomienie.`
         : `Zakończono: ${building}. Budynki: ${r.done}/${r.total}.`);
       reload(); detail(x.id, reload);
     } });
