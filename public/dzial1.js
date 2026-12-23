@@ -8,8 +8,8 @@
   const DEP = 'podzielniki-i-montaze', PATH = '/dzial/' + DEP;
   const TABS = [['harmonogram', 'Montaże'], ['serwisy', 'Serwisy'], ['odczyty', 'Odczyty'], ['pulpit', 'Przegląd', [['pulpit', 'Pulpit'], ['zlecenia', 'Wszystkie zlecenia']]],
     ['projekty', 'Projekty', [['projekty', 'Projekty'], ['rentownosc', 'Rentowność'], ['oferty', 'Oferty']]], ['faktury', 'Faktury'],
-    ['magazyn', 'Magazyn', [['magazyn', 'Materiał'], ['sprzet', 'Sprzęt']]]];
-  const NEED = { faktury: 'finance.view', rentownosc: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view' };
+    ['magazyn', 'Magazyn', [['magazyn', 'Materiał'], ['sprzet', 'Sprzęt']]], ['protokoly', 'Protokoły']];
+  const NEED = { faktury: 'finance.view', rentownosc: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view', protokoly: 'tasks.use' };
   // Dawne adresy zakładek (powiadomienia, wyszukiwarka, zapisane linki).
   const OLD = { rozliczenia: 'projekty', rozliczenie: 'projekty', kontrakty: 'projekty' };
   const DEV = { podzielnik: 'Podzielnik kosztów', wodomierz: 'Wodomierz', cieplomierz: 'Ciepłomierz', modul_radiowy: 'Moduł radiowy', inny: 'Inne' };
@@ -43,8 +43,8 @@
     const serwisy = (...a) => window.MXT_SERWIS.officeTab(...a), odczyty = (...a) => window.MXT_ODCZYTY.tab(...a);
     const ctx = { goTab: t => { tab = t; reload(); } };
     const pulpit = (p, rl, al) => window.MXT_ERP.pulpit(p, rl, al, ctx), zlecenia = (p, rl, al) => window.MXT_ERP.zlecenia(p, rl, al, ctx);
-    const projekty = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al), magazyn = (p, rl, al) => window.MXT_MP.tab(p, rl, al);
-    await ({ sprzet, harmonogram, serwisy, odczyty, projekty, rentownosc, magazyn, faktury, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
+    const projekty = (p, rl, al) => window.MXT_ROZL.tab(p, rl, al), magazyn = (p, rl, al) => window.MXT_MP.tab(p, rl, al), protokoly = (p, rl, al) => window.MXT_PROTOKOL.tab(p, rl, al);
+    await ({ sprzet, harmonogram, serwisy, odczyty, projekty, rentownosc, magazyn, faktury, oferty, pulpit, zlecenia, protokoly }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
     const typ = { harmonogram: 'montaz', serwisy: 'serwis', odczyty: 'odczyt' }[tab];
@@ -247,7 +247,7 @@
         <span class="muted small">${esc(fd(e.work_date))} · ${esc(e.by_name || '–')}${e.devices_count != null ? ' · urządzenia: ' + esc(e.devices_count) : ''}</span>
         ${e.notes ? `<span class="small pre-wrap">${esc(e.notes)}</span>` : ''}</span>
         ${undo ? `<button type="button" class="btn btn-ghost btn-sm" data-bundo="${esc(e.id)}">Cofnij</button>` : ''}</li>`).join('')}</ul>`
-        : '<p class="muted small">Pracownicy zgłaszają zakończenie budynku z telefonu („Moje montaże” → „Zakończ montaż na budynku”).</p>'}</section>`;
+        : '<p class="muted small">Pracownicy zgłaszają zakończenie budynku z telefonu („Moje montaże” → „Zakończ budynek”).</p>'}</section>`;
   }
   // Przydział pracowników z harmonogramu (bez otwierania całego formularza).
   async function assignWorkers(x, reload) {

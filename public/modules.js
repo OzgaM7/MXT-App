@@ -270,10 +270,12 @@
     modal('Zakończ: ' + RODZAJ[t.praca.typ].toLowerCase(), `<p class="muted">${esc(t.title)}</p>
       <div class="field-row">${field('tf-i', 'Wykonana ilość', `<input id="tf-i" name="ilosc" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${esc(t.praca.ilosc)}">`)}
         ${field('tf-d', 'Dzień wykonania', `<input id="tf-d" name="dzien" type="date" required max="${today()}" value="${today()}">`)}</div>
+      ${field('tf-w', 'Co zostało zrobione', `<textarea id="tf-w" name="wykonano" rows="3" required maxlength="4000">${esc(t.praca.wykonano || t.description || t.title)}</textarea>`)}
       ${t.people ? Z.whoHtml(t.people, 'Kto wykonał') : ''}`,
-    { submit: 'Zakończ zadanie', onSubmit: async f => {
-      await api('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: val(f, 'ilosc'), wykonano_dnia: val(f, 'dzien'), ...(t.people ? { kto: Z.whoRead(f) } : {}) }, 'PATCH');
-      toast('Zadanie zakończone.'); if (after) after();
+    { submit: 'Zakończ zlecenie', onSubmit: async f => {
+      const r = await api('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: val(f, 'ilosc'), wykonano: val(f, 'wykonano'), wykonano_dnia: val(f, 'dzien'), ...(t.people ? { kto: Z.whoRead(f) } : {}) }, 'PATCH');
+      if (!window.MXT_PROTOKOL.done(r.protokol)) toast('Zlecenie zakończone.');
+      if (after) after();
     } });
   }
   // Karta zadania dla pracownika: co zrobić, do kiedy, za ile; przyciski „Rozpocznij” i „Zakończ”.
@@ -281,9 +283,9 @@
     const open = ['nowe', 'w_toku'].includes(t.status), p = t.praca;
     const box = modal(t.title, `<p>${chip('p-' + t.priority, PRIO[t.priority])} <b>${esc(TASK_ST[t.status])}</b>${t.overdue ? ' · <b class="txt-danger">po terminie</b>' : ''}</p>
       ${t.description ? `<p class="pre-wrap">${esc(t.description)}</p>` : ''}
-      <dl class="kv">${p ? `<dt>Rodzaj</dt><dd>${esc(RODZAJ[p.typ])}</dd><dt>Ilość</dt><dd>${esc(String(p.ilosc).replace('.', ','))}</dd>${p.stawka != null ? `<dt>Stawka</dt><dd>${esc(money(p.stawka))}</dd>` : ''}` : ''}
+      <dl class="kv">${p ? `<dt>Rodzaj</dt><dd>${esc(RODZAJ[p.typ])}</dd><dt>Ilość</dt><dd>${esc(String(p.ilosc).replace('.', ','))}</dd>${p.stawka != null ? `<dt>Stawka</dt><dd>${esc(money(p.stawka))}</dd>` : ''}${p.klient ? `<dt>Zlecający</dt><dd>${esc(firm(p.klient))}</dd>` : ''}${p.miejsce ? `<dt>Miejsce</dt><dd>${esc(p.miejsce)}</dd>` : ''}` : ''}
         <dt>Termin</dt><dd>${esc(fd(t.due_date))}</dd><dt>Zlecenie od</dt><dd>${esc(t.created_by_name || '–')}</dd></dl>
-      ${open ? `<div class="card-actions">${t.status === 'nowe' ? '<button type="button" class="btn btn-secondary" id="tv-go">Rozpocznij</button>' : ''}<button type="button" class="btn btn-primary" id="tv-end">Zakończ zadanie</button></div>` : ''}`);
+      ${open ? `<div class="card-actions">${t.status === 'nowe' ? '<button type="button" class="btn btn-secondary" id="tv-go">Rozpocznij</button>' : ''}<button type="button" class="btn btn-primary" id="tv-end">${p ? 'Zakończ zlecenie' : 'Zakończ zadanie'}</button></div>` : p && t.status === 'zakonczone' ? `<div class="card-actions"><a class="btn btn-primary" href="${window.MXT_PROTOKOL.pdf('zadanie', t.id)}" target="_blank" rel="noopener">Protokół PDF</a></div>` : ''}`);
     const put = async status => { try { await api('tasks/' + t.id, { status }, 'PATCH'); toast('Status zmieniony.'); document.getElementById('modal').hidden = true; after(); } catch (e) { toast(e.message); } };
     const a = box.querySelector('#tv-go'), b = box.querySelector('#tv-end');
     if (a) a.addEventListener('click', () => put('w_toku'));
@@ -300,7 +302,7 @@
   // t z id = edycja; obiekt bez id = wartości domyślne nowego zadania (np. dział i agent).
   async function taskForm(t0, after) {
     const t = t0 && t0.id ? t0 : null, d0 = t0 || null, p = (t && t.praca) || null, pays = has('employees.manage'), done = !!(t && p && t.status === 'zakonczone');
-    const [M, full] = await Promise.all([meta(), done ? api('tasks/' + t.id).catch(() => null) : null]);
+    const [M, full, cust] = await Promise.all([meta(), done ? api('tasks/' + t.id).catch(() => null) : null, api('klienci').catch(() => [])]);
     const deps = '<option value="">– bez działu –</option>' + M.departments.filter(d => window.MXT.depOk(d.id, d0 && d0.department_id)).map(d => `<option value="${d.id}"${d0 && d0.department_id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
     const users = '<option value="">– nieprzypisane –</option><optgroup label="Pracownicy">' + M.users.filter(u => u.is_active || (d0 && d0.assignee_id === u.id)).map(u => `<option value="${u.id}"${d0 && d0.assignee_id === u.id ? ' selected' : ''}>${esc(u.full_name || u.login)}</option>`).join('') + '</optgroup>' +
       ((M.agents || []).length ? '<optgroup label="Agenci AI">' + M.agents.filter(g => !g.hidden || (d0 && d0.assignee_id === g.id)).map(g => `<option value="${esc(g.id)}"${d0 && d0.assignee_id === g.id ? ' selected' : ''}${g.is_active ? '' : ' disabled'}>${esc(g.display_name)} – ${esc(g.title)}${g.is_active ? '' : ' (wyłączony)'}</option>`).join('') + '</optgroup>' : '');
@@ -314,7 +316,11 @@
         ${field('t-ile', 'Ilość', `<input id="t-ile" name="praca_ilosc" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(p ? p.ilosc : 1)}">`)}
         ${pays ? field('t-st', 'Stawka (zł)', `<input id="t-st" name="praca_stawka" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z konta osoby" value="${esc(p && p.stawka != null ? p.stawka : '')}">`) : ''}
         ${done ? field('t-day', 'Dzień wykonania', `<input id="t-day" name="wykonano_dnia" type="date" max="${today()}" value="${esc(p.dzien || '')}">`) : ''}</div>
-        <p class="muted small" id="t-calc">Stawkę ustala administrator.</p>${full && full.people ? window.MXT_ZAROBKI.whoHtml(full.people, 'Kto wykonał') : ''}</div>
+        <p class="muted small" id="t-calc">Stawkę ustala administrator.</p>
+        <div class="field-row">${field('t-kl', 'Zlecający', `<select id="t-kl" name="praca_klient"><option value="">– wybierz –</option>${cust.map(c => `<option value="${esc(c.id)}"${p && p.klient_id === c.id ? ' selected' : ''}>${esc(firm(c.name))}</option>`).join('')}</select>`)}
+        ${field('t-mi', 'Miejsce', `<input id="t-mi" name="praca_miejsce" maxlength="300" autocomplete="off" placeholder="adres" value="${esc(p ? p.miejsce : '')}">`)}
+        ${pays ? field('t-pr', 'Przychód ze zlecenia (zł)', `<input id="t-pr" name="praca_przychod" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(p && p.przychod != null ? p.przychod : '')}">`) : ''}</div>
+        ${done ? field('t-wy', 'Co zostało zrobione', `<textarea id="t-wy" name="wykonano" rows="2" maxlength="4000">${esc(p.wykonano)}</textarea>`) + `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('zadanie', t.id)}" target="_blank" rel="noopener">Protokół PDF</a>` : ''}${full && full.people ? window.MXT_ZAROBKI.whoHtml(full.people, 'Kto wykonał') : ''}</div>
       ${field('t-desc', 'Opis', `<textarea id="t-desc" name="description" rows="3">${esc(t ? t.description : '')}</textarea>`)}
       <div class="field-row">
         ${field('t-dep', 'Dział', `<select id="t-dep" name="department_id">${deps}</select>`)}
@@ -326,7 +332,7 @@
     { submit: t ? 'Zapisz zmiany' : 'Dodaj zadanie', onSubmit: async f => {
       const typ = val(f, 'praca_typ') || null;
       const b = { title: val(f, 'title'), description: val(f, 'description'), department_id: val(f, 'department_id') || null, assignee_id: val(f, 'assignee_id') || null, priority: val(f, 'priority'), due_date: val(f, 'due_date') || null };
-      if (typ) Object.assign(b, { praca_typ: typ, praca_ilosc: val(f, 'praca_ilosc') || 1 }, pays ? { praca_stawka: val(f, 'praca_stawka') } : {}, done ? { wykonano_dnia: val(f, 'wykonano_dnia') } : {}, full && full.people && b.assignee_id === t.assignee_id ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {});
+      if (typ) Object.assign(b, { praca_typ: typ, praca_ilosc: val(f, 'praca_ilosc') || 1, praca_klient: val(f, 'praca_klient') || null, praca_miejsce: val(f, 'praca_miejsce') }, pays ? { praca_stawka: val(f, 'praca_stawka'), praca_przychod: val(f, 'praca_przychod') } : {}, done ? { wykonano_dnia: val(f, 'wykonano_dnia'), wykonano: val(f, 'wykonano') } : {}, full && full.people && b.assignee_id === t.assignee_id ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {});
       else if (p) b.praca_typ = null;
       if (t) await api('tasks/' + t.id, { ...b, updated_at: t.updated_at }, 'PATCH'); else await api('tasks', b);
       toast(t ? 'Zadanie zapisane.' : 'Zadanie dodane.'); if (after) after();
@@ -350,12 +356,13 @@
       q('#t-calc').textContent = r != null ? `${own === '' ? 'Stawka z konta: ' + money(r) + za + '. ' : ''}${done ? 'Do zarobków' : 'Do zarobków po zakończeniu'}: ${money(Math.round(n * r * 100) / 100)}.`
         : !isUser() ? 'Wybierz osobę albo wpisz stawkę.' : typ === 'inne' ? 'Wpisz stawkę za tę pracę.' : 'Ta osoba nie ma stawki na koncie. Wpisz ją tutaj albo w Zespół → Pracownicy.';
     }
+    q('#t-typ').addEventListener('change', e => { if (e.target.value && !q('#t-dep').value) q('#t-dep').value = 'podzielniki-i-montaze'; });
     ['#t-typ', '#t-user'].forEach(s => q(s).addEventListener('change', hint));
     ['#t-ile', '#t-st', '#t-title'].forEach(s => { if (q(s)) q(s).addEventListener('input', hint); });
     hint();
     if (t && t.assignee_type === 'agent') agentTaskPanel(box, t, after);
     const del = box.querySelector('#t-del');
-    if (del) del.addEventListener('click', () => modal('Usuń zadanie', `<p>Usunąć zadanie <b>${esc(t.title)}</b>? Tej operacji nie można cofnąć.</p>`,
+    if (del) del.addEventListener('click', () => modal('Usuń zadanie', `<p>Usunąć zadanie <b>${esc(t.title)}</b>? ${done ? 'Zniknie też jego protokół i kwota w zarobkach. ' : ''}Tej operacji nie można cofnąć.</p>`,
       { submit: 'Usuń', danger: true, onSubmit: async () => { await api('tasks/' + t.id, null, 'DELETE'); toast('Zadanie usunięte.'); if (after) after(); } }));
   }
 

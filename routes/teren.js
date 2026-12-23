@@ -9,7 +9,7 @@ const { requirePerm } = require('../lib/rbac');
 const { crewsOfUser } = require('../lib/scope');
 const { wrap, idParam, bad, UUID } = require('./_util');
 const M = require('../lib/montaz');
-const Z = require('../lib/zarobki');
+const Z = require('../lib/zarobki'), P = require('../lib/protokol');
 const { plToday } = require('../lib/dzis');
 
 const r = express.Router();
@@ -85,7 +85,11 @@ async function tx(fn) {
 }
 r.post('/montaze/:id/budynki', idParam, field, wrap(async (req, res) => {
   const out = await tx(async c => M.finishBuilding(c, req, await lockMine(c, req), req.body || {}));
-  res.status(201).json(out);
+  res.status(201).json({ ...out, protokol: out.status === 'wykonany' ? await P.after('montaz', req.params.id, req.user.id) : null });
+}));
+r.post('/montaze/:id/zakoncz', idParam, field, wrap(async (req, res) => {
+  const out = await tx(async c => M.finishAll(c, req, await lockMine(c, req), req.body));
+  res.json({ ...out, protokol: await P.after('montaz', req.params.id, req.user.id) });
 }));
 r.delete('/montaze/:id/budynki/:bid', idParam, field, wrap(async (req, res) => {
   if (!UUID.test(req.params.bid)) throw bad(404, 'Nie znaleziono wpisu.');

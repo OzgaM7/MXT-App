@@ -88,7 +88,7 @@
     return { clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); dirty = false; }, empty: () => !dirty, data: () => canvas.toDataURL('image/png') };
   }
   function protocolForm(base, o, after) {
-    modal('Protokół serwisowy – ' + o.number, `
+    modal('Zakończ zlecenie – ' + o.number, `
       <p class="muted small">Po zapisaniu zlecenie przejdzie do stanu „Wykonane”, a kierownik dostanie je do zatwierdzenia.</p>
       ${field('p-w', 'Wykonane czynności', '<textarea id="p-w" name="czynnosci" rows="4" required maxlength="4000" placeholder="np. wymiana baterii, plombowanie, kontrola odczytu"></textarea>')}
       ${field('p-u', 'Użyte części i urządzenia (opcjonalnie)', '<textarea id="p-u" name="uzyte" rows="2" maxlength="2000" placeholder="np. bateria 3,6 V – 1 szt., nr podzielnika"></textarea>')}
@@ -98,12 +98,12 @@
       <p class="label-sm">Podpis osoby potwierdzającej (palcem na ekranie)</p>
       <canvas class="sig-pad" id="p-sig" aria-label="Pole podpisu"></canvas>
       <div class="sig-actions"><button type="button" class="btn btn-ghost btn-sm" id="p-clear">Wyczyść podpis</button><span class="muted small">Bez podpisu protokół też można zapisać (np. gdy nikogo nie ma w lokalu).</span></div>`,
-    { submit: 'Zapisz protokół', wide: true, onSubmit: async f => {
+    { submit: 'Zakończ zlecenie', wide: true, onSubmit: async f => {
       if (val(f, 'czynnosci').trim().length < 3) throw new Error('Opisz wykonane czynności.');
       const body = { czynnosci: val(f, 'czynnosci'), uzyte: val(f, 'uzyte'), uwagi: val(f, 'uwagi'), potwierdzajacy: val(f, 'potwierdzajacy'), ...(o.people ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {}) };
       if (!pad.empty()) { if (!body.potwierdzajacy.trim()) throw new Error('Podaj imię i nazwisko osoby, która podpisała.'); body.podpis = pad.data(); }
       const r = await api(base + '/protokol', body);
-      toast('Protokół ' + r.number + ' zapisany.'); after();
+      after(); window.MXT_PROTOKOL.done({ kind: 'serwis', id: o.id, number: r.number });
     } });
     const pad = signaturePad(document.getElementById('p-sig'));
     document.getElementById('p-clear').addEventListener('click', () => pad.clear());
@@ -251,10 +251,10 @@
       zmien: assigned && { html: btn('zmien', 'Zmień serwisanta'), run: assignForm },
       termin: assigned && { html: btn('termin', 'Termin wizyty'), run: () => ask('Termin wizyty', 'Data wizyty', base + '/termin', v => ({ planned_date: v }), again, { input: 'date' }) },
       odbierz: assigned && { html: btn('odbierz', 'Odbierz przydział'), run: () => ask('Odebrać przydział?', 'Powód (serwisant dostanie powiadomienie)', base + '/odbierz', v => ({ powod: v }), again, { danger: true, submit: 'Odbierz' }) },
-      protokol: ['przypisane', 'zaplanowane', 'w_realizacji', 'ponowna_wizyta'].includes(o.status) && { html: btn('protokol', 'Wpisz protokół'), run: () => protocolForm(base, o, again) },
+      protokol: ['przypisane', 'zaplanowane', 'w_realizacji', 'ponowna_wizyta'].includes(o.status) && { html: btn('protokol', 'Zakończ zlecenie'), run: () => protocolForm(base, o, reload) },
       zatw: o.status === 'wykonane' && U().has('service.approve') && { html: btn('zatw', 'Zatwierdź wykonanie', 'btn-primary'), run: async () => { await api(base + '/zatwierdz', {}); toast('Zlecenie zatwierdzone.'); again(); } },
       popraw: o.status === 'wykonane' && { html: btn('popraw', 'Cofnij do poprawy'), run: () => ask('Cofnąć do poprawy?', 'Co trzeba poprawić (serwisant dostanie powiadomienie)', base + '/do-poprawy', v => ({ powod: v }), again, { submit: 'Cofnij' }) },
-      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="/api/dokumenty/${o.protocol_document_id}/plik" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} },
+      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} },
       notatka: open && { html: btn('notatka', 'Dodaj notatkę'), run: () => ask('Notatka', 'Treść notatki (trafi do historii)', base + '/notatka', v => ({ notatka: v }), again) },
       foto: open && { html: btn('foto', 'Dodaj zdjęcie'), run: () => pickPhoto(base, again) },
       // ERP: materiały z magazynu i czas pracy na zlecenie (koszty zlecenia i projektu).
@@ -331,14 +331,14 @@
       start: ['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status) && { html: btn('start', 'Rozpocznij pracę', 'btn-primary'), run: async () => { await status('w_realizacji'); toast('Status: w realizacji.'); again(); } },
       plan: ['przypisane', 'zaplanowane', 'ponowna_wizyta'].includes(o.status) && { html: btn('plan', o.planned_date ? 'Zmień termin wizyty' : 'Ustal termin wizyty'),
         run: () => ask('Termin wizyty', 'Data wizyty', base + '/status', v => ({ status: 'zaplanowane', planned_date: v }), again, { input: 'date' }) },
-      done: o.status === 'w_realizacji' && { html: btn('done', 'Zakończ – protokół i podpis', 'btn-primary'), run: () => protocolForm(base, o, again) },
+      done: o.status === 'w_realizacji' && { html: btn('done', 'Zakończ zlecenie', 'btn-primary'), run: () => protocolForm(base, o, reload) },
       again: o.status === 'w_realizacji' && { html: btn('again', 'Potrzebna ponowna wizyta'), run: () => modal('Ponowna wizyta', `
           ${field('rv-n', 'Powód (np. brak dostępu do lokalu, brak części)', '<textarea id="rv-n" name="notatka" rows="3" required maxlength="1000"></textarea>')}
           ${field('rv-d', 'Proponowany termin (opcjonalnie)', '<input id="rv-d" name="planned_date" type="date">')}`,
         { submit: 'Zgłoś', onSubmit: async f => { if (val(f, 'notatka').trim().length < 3) throw new Error('Opisz powód.'); await api(base + '/status', { status: 'ponowna_wizyta', notatka: val(f, 'notatka'), planned_date: val(f, 'planned_date') || null }); toast('Zgłoszono potrzebę ponownej wizyty.'); again(); } }) },
       foto: active && { html: btn('foto', 'Dodaj zdjęcie'), run: () => pickPhoto(base, again) },
       czyn: active && { html: btn('czyn', 'Dodaj notatkę'), run: () => ask('Notatka / wykonana czynność', 'Treść (trafi do historii zlecenia)', base + '/notatka', v => ({ notatka: v, czynnosc: true }), again) },
-      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="/api/${base}/protokol" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} }
+      pdf: o.protocol_document_id && { html: `<a class="btn btn-secondary btn-sm" href="${window.MXT_PROTOKOL.pdf('serwis', o.id)}" target="_blank" rel="noopener">Protokół PDF</a>`, run: () => {} }
     });
   }
 

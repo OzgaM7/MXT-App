@@ -303,8 +303,8 @@ function shared(router, guard, scopeOf) {
   }));
   router.post('/:id/protokol', idParam, guard, wrap(async (req, res) => {
     const out = await withOrder(req, req.params.id, scopeOf(req), async (client, o) => {
+      const who = await Z.setWho(client, o.id, (req.body || {}).kto);   // przed protokołem: wykonawcy są na wydruku
       const r = await S.protocol(client, o, req.body, req.user);
-      const who = await Z.setWho(client, o.id, (req.body || {}).kto);
       await audit(req, 'serwis.protokol', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, protokol: r.number, wersja: r.version, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) }, client });
       return r;
     });

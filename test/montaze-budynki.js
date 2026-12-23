@@ -127,7 +127,7 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
     r = await call(`d1/montaze/${X.id}/protokol`, { accepted_by: 'Anna Odbiorowa' }, A.c); eq(r.s, 201, 'protokół odbioru');
     const pc = (await pool.query('SELECT content, file_size AS n FROM document_versions WHERE document_id = $1 ORDER BY version DESC LIMIT 1', [r.j.document_id])).rows[0];
     protocols.push(r.j.document_id); pc.content = JSON.parse(pc.content);
-    ok(pc.content.buildings.length === 2 && pc.content.buildings.some(b => b.building === 'Leśna 7' && b.work_date === day(0)) && pc.n > 1000, 'protokół zawiera zakończone budynki');
+    ok(pc.content.budynki.length === 2 && pc.content.budynki.some(b => b.building === 'Leśna 7' && b.work_date === day(0)) && pc.n > 1000, 'protokół zawiera zakończone budynki');
     eq((await call('d1/montaze/' + X.id, { status: 'w_toku' }, A.c, 'PATCH')).s, 409, 'odebrany montaż: statusu nie cofa się edycją');
     eq((await call('d1/montaze/' + X.id, { notes: 'uzupełnione' }, A.c, 'PATCH')).s, 200, 'odebrany montaż: uwagi można uzupełnić');
     r = await call('d1/montaze?najnowsze=1&limit=1', null, A.c); ok(r.j.length === 1 && r.j[0].total_count >= 2, 'długi harmonogram: liczba wszystkich montaży');
@@ -156,7 +156,7 @@ const T = '[T-MB]', S = require('./_setup'), day = n => S.warsawDay(n);
     await q('DELETE FROM installers WHERE user_id = ANY($1::uuid[])', [users]);
     await q('DELETE FROM customers WHERE id = ANY($1::uuid[])', [customers]);
     await q('DELETE FROM sessions WHERE user_id = ANY($1::uuid[])', [users]);
-    await q('DELETE FROM users WHERE id = ANY($1::uuid[])', [users]);
+    await q('DELETE FROM documents WHERE created_by = ANY($1::uuid[])', [users]); await q('DELETE FROM users WHERE id = ANY($1::uuid[])', [users]);
     await restoreFlags();
     srv.kill(); await pool.end();
   }

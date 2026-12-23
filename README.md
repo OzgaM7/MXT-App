@@ -51,7 +51,10 @@ założenia i status etapów: [`docs/ERP-AUDYT-I-PLAN.md`](docs/ERP-AUDYT-I-PLAN
 
 - **Zbiorcze planowanie montaży:** Harmonogram → „Zaznacz” albo „Zaplanuj ponownie” przy zaległych. Wybór pracowników, podział na wszystkich razem albo po równo,
   rozkład na dni robocze (`lib/dni.js`: weekendy i święta, Wigilia od 2025), podgląd przed zapisem, jedno powiadomienie na osobę. API: `POST /api/d1/montaze/zbiorczo`.
-- **Moje montaże bez internetu:** lista i karty najbliższych montaży zostają w telefonie; „Zakończ montaż na budynku” bez zasięgu czeka w kolejce i wysyła się samo
+- **Protokoły** (dział Ciepłomierze i podzielniki, ostatnia zakładka): po „Zakończ zlecenie” – montaż, serwis, odczyt i zadanie z rodzajem – protokół PDF z logo działu powstaje sam.
+  Numery: PO montaż, PS serwis, PW odczyt i zadanie; jedno zlecenie ma jeden numer. Pełny protokół (stawki, przychód, koszty, wynik) widzi tylko administrator, biuro i klient dostają wersję bez kwot,
+  pracownik – z własnym wynagrodzeniem. Przychód: wpisy w Finansach przypisane do zlecenia, a gdy ich nie ma – kwota wpisana w zadaniu albo w karcie protokołu. Reguły: `lib/protokol.js`.
+- **Moje montaże bez internetu:** lista i karty najbliższych montaży zostają w telefonie; „Zakończ budynek” bez zasięgu czeka w kolejce i wysyła się samo
   (serwer nie przyjmie budynku dwa razy, odmowa jest pokazana z powodem). Wylogowanie usuwa zapisane dane. Test: `test/ui-teren.js`.
 - **„Moje montaże” i „Moje serwisy”** ma każdy aktywny pracownik oznaczony jako Monter / Serwisant, także z kontem biurowym. Lista: Po terminie, Dziś, Jutro, Później.
 - **Przypomnienia montaży** (`lib/montaz.js`, co 5 minut z harmonogramu): plan na jutro od 16:00, montaż po terminie od 8:00, dla biura „jutro bez pracowników” od 9:00
@@ -97,7 +100,7 @@ zapis jako wpisy finansowe z dołączonym plikiem. Ostrzeżenia o duplikatach (t
 Bez klucza AI (`ANTHROPIC_API_KEY` + `DOC_AI=live`) import działa w trybie ręcznym. Migracja 030 (nowe kolumny). Import także w module Finanse.
 
 **Zakończenie montażu na budynku (02.12.2026):** montaż na osiedlu kończy się budynek po budynku. Monter w „Moje montaże” → karta montażu →
-**Zakończ montaż na budynku**: budynek (adres z montażu albo wpisany ręcznie), dzień (dziś lub do 14 dni wstecz), opcjonalnie liczba urządzeń i uwagi.
+**Zakończ budynek**: budynek (adres z montażu albo wpisany ręcznie), dzień (dziś lub do 14 dni wstecz), opcjonalnie liczba urządzeń i uwagi.
 Postęp „zakończone X z Y” (Y = liczba budynków z montażu, inaczej liczba adresów, inaczej 1). Pierwszy budynek → status „W toku”; wszystkie →
 „Wykonany” i powiadomienie administratora i kierownika (protokół odbioru). Monter cofa tylko swoje zgłoszenie, biuro dowolne (karta montażu) – do czasu
 odbioru; cofnięcie przy „Wykonany” wraca do „W toku”. Ten sam budynek nie może być zakończony dwa razy. Zgłoszenia są historią montażu (blokują usunięcie)
@@ -263,7 +266,7 @@ Terminy i wykonanie odczytów – bez wartości odczytów (te zostają w program
 - **Gdzie:** zakładka „Odczyty” w dziale oraz moduł „Odczyty” w menu. Rola **„Obsługa odczytów”** widzi tylko ten moduł (obiekty, klienci, terminy, wykonanie) – bez finansów, CRM i innych modułów.
 - **Obiekt = budynek z ewidencji** (ta sama tabela co montaże i serwisy), **klient = klient z CRM**. Nowy budynek lub klient dodany z poziomu odczytów trafia do wspólnej ewidencji – dane wprowadza się raz.
 - **Na obiekt:** zakres (podzielniki, wodomierze, ciepłomierze, wszystkie, inne – jeden budynek może mieć kilka harmonogramów), sposób odczytu (radiowy, wizualny, zdalny), cykl w miesiącach, kolejny termin, data ostatniego odczytu, osoba odpowiedzialna, własne wyprzedzenie przypomnienia, kontakt na miejscu, dostęp (klucze, kod do bramy), uwagi; w karcie także liczba lokali i zamontowanych urządzeń.
-- **„Wykonano” jednym działaniem:** data odczytu (domyślnie dziś), kto wykonał, wynik pełny / częściowy (liczba lokali bez odczytu, uwagi) i **kolejny termin wyliczony z cyklu** (można go zmienić). Wpis trafia do historii obiektu.
+- **„Zakończ zlecenie” jednym działaniem:** data odczytu (domyślnie dziś), kto wykonał, wynik pełny / częściowy (liczba lokali bez odczytu, uwagi) i **kolejny termin wyliczony z cyklu** (można go zmienić). Wpis trafia do historii obiektu.
 - **Cofnięcie pomyłki** (administrator, kierownik): ostatni wpis zostaje w historii jako cofnięty z powodem, a termin wraca do poprzedniego.
 - **Przypomnienia:** domyślnie 14 dni przed terminem (ustawienie „Przypomnienia” – administrator/kierownik – albo pole przy obiekcie), w dniu terminu i po terminie (wtedy także do kierownika). Odbiorca: osoba odpowiedzialna, a bez niej – zespół odczytów. Każde przypomnienie przychodzi raz na termin; po wykonaniu i nowym terminie cykl zaczyna się od nowa.
 - **Widoki i kafelki:** po terminie, w ciągu 7 i 30 dni, bez osoby odpowiedzialnej, wykonane w tym miesiącu, obiekty aktywne; filtry: osoba, zakres, wyszukiwanie. Na telefonie lista jest w formie kart.

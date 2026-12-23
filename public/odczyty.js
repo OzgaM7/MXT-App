@@ -1,6 +1,6 @@
 'use strict';
 // Odczyty: zakładka „Odczyty” w dziale Podzielniki i Montaże oraz ekran „Odczyty” dla roli „Obsługa odczytów”.
-// Terminy i wykonanie (bez wartości odczytów). „Wykonano” zapisuje odczyt i od razu ustawia kolejny termin.
+// Terminy i wykonanie (bez wartości odczytów). „Zakończ zlecenie” zapisuje odczyt i od razu ustawia kolejny termin.
 (() => {
   const U = () => window.MXT_UI;
   const esc = v => U().esc(v), api = (...a) => U().api(...a), toast = m => U().toast(m), modal = (...a) => U().modal(...a);
@@ -50,7 +50,7 @@
           <td data-label="Ostatni odczyt">${s.last_done ? esc(fd(s.last_done)) : '<span class="muted">–</span>'}${s.last_reading && s.last_reading.result === 'czesciowy' ? `<div>${chip('warn', 'częściowy: ' + s.last_reading.missing_units + ' lok.')}</div>` : ''}</td>
           <td data-label="Kolejny termin">${due(s)}</td>
           <td data-label="Odpowiedzialny" class="small">${s.assigned_to ? esc(s.assigned_name || s.assigned_login) : '<span class="txt-warn">nie przypisano</span>'}</td>
-          <td class="nowrap td-actions">${s.is_active ? `<button type="button" class="btn btn-primary btn-sm" data-done="${s.id}">Wykonano</button><button type="button" class="btn btn-secondary btn-sm" data-devread="${s.id}">Odczyty urządzeń</button>` : ''}<button type="button" class="btn btn-ghost btn-sm" data-open="${s.id}">Szczegóły</button></td></tr>`).join('')}
+          <td class="nowrap td-actions">${s.is_active ? `<button type="button" class="btn btn-primary btn-sm" data-done="${s.id}">Zakończ zlecenie</button><button type="button" class="btn btn-secondary btn-sm" data-devread="${s.id}">Odczyty urządzeń</button>` : ''}<button type="button" class="btn btn-ghost btn-sm" data-open="${s.id}">Szczegóły</button></td></tr>`).join('')}
         </tbody></table></div>` : `<p class="empty-inline">${st.widok === 'najblizsze' ? 'Brak odczytów w najbliższych 30 dniach.' : 'Brak obiektów w tym widoku.'} Dodaj obiekt przyciskiem „Dodaj obiekt”.</p>`}
         <p class="muted small list-count">Razem: <b>${esc(total)}</b>${pages > 1 ? ` · strona ${st.strona} z ${pages}` : ''}</p>
         ${pages > 1 ? `<nav class="pager" aria-label="Strony"><button type="button" class="btn btn-secondary btn-sm" data-pg="-1"${st.strona <= 1 ? ' disabled' : ''}>← Poprzednia</button>
@@ -67,10 +67,10 @@
     if (z) { history.replaceState({}, '', location.pathname); card(z, people, sum, reload); }
   }
 
-  // ==================== „Wykonano” – zapis odczytu i kolejny termin ====================
+  // ==================== „Zakończ zlecenie” – zapis odczytu i kolejny termin ====================
   function doneForm(s, people, after) {
     const me = U().me();
-    modal('Odczyt wykonany – ' + s.building_name, `
+    modal('Zakończ zlecenie – ' + s.building_name, `
       <p class="muted small">${esc(SCOPE[s.scope])} · termin ${esc(fd(s.next_due))} · cykl co ${esc(s.cycle_months)} mies. Kolejny termin wyliczy się z daty odczytu – możesz go zmienić.</p>
       <div class="field-row">${field('d-at', 'Data odczytu', `<input id="d-at" name="done_at" type="date" required max="${today()}" value="${today()}">`)}
         ${field('d-next', 'Kolejny termin', `<input id="d-next" name="next_due" type="date" required value="${addMonths(today(), s.cycle_months)}">`)}</div>
@@ -78,11 +78,11 @@
         ${field('d-by', 'Wykonał(a)', `<select id="d-by" name="done_by">${opt(people, me.id, p => p.full_name || p.login, p => p.id)}</select>`)}</div>
       <div id="d-part" hidden>${field('d-miss', 'Lokale bez odczytu (liczba)', '<input id="d-miss" name="missing_units" type="number" min="0" step="1" inputmode="numeric">')}</div>
       ${field('d-note', 'Uwagi (opcjonalnie)', '<textarea id="d-note" name="note" rows="2" maxlength="1000" placeholder="np. brak dostępu do lok. 4 i 12"></textarea>')}`,
-    { submit: 'Zapisz odczyt', onSubmit: async f => {
+    { submit: 'Zakończ zlecenie', onSubmit: async f => {
       const b = { done_at: val(f, 'done_at'), next_due: val(f, 'next_due'), result: val(f, 'result'), done_by: val(f, 'done_by'), note: val(f, 'note') };
       if (b.result === 'czesciowy') b.missing_units = val(f, 'missing_units');
       const r = await api('odczyty/' + s.id + '/wykonano', b);
-      toast(`Zapisano odczyt. Kolejny termin: ${fd(r.schedule.next_due)}.`); after();
+      after(); if (!window.MXT_PROTOKOL.done(r.protokol, `Kolejny termin: ${fd(r.schedule.next_due)}.`)) toast(`Zapisano odczyt. Kolejny termin: ${fd(r.schedule.next_due)}.`);
     } });
     const box = document.getElementById('modal-box');
     box.querySelector('#d-at').addEventListener('change', e => { if (e.target.value) box.querySelector('#d-next').value = addMonths(e.target.value, s.cycle_months); });
@@ -164,7 +164,7 @@
         <dt>Lokale / urządzenia</dt><dd>${esc(s.units_count || '–')} lokali${s.devices_by_type.length ? ' · ' + s.devices_by_type.map(x => esc(DEV[x.type] || x.type) + ': ' + esc(x.n)).join(', ') : ''}</dd>
         ${s.contact ? `<dt>Kontakt</dt><dd>${esc(s.contact)}</dd>` : ''}${s.access_notes ? `<dt>Dostęp</dt><dd>${esc(s.access_notes)}</dd>` : ''}${s.notes ? `<dt>Uwagi</dt><dd class="pre-wrap">${esc(s.notes)}</dd>` : ''}</dl>
       <div class="card-actions" id="rc-actions">
-        ${s.is_active ? '<button type="button" class="btn btn-primary btn-sm" data-a="done">Wykonano</button>' : ''}
+        ${s.is_active ? '<button type="button" class="btn btn-primary btn-sm" data-a="done">Zakończ zlecenie</button>' : ''}
         <button type="button" class="btn btn-secondary btn-sm" data-a="devread">Odczyty urządzeń</button>
         <button type="button" class="btn btn-secondary btn-sm" data-a="edit">Edytuj</button>
         ${U().delBtn('odczyty/' + s.id, 'Harmonogram odczytów – ' + (s.address || ''), 'Wyłącz harmonogram (Edytuj → nieaktywny) – historia odczytów zostanie.')}
@@ -173,10 +173,11 @@
       ${s.history.length ? `<ol class="timeline">${s.history.map(h => `<li><span class="tl-dot${h.cancelled_at ? ' tl-odrzucenie' : h.result === 'czesciowy' ? ' tl-zmiana' : ' tl-wykonanie'}"></span><div>
         <b>${esc(fd(h.done_at))}</b> · ${esc(h.result === 'czesciowy' ? 'częściowy (' + h.missing_units + ' lok. bez odczytu)' : 'pełny')} · ${esc(h.done_by_name || '–')}
         <div class="tl-note">termin ${esc(fd(h.due_date))} → kolejny ${esc(fd(h.next_due))}${h.note ? ' · ' + esc(h.note) : ''}</div>
+        ${h.cancelled_at ? '' : `<a class="linkish small" href="${window.MXT_PROTOKOL.pdf('odczyt', h.id)}" target="_blank" rel="noopener">Protokół PDF</a>`}
         ${h.cancelled_at ? `<div class="tl-note txt-danger">cofnięty ${esc(fdt(h.cancelled_at))} (${esc(h.cancelled_by_name || '')}): ${esc(h.cancel_reason)}</div>` : ''}</div></li>`).join('')}</ol>` : '<p class="empty-inline">Brak zapisanych odczytów.</p>'}`, { wide: true });
     const box = document.getElementById('rc-actions');
     const on = (a, fn) => { const b = box.querySelector(`[data-a="${a}"]`); if (b) b.addEventListener('click', fn); };
-    on('done', () => doneForm(s, people, again));
+    on('done', () => doneForm(s, people, reload));
     on('edit', () => objectForm(s, people, sum, again));
     on('devread', () => window.MXT_ERP.deviceReadings(s.id));
     on('undo', () => modal('Cofnąć ostatni odczyt?', `<p>Odczyt z ${esc(fd(active.done_at))} zostanie oznaczony jako cofnięty (zostaje w historii), a termin wróci do ${esc(fd(active.prev_next_due))}.</p>
@@ -186,7 +187,7 @@
 
   // Ekran dla roli „Obsługa odczytów” (i dostępny dla biura w menu modułów).
   async function page(root, path, alive) {
-    const body = U().frame(root, path, 'Odczyty', 'Obiekty, terminy odczytów i ich wykonanie. „Wykonano” od razu ustawia kolejny termin.');
+    const body = U().frame(root, path, 'Odczyty', 'Obiekty, terminy odczytów i ich wykonanie. „Zakończ zlecenie” od razu ustawia kolejny termin i tworzy protokół.');
     await tab(body, () => U().render(path, root), alive);
   }
   // Nowy obiekt do odczytów (harmonogram) spoza zakładki Odczyty.

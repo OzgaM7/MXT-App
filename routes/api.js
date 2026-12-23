@@ -55,21 +55,32 @@ function taskInput(b, partial) {
 // Rodzaj zlecenia (Montaż, Serwis, Odczyt, Praca dodatkowa), ilość i stawka zadania: system_settings `zadanie.praca:<id>` (bez zmian w bazie).
 // Stawkę ustala i widzi administrator; widzi ją też osoba, do której zadanie jest przypisane.
 const Z = require('../lib/zarobki'), { tx } = require('../lib/erp/stock'), { plToday } = require('../lib/dzis');
-const RODZAJE = ['montaz', 'serwis', 'odczyt', 'inne'];
+const P = require('../lib/protokol'), RODZAJE = Object.keys(P.TYP);
 const pays = u => can(u, 'employees.manage'), allTasks = u => can(u, 'tasks.use');
-const taskOut = (t, u) => { const p = t.praca; return { ...t, praca: p ? { typ: p.typ, ilosc: Number(p.ilosc), dzien: p.dzien || null, ...(pays(u) || t.assignee_id === String(u.id) ? { stawka: p.stawka ?? null } : {}) } : null }; };
+const taskOut = ({ przychod, klient_nazwa, ...t }, u) => { const p = t.praca; return { ...t, praca: p ? { typ: p.typ, ilosc: Number(p.ilosc), dzien: p.dzien || null, klient_id: p.klient_id || null, klient: klient_nazwa || '', miejsce: p.miejsce || '', wykonano: p.wykonano || '', ...(pays(u) ? { przychod: przychod == null ? null : Number(przychod) } : {}), ...(pays(u) || t.assignee_id === String(u.id) ? { stawka: p.stawka ?? null } : {}) } : null }; };
 const amount = (v, name, max, min = 0) => { const n = Number(String(v).replace(',', '.')); if (!Number.isFinite(n) || n < min || n > max) throw new ops.PolicyError(400, name + ': nieprawidłowa wartość.'); return Z.r2(n); };
-/** Zapis rodzaju, ilości, stawki i wykonania. b: praca_typ, praca_ilosc, praca_stawka, wykonano_dnia, kto. Zwraca opis zmian do rejestru (bez kwot). */
+/** Zapis rodzaju, ilości, stawki i wykonania. b: praca_typ, praca_ilosc, praca_stawka, praca_klient, praca_miejsce, praca_przychod, wykonano, wykonano_dnia, kto. Zwraca opis zmian do rejestru (bez kwot). */
 async function saveWork(c, t, b, user, before) {
   const key = Z.TASK + t.id, old = ((await c.query('SELECT value FROM system_settings WHERE key = $1 FOR UPDATE', [key])).rows[0] || {}).value || null;
   const typ = b.praca_typ === undefined ? old && old.typ : b.praca_typ || null;
   if (typ && !RODZAJE.includes(typ)) throw new ops.PolicyError(400, 'Nieznany rodzaj zlecenia.');
-  if (!typ) { if (old) { await c.query('DELETE FROM system_settings WHERE key = $1', [key]); await Z.clearWho(c, t.id); } return old ? { rodzaj: 'bez wynagrodzenia' } : {}; }
+  if (!typ) { if (old) { await c.query('DELETE FROM system_settings WHERE key = $1', [key]); await Z.clearWho(c, t.id); await P.drop(c, 'zadanie', t.id); } return old ? { rodzaj: 'bez wynagrodzenia' } : {}; }
   const v = { ...(old || { ilosc: 1, stawka: null }), typ }, set = x => x !== undefined && x !== null && x !== '';
   if (set(b.praca_ilosc)) v.ilosc = amount(b.praca_ilosc, 'Ilość', 100000, 0.01);
   if (b.praca_stawka !== undefined) {
     if (pays(user)) v.stawka = set(b.praca_stawka) ? amount(b.praca_stawka, 'Stawka', 100000) : null;
     else if (set(b.praca_stawka)) throw new ops.PolicyError(403, 'Stawkę ustala administrator.');
+  }
+  // Dane do protokołu: zlecający, miejsce, co zostało zrobione; przychód ze zlecenia tylko administrator.
+  if (b.praca_klient !== undefined) {
+    if (set(b.praca_klient) && !(UUID.test(b.praca_klient) && (await c.query('SELECT 1 FROM customers WHERE id = $1', [b.praca_klient])).rows[0])) throw new ops.PolicyError(400, 'Zlecający: wybierz klienta z listy.');
+    v.klient_id = set(b.praca_klient) ? b.praca_klient : null;
+  }
+  if (b.praca_miejsce !== undefined) v.miejsce = String(b.praca_miejsce || '').trim().slice(0, 300);
+  if (b.wykonano !== undefined) v.wykonano = String(b.wykonano || '').trim().slice(0, 4000);
+  if (b.praca_przychod !== undefined) {
+    if (pays(user)) await P.setIncome(c, 'zadanie', t.id, set(b.praca_przychod) ? amount(b.praca_przychod, 'Przychód', 100000000) : null);
+    else if (set(b.praca_przychod)) throw new ops.PolicyError(403, 'Przychód ze zlecenia wpisuje administrator.');
   }
   if (t.status === 'zakonczone') {
     if (set(b.wykonano_dnia)) {
@@ -86,12 +97,12 @@ async function saveWork(c, t, b, user, before) {
   await c.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [key, JSON.stringify(v)]);
   return { rodzaj: v.typ, ilosc: v.ilosc, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) };
 }
-const TASK_SELECT = `SELECT t.*, pr.value AS praca, coalesce(nullif(au.full_name, ''), au.login, ags.display_name) AS assignee_name, d.name AS department_name, cu.login AS created_by_login, coalesce(nullif(cu.full_name, ''), cu.login) AS created_by_name, coalesce(au.login, ags.display_name) AS assignee_login,
+const TASK_SELECT = `SELECT t.*, pr.value AS praca, kl.name AS klient_nazwa, inc.value->>'kwota' AS przychod, coalesce(nullif(au.full_name, ''), au.login, ags.display_name) AS assignee_name, d.name AS department_name, cu.login AS created_by_login, coalesce(nullif(cu.full_name, ''), cu.login) AS created_by_name, coalesce(au.login, ags.display_name) AS assignee_login,
   (t.due_date < current_date AND t.status IN ('nowe','w_toku')) AS overdue
   FROM tasks t LEFT JOIN departments d ON d.id = t.department_id LEFT JOIN users cu ON cu.id = t.created_by
   LEFT JOIN users au ON t.assignee_type = 'user' AND au.id::text = t.assignee_id
   LEFT JOIN agent_settings ags ON t.assignee_type = 'agent' AND ags.agent_id = t.assignee_id
-  LEFT JOIN system_settings pr ON pr.key = '${Z.TASK}' || t.id`;
+  LEFT JOIN system_settings pr ON pr.key = '${Z.TASK}' || t.id LEFT JOIN customers kl ON kl.id::text = pr.value->>'klient_id' LEFT JOIN system_settings inc ON inc.key = '${P.INCOME}' || t.id`;
 
 r.get('/tasks', requirePerm('tasks.own'), wrap(async (req, res) => {
   const w = [], p = [];
@@ -122,7 +133,7 @@ r.post('/tasks', requirePerm('tasks.use'), wrap(async (req, res) => {
   require('../lib/events').emit('zadanie.utworzone', { tytul: o.title, dzial: o.department_id || '', priorytet: o.priority || 'normalny' });
   // Powiadomienie dla przypisanej osoby (dzwonek, push, e-mail).
   await told(require('../lib/zadania').onCreate(t, req.user.id));
-  res.status(201).json(await taskById(t.id, req.user));
+  res.status(201).json({ ...await taskById(t.id, req.user), protokol: t.status === 'zakonczone' ? await P.after('zadanie', t.id, req.user.id) : null });
 }));
 
 // Jedno zadanie z listą osób do zaznaczenia, kto je wykonał (dla zleceń z rodzajem).
@@ -145,11 +156,11 @@ async function loadTaskFor(req, mode) {
   return t;
 }
 
-const WORK_KEYS = ['praca_typ', 'praca_ilosc', 'praca_stawka', 'wykonano_dnia', 'kto'];
+const WORK_KEYS = ['praca_typ', 'praca_ilosc', 'praca_stawka', 'praca_klient', 'praca_miejsce', 'praca_przychod', 'wykonano', 'wykonano_dnia', 'kto'];
 r.patch('/tasks/:id', idParam, requirePerm('tasks.own'), fresh('tasks'), wrap(async (req, res) => {
   const before = await loadTaskFor(req, 'edit'), b = req.body || {};
   // Pracownik (bez dostępu do działów) zmienia tylko status przypisanego zadania i podaje, co wykonał.
-  if (!allTasks(req.user) && (Object.keys(b).some(k => !['status', 'updated_at', 'praca_ilosc', 'wykonano_dnia', 'kto'].includes(k)) || b.status === 'anulowane' || !b.status))
+  if (!allTasks(req.user) && (Object.keys(b).some(k => !['status', 'updated_at', 'praca_ilosc', 'wykonano', 'wykonano_dnia', 'kto'].includes(k)) || b.status === 'anulowane' || !b.status))
     throw new ops.PolicyError(403, 'Możesz zmienić tylko status zadania. Resztę zmienia osoba, która je zleciła.');
   const o = taskInput(b, true), keys = Object.keys(o);
   if (!keys.length && !WORK_KEYS.some(k => b[k] !== undefined)) throw new ops.PolicyError(400, 'Brak zmian.');
@@ -163,13 +174,14 @@ r.patch('/tasks/:id', idParam, requirePerm('tasks.own'), fresh('tasks'), wrap(as
   });
   // Przekazanie, zmiana statusu (informacja zwrotna dla drugiej strony), zmiana terminu.
   await told(require('../lib/zadania').onUpdate(before, after, req.user.id));
-  res.json(await taskById(after.id, req.user));
+  res.json({ ...await taskById(after.id, req.user), protokol: after.status === 'zakonczone' ? await P.after('zadanie', after.id, req.user.id) : null });
 }));
 
 r.delete('/tasks/:id', idParam, requirePerm('tasks.use'), wrap(async (req, res) => {
   const t = await loadTaskFor(req, 'delete');
   await pool.query('DELETE FROM tasks WHERE id = $1', [t.id]);
   await pool.query('DELETE FROM system_settings WHERE key = ANY($1)', [[Z.TASK + t.id, Z.WHO + t.id]]);
+  await P.drop(pool, 'zadanie', t.id);
   await audit(req, 'zadanie.usuniecie', { resource: 'tasks', resourceId: t.id, details: { tytul: t.title } });
   res.json({ ok: true });
 }));
@@ -381,6 +393,7 @@ r.use('/d1', require('./erp/powierzony'));     // Magazyn materiału powierzoneg
 r.use('/magazyn', require('./erp/magazyn'));
 r.use('/', require('./erp/pracownicy'));
 r.use('/', require('./erp/zarobki'));      // stawki za prace, Moje zarobki
+r.use('/', require('./erp/protokoly'));    // protokoły wykonanych zleceń
 r.use('/', require('./erp/polisy'));
 r.use('/', require('./erp/czesci'));
 r.use('/', require('./erp/finanse').router);

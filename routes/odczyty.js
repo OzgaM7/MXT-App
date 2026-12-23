@@ -257,7 +257,7 @@ r.post('/:id/wykonano', idParam, use, wrap(async (req, res) => {
     const upd = (await client.query(`UPDATE reading_schedules SET last_done = $2, next_due = $3, updated_at = now() WHERE id = $1 RETURNING *`, [s.id, done, next])).rows[0];
     await audit(req, 'odczyt.wykonanie', { resource: 'reading_schedules', resourceId: s.id, details: { data: done, termin: s.next_due, wynik: result, lokale_bez_odczytu: missing, kolejny_termin: next }, client });
     await client.query('COMMIT');
-    res.status(201).json({ schedule: upd, reading: x });
+    res.status(201).json({ schedule: upd, reading: x, protokol: await require('../lib/protokol').after('odczyt', x.id, req.user.id) });
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 

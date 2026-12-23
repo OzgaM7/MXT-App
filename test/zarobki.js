@@ -164,6 +164,56 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       ok(!(await pool.query(`SELECT details::text t FROM audit_logs WHERE action LIKE 'zadanie.%' AND actor_id = $1`, [A.id])).rows.some(x => /stawka|1\.5/.test(x.t)), 'rejestr zadań bez kwot');
     }
 
+    // ---------- protokoły wykonanych zleceń ----------
+    {
+      const P = require('../lib/protokol'), { execFileSync } = require('child_process');
+      const pdfText = async (p, c) => { const q = await fetch(base + '/api/protokoly/' + p, { headers: { Cookie: c } }); if (q.status !== 200) return q.status; eq(q.headers.get('content-type'), 'application/pdf');
+        return execFileSync('pdftotext', ['-layout', '-', '-'], { input: Buffer.from(await q.arrayBuffer()) }).toString().replace(/\u00a0/g, ' '); };
+      const mk1 = async b => { const q = await call('tasks', { title: T + ' Odczyt protokół', assignee_id: M1.id, ...b }, A.c); eq(q.s, 201, JSON.stringify(q.j).slice(0, 200)); tk.push(q.j.id); return q.j; };
+      eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_przychod: 5 }, K.c)).s, 403, 'przychód wpisuje administrator');
+      eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_klient: 'abc' }, A.c)).s, 400, 'nieznany zlecający');
+      const t = await mk1({ praca_typ: 'odczyt', praca_ilosc: 100, praca_stawka: 2, praca_klient: cust, praca_miejsce: 'Lipowa 5, Toruń', praca_przychod: 777.5, description: 'Odczyt wodomierzy' });
+      ok(t.praca.przychod === 777.5 && t.praca.klient === T + ' Zleceniodawca' && t.protokol === null, 'zadanie: zlecający, miejsce i przychód');
+      const seen = JSON.stringify([(await call('tasks/' + t.id, null, M1.c)).j, (await call('tasks/' + t.id, null, K.c)).j]); ok(!/777/.test(seen) && /Lipowa 5/.test(seen), 'pracownik i kierownik nie widzą przychodu');
+      eq((await call('protokoly/zadanie/' + t.id, null, A.c)).s, 409, 'przed zakończeniem nie ma protokołu');
+      r = await call('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: 80, wykonano: 'Odczytano 80 wodomierzy', wykonano_dnia: day(0), kto: [M1.w, M2.w] }, M1.c, 'PATCH'); eq(r.s, 200);
+      ok(/^PW\/\d{4}\/\d+$/.test(r.j.protokol.number), 'zakończenie tworzy protokół PW'); const nr = r.j.protokol.number, u = 'zadanie/' + t.id;
+      let x = await pdfText(u + '/pdf', A.c);
+      for (const s of [nr, T + ' Zleceniodawca', 'Lipowa 5', 'Odczytano 80 wodomierzy', 'tza.m1', 'tza.m2', '2,00 zł', '80,00 zł', '160,00 zł', '777,50 zł', '617,50 zł']) ok(x.includes(s), 'pełny protokół zawiera: ' + s + '\n' + x);
+      for (const [c, p, who] of [[A.c, '/pdf?wersja=klient', 'wersja dla klienta'], [K.c, '/pdf', 'kierownik']]) { x = await pdfText(u + p, c); ok(x.includes('Odczytano 80') && !/zł|777|Wynagrodzenie|WYNAGRODZENIE|WYNIK/.test(x), who + ': bez kwot'); }
+      x = await pdfText(u + '/pdf', M1.c); ok(x.includes('80,00 zł') && !/777|617|160,00/.test(x), 'pracownik: własne wynagrodzenie, bez przychodu i cudzych kwot'); eq((x.match(/80,00 zł/g) || []).length, 1);
+      eq(await pdfText(u + '/pdf', M2.c) !== 404, true, 'drugi wykonawca ma dostęp'); eq(await pdfText(u + '/pdf', S1.c), 404, 'obca osoba nie'); eq((await call('protokoly', null, M1.c)).s, 403, 'rejestr tylko dla biura');
+      const doc = (await pool.query(`SELECT d.id, v.content FROM documents d JOIN document_versions v ON v.document_id = d.id WHERE d.related_type = 'task' AND d.related_id = $1`, [t.id])).rows; ok(doc.length === 1 && !/777|stawka|kwot/.test(doc[0].content), 'zapisany dokument bez kwot, jedna wersja mimo wielu otwarć');
+      r = await call('protokoly?q=' + encodeURIComponent('Lipowa 5'), null, A.c); const it = r.j.find(q => q.id === t.id); ok(it && it.number === nr && it.przychod === 777.5 && it.typ === 'odczyt', 'rejestr z numerem i przychodem');
+      ok(!('przychod' in (await call('protokoly', null, K.c)).j[0]), 'kierownik: rejestr bez kwot'); ok((await call('protokoly?typ=serwis', null, A.c)).j.every(q => q.typ === 'serwis'), 'filtr rodzaju'); eq((await call('protokoly?q=%25%25', null, A.c)).j.length, 0, 'znak % jest zwykłym znakiem');
+      eq((await call(`protokoly/${u}/przychod`, { kwota: 1 }, K.c, 'PUT')).s, 403); eq((await call(`protokoly/${u}/przychod`, { kwota: -1 }, A.c, 'PUT')).s, 400); r = await call(`protokoly/${u}/przychod`, { kwota: 1000 }, A.c, 'PUT'); eq(r.j.wynik, 840, 'zmiana przychodu przelicza wynik');
+      ok(!(await pool.query(`SELECT details::text t FROM audit_logs WHERE action = 'protokol.przychod' AND actor_id = $1`, [A.id])).rows.some(q => /1000/.test(q.t)), 'rejestr zdarzeń bez kwoty');
+      // Ponowne otwarcie zdejmuje protokół z rejestru; ponowne zakończenie zachowuje numer.
+      eq((await call('tasks/' + t.id, { status: 'w_toku' }, A.c, 'PATCH')).s, 200); ok(!(await call('protokoly', null, A.c)).j.some(q => q.id === t.id), 'ponownie otwarte znika z rejestru');
+      r = await call('tasks/' + t.id, { status: 'zakonczone', wykonano: 'Poprawka' }, M1.c, 'PATCH'); eq(r.j.protokol.number, nr, 'ten sam numer po ponownym zakończeniu');
+      eq((await call('tasks/' + t.id, null, A.c, 'DELETE')).s, 200); eq((await pool.query('SELECT 1 FROM documents WHERE related_id = $1 UNION ALL SELECT 1 FROM system_settings WHERE key LIKE $2', [t.id, '%' + t.id])).rows.length, 0, 'usunięte zadanie: bez protokołu i kwot');
+      // Zwykłe zadanie nie ma protokołu.
+      const z0 = await mk1({}); r = await call('tasks/' + z0.id, { status: 'zakonczone' }, M1.c, 'PATCH'); ok(r.s === 200 && r.j.protokol === null, 'zwykłe zadanie bez protokołu');
+
+      // Montaż: „Zakończ zlecenie” przed ostatnim budynkiem wymaga powodu; numer PO zostaje po odbiorze.
+      const Y = await inst2('Protokolna 1\nProtokolna 2\nProtokolna 3', [M1.w, M2.w]);
+      eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak dostępu' }, M1.c)).s, 409, 'bez żadnego budynku nie można zakończyć');
+      r = await call(`moje/montaze/${Y.id}/budynki`, { building: 'Protokolna 1', work_date: day(0), devices_count: 40, kto: [M1.w] }, M1.c); ok(r.s === 201 && r.j.protokol === null, 'budynek w trakcie: jeszcze bez protokołu');
+      eq((await call(`moje/montaze/${Y.id}/zakoncz`, {}, M1.c)).s, 400, 'powód wymagany'); eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak dostępu' }, S1.c)).s >= 403, true, 'obca osoba nie kończy');
+      r = await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'brak zgody na wejście' }, M1.c); ok(r.s === 200 && r.j.status === 'wykonany' && /^PO\//.test(r.j.protokol.number), 'zlecenie zakończone, protokół PO'); const po = r.j.protokol.number;
+      eq((await call(`moje/montaze/${Y.id}/zakoncz`, { powod: 'drugi raz' }, M1.c)).s, 409);
+      x = await pdfText(`montaz/${Y.id}/pdf`, A.c); ok(/Protokolna 1/.test(x) && /brak zgody na wejście/.test(x) && /do odbioru/.test(x) && /nie wpisano/.test(x), 'montaż: budynki, powód, przychód do wpisania');
+      await call('finanse', null, A.c); await pool.query(`INSERT INTO finance (department_id, kind, category, description, amount, currency, rate_pln, amount_pln, entry_date, installation_id, created_by) VALUES ('podzielniki-i-montaze', 'przychod', 'usluga', $1, 5000, 'PLN', 1, 5000, $2, $3, $4)`, [T, day(0), Y.id, A.id]);
+      r = await call('protokoly/montaz/' + Y.id, null, A.c); ok(r.j.kwoty.przychod === 5000 && r.j.kwoty.zrodlo === 'finanse' && r.j.kwoty.praca.length === 1, 'przychód z Finansów, praca tylko tej osoby, która montowała'); eq((await call(`protokoly/montaz/${Y.id}/przychod`, { kwota: 1 }, A.c, 'PUT')).s, 409);
+      r = await call(`d1/montaze/${Y.id}/protokol`, { accepted_by: 'Anna Odbiorowa' }, A.c); ok(r.s === 201 && r.j.number === po && r.j.version >= 2, 'odbiór: ten sam numer, nowa wersja'); x = await pdfText(`montaz/${Y.id}/pdf?wersja=klient`, A.c); ok(/Anna Odbiorowa/.test(x) && !/5 000|WYNIK/.test(x));
+      ok((await call('zarobki/moje', null, M1.c)).j.pozycje.some(q => q.protokol === 'montaz/' + Y.id), 'Moje zarobki: link do protokołu');
+      await pool.query('DELETE FROM finance WHERE installation_id = $1', [Y.id]); await pool.query('UPDATE installations SET protocol_document_id = NULL WHERE id = $1', [Y.id]);
+
+      // Serwis i odczyt z wcześniejszych kroków też są w rejestrze.
+      const reg = (await call('protokoly', null, A.c)).j; for (const [k, re] of [['serwis', /^PS|^PW/], ['odczyt', /^PW/]]) { const q = reg.find(v => v.kind === k && [...ids.orders].concat(k === 'odczyt' ? [v.id] : []).includes(v.id)); ok(q && re.test(q.number), 'rejestr: ' + k + ' ' + JSON.stringify(q)); ok((await pdfText(`${k}/${q.id}/pdf`, A.c)).includes(q.number)); }
+      eq((await call('protokoly/polisa/' + t.id, null, A.c)).s, 404); eq((await call('protokoly/montaz/' + t.id, null, A.c)).s, 404); ok(P.numberOf('Protokół odbioru PO/2026/012') === 'PO/2026/012');
+    }
+
     console.log(`Zarobki: ${passed} sprawdzeń OK`);
   } catch (e) { console.error('BŁĄD:', e.message, e.stack.split('\n').find(l => l.includes('zarobki.js'))); process.exitCode = 1; }
   finally {
@@ -176,7 +226,7 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       await pool.query('DELETE FROM readings WHERE schedule_id = ANY($1)', [ids.schedules]); await pool.query('DELETE FROM reading_schedules WHERE id = ANY($1)', [ids.schedules]);
       await pool.query('DELETE FROM service_orders WHERE id = ANY($1)', [ids.orders]); await pool.query('DELETE FROM installations WHERE id = ANY($1)', [ids.installs]);
       await pool.query('DELETE FROM buildings WHERE id = ANY($1)', [ids.buildings]); await pool.query('DELETE FROM customers WHERE id = ANY($1)', [ids.customers]);
-      await pool.query('DELETE FROM installers WHERE id = ANY($1)', [inst]); await pool.query('DELETE FROM users WHERE id = ANY($1)', [users]);
+      await pool.query('DELETE FROM installers WHERE id = ANY($1)', [inst]); await pool.query('DELETE FROM documents WHERE created_by = ANY($1)', [users]); await pool.query('DELETE FROM users WHERE id = ANY($1)', [users]);
     } catch (e) { console.error('sprzątanie:', e.message); process.exitCode = 1; }
     await restore(); srv.kill(); await pool.end();
   }

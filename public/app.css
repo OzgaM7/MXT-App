@@ -1153,3 +1153,5 @@ p.fv-dup { background: var(--danger-soft); color: var(--danger); }
 @media (max-width: 640px) { .za-row input { font-size: 16px; } }
 .za-kto summary { cursor: pointer; font-size: 13.5px; font-weight: 500; padding: 6px 0; } .za-kto { flex-direction: column; gap: 6px; } .za-kto .toggle { display: flex; padding: 4px 0; }
 #t-calc { margin: 8px 0 12px; }
+/* Protokoły: rozliczenie zlecenia w karcie */
+.pt-sum { list-style: none; margin: 0 0 10px; padding: 0; } .pt-sum li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); } .pt-sum b { white-space: nowrap; font-variant-numeric: tabular-nums; } .pt-sum .pt-total { border-bottom: 0; font-weight: 600; }

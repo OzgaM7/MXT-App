@@ -148,7 +148,7 @@ const plusMonths = (s, m) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCMon
     await q(`DELETE FROM customers WHERE name LIKE $1`, [T + '%']);
     await q(`DELETE FROM jobs WHERE kind = 'powiadomienie' AND created_at >= $1 AND status <> 'w_toku'`, [t0]);
     await q(`DELETE FROM sessions WHERE user_id = ANY($1::uuid[]) OR created_at >= $2`, [users, t0]);
-    await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]);
+    await q(`DELETE FROM documents WHERE created_by = ANY($1::uuid[])`, [users]); await q(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]);
     await restoreFlags();
     await pool.end(); srv.kill();
   }

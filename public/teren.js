@@ -159,6 +159,10 @@
     const box = document.getElementById('modal-box');
     const fin = box.querySelector('#mf-finish');
     if (fin) fin.addEventListener('click', () => finishForm(x, reload));
+    const all = box.querySelector('#mf-all');
+    if (all) all.addEventListener('click', () => U().modal('Zakończyć zlecenie?', `<p>Zakończone budynki: <b>${esc(x.progress.length)} z ${esc(x.buildings_total)}</b>. Po zakończeniu nie dodasz kolejnych.</p>
+      ${U().field('ma-p', 'Dlaczego pozostałe nie są zrobione', '<textarea id="ma-p" name="powod" rows="2" required maxlength="500" placeholder="np. brak zgody wspólnoty na wejście"></textarea>')}`,
+    { submit: 'Zakończ zlecenie', onSubmit: async f => { const r = await api(`moje/montaze/${x.id}/zakoncz`, { powod: U().val(f, 'powod') }); if (!window.MXT_PROTOKOL.done(r.protokol)) U().toast('Zlecenie zakończone.'); reload(); } }));
     box.querySelectorAll('[data-unq]').forEach(b => b.addEventListener('click', () => {
       store.set(queueKey(), queue().filter(q => q.k !== b.dataset.unq)); reload(); detail(x.id, reload);
     }));
@@ -181,9 +185,11 @@
         <span class="muted small">${esc(day(p.work_date))} · ${p.pending ? '<b>czeka na wysłanie</b>' : esc(p.by_name || '–')}${p.devices_count != null ? ` · urządzenia: ${esc(p.devices_count)}` : ''}</span>
         ${p.notes ? `<span class="small pre-wrap">${esc(p.notes)}</span>` : ''}</span>
         ${p.pending ? `<button type="button" class="btn btn-ghost btn-sm" data-unq="${esc(p.id)}">Usuń</button>` : ''}${p.mine && open && x.status !== 'odebrany' ? `<button type="button" class="btn btn-ghost btn-sm" data-undo="${esc(p.id)}">Cofnij</button>` : ''}</li>`).join('');
-    const action = !open ? ''
-      : done >= total ? `<p class="notice">${x.status === 'wykonany' ? 'Wszystkie budynki zakończone – montaż czeka na odbiór przez biuro.' : 'Wszystkie budynki zakończone.'}</p>`
-      : `<button type="button" class="btn btn-primary mf-finish" id="mf-finish">Zakończ montaż na budynku</button>`;
+    const action = ['wykonany', 'odebrany'].includes(x.status) ? `<p class="notice">Zlecenie zakończone${x.status === 'wykonany' ? ' – czeka na odbiór przez biuro' : ''}.</p><a class="btn btn-primary mf-finish" href="${window.MXT_PROTOKOL.pdf('montaz', x.id)}" target="_blank" rel="noopener">Protokół PDF</a>`
+      : !open ? ''
+      : done >= total ? '<p class="notice">Wszystkie budynki zakończone.</p>'
+      : `<button type="button" class="btn btn-primary mf-finish" id="mf-finish">${total === 1 ? 'Zakończ zlecenie' : 'Zakończ budynek'}</button>
+        ${done && !x.progress.some(p => p.pending) ? '<button type="button" class="btn btn-secondary mf-finish" id="mf-all">Zakończ zlecenie</button>' : ''}`;
     return `<section class="mf-progress" aria-label="Postęp montażu">
       <p class="label-sm">Zakończone budynki</p>
       <p class="mf-count"><b>${esc(done)} z ${esc(total)}</b>${total > done && open ? ` <span class="muted small">· zostało ${esc(total - done)}</span>` : ''}</p>
@@ -199,7 +205,7 @@
     const pick = left.length
       ? U().field('mf-b', 'Budynek', `<select id="mf-b" name="pick" required>${left.map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('')}<option value="">Inny budynek – wpiszę adres</option></select>`)
       : '';
-    U().modal('Zakończ montaż na budynku', `
+    U().modal(x.buildings_total === 1 ? 'Zakończ zlecenie' : 'Zakończ budynek', `
       <p class="muted small">${esc(x.number)} · ${esc(x.building_name || '')} · zakończone: ${esc(x.progress.length)} z ${esc(x.buildings_total)}</p>
       ${pick}
       <div id="mf-other"${left.length ? ' hidden' : ''}>${U().field('mf-o', left.length ? 'Adres budynku' : 'Budynek (adres)', '<input id="mf-o" name="other" maxlength="200" autocomplete="off" placeholder="np. Słoneczna 7">')}</div>
@@ -207,7 +213,7 @@
       <div class="field-row">${U().field('mf-n', x.devices_required ? 'Zamontowane urządzenia' : 'Zamontowane urządzenia (opcjonalnie)', '<input id="mf-n" name="devices_count"' + (x.devices_required ? ' required' : '') + ' type="number" min="0" step="1" inputmode="numeric">')}</div>
       ${x.people ? window.MXT_ZAROBKI.whoHtml(x.people, 'Kto montował ten budynek') : ''}
       ${U().field('mf-u', 'Uwagi (opcjonalnie)', '<textarea id="mf-u" name="notes" rows="2" maxlength="1000" placeholder="np. 2 lokale niedostępne – brak lokatora"></textarea>')}`,
-    { submit: 'Zakończ budynek', onSubmit: async f => {
+    { submit: x.buildings_total === 1 ? 'Zakończ zlecenie' : 'Zakończ budynek', onSubmit: async f => {
       const building = (U().val(f, 'pick') || U().val(f, 'other') || '').trim();
       if (!building) throw new Error('Wybierz budynek z listy albo wpisz jego adres.');
       const data = { building, work_date: U().val(f, 'work_date'), devices_count: U().val(f, 'devices_count'), notes: U().val(f, 'notes'), ...(x.people ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {}) };
@@ -220,6 +226,7 @@
         U().toast(`Zapisano w telefonie: ${building}. Wyśle się samo, gdy wróci internet.`);
         reload(); detail(x.id, reload); return;
       }
+      if (r.protokol) { window.MXT_PROTOKOL.done(r.protokol, r.total > 1 ? `Wszystkie budynki są gotowe (${r.done}/${r.total}).` : ''); reload(); return; }
       U().toast(r.status === 'wykonany' && r.done >= r.total
         ? `Wszystkie budynki zakończone (${r.done}/${r.total}) – montaż wykonany. Biuro dostało powiadomienie.`
         : `Zakończono: ${building}. Budynki: ${r.done}/${r.total}.`);

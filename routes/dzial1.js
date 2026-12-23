@@ -576,17 +576,16 @@ r.post('/montaze/:id/protokol', idParam, use, wrap(async (req, res) => {
       LEFT JOIN customers c ON c.id = b.customer_id LEFT JOIN crews cr ON cr.id = x.crew_id WHERE x.id = $1 FOR UPDATE OF x`, [req.params.id])).rows[0];
     if (!x) throw bad(404, 'Nie znaleziono montażu.');
     if (!['wykonany', 'odebrany'].includes(x.status)) throw bad(409, 'Protokół odbioru generuje się dla montażu w stanie „wykonany”.');
-    const devices = (await client.query('SELECT type, serial_no, model, location FROM devices WHERE installation_id = $1 ORDER BY location, serial_no', [x.id])).rows.map(d => ({ ...d, type: DEV_LABEL[d.type] }));
-    let docId = x.protocol_document_id, number;
-    if (!docId) { number = await docs.nextNumber(client, 'PO'); docId = (await docs.createDocument(client, { kind: 'protokol', title: `Protokół odbioru ${number}`, department_id: DEP, related_type: 'installation', related_id: x.id, userId: req.user.id })).id; }
-    else number = (await client.query('SELECT title FROM documents WHERE id = $1', [docId])).rows[0].title.replace('Protokół odbioru ', '');
-    const data = { number, date: plToday(), customer: x.customer_name || '–', building: x.building_name, address: `${x.address}${x.city ? ', ' + x.city : ''}`,
-      installation: x.number, crew: x.crew_name || '–', planned_date: x.planned_date, planned_end: x.planned_end, scope: x.scope, devices,
-      buildings: (await M.list(client, x.id)).reverse().map(d => ({ building: d.building, work_date: d.work_date, devices_count: d.devices_count, notes: d.notes })), materials: x.materials, notes: V.str(b.notes, 2000) || x.notes, accepted_by: accepted };
-    const file = await pdf.protocol(data);
-    const v = await docs.addVersion(client, docId, { content: data, file, fileName: number.replace(/\//g, '-') + '.pdf', mime: 'application/pdf', note: 'Protokół odbioru', userId: req.user.id });
+    // Ten sam dokument co protokół utworzony przy zakończeniu montażu (jeden numer na zlecenie) – odbiór dopisuje wersję.
+    const P = require('../lib/protokol'), prev = (await client.query(`SELECT id, title FROM documents WHERE id = $1 OR (kind = 'protokol' AND related_type = 'installation' AND related_id = $2) ORDER BY (id = $1) DESC NULLS LAST, created_at LIMIT 1`, [x.protocol_document_id, x.id])).rows[0];
+    const number = prev ? P.numberOf(prev.title) : await docs.nextNumber(client, 'PO');
+    const docId = prev ? prev.id : (await docs.createDocument(client, { kind: 'protokol', title: `Protokół odbioru ${number}`, department_id: DEP, related_type: 'installation', related_id: x.id, userId: req.user.id })).id;
     await client.query(`UPDATE installations SET status = 'odebrany', protocol_document_id = $2, accepted_by = $3, accepted_at = now(), updated_at = now() WHERE id = $1`, [x.id, docId, accepted]);
-    await audit(req, 'montaz.protokol_odbioru', { resource: 'installations', resourceId: x.id, details: { protokol: number, wersja: v, urzadzenia: devices.length }, client });
+    const data = await P.build(client, 'montaz', x.id);
+    data.uwagi = V.str(b.notes, 2000) || data.uwagi;
+    const file = await pdf.workProtocol({ ...data, tytul: 'Protokół odbioru', number });
+    const v = await docs.addVersion(client, docId, { content: P.contentOf(data), file, fileName: number.replace(/\//g, '-') + '.pdf', mime: 'application/pdf', note: 'Protokół odbioru', userId: req.user.id });
+    await audit(req, 'montaz.protokol_odbioru', { resource: 'installations', resourceId: x.id, details: { protokol: number, wersja: v, urzadzenia: data.urzadzenia.length }, client });
     await client.query('COMMIT');
     require('../lib/events').emit('montaz.odebrany', { numer: x.number, budynek: x.building_name, protokol: number });
     res.status(201).json({ document_id: docId, version: v, number });
