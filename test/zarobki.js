@@ -68,6 +68,16 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
     const bid = (await call('moje/montaze/' + X.id, null, M1.c)).j.progress.find(p => p.building === 'Słoneczna 3').id;
     eq((await call(`moje/montaze/${X.id}/budynki/${bid}`, null, M1.c, 'DELETE')).s, 200); a = await me(M1); ok(a.pozycje.length === 1 && a.braki === 0, 'cofnięty budynek znika z zarobków');
 
+    // ---------- kto wykonał: raz sam, raz we dwóch ----------
+    const D = (await call('moje/montaze/' + X.id, null, M1.c)).j; ok(D.people.filter(p => p.on).length === 2 && D.people.some(p => p.id === S1.w && !p.on) && !D.people.some(p => p.id === P.id), 'lista osób: przydzieleni zaznaczeni, reszta monterów i serwisantów do wyboru');
+    const fin = (kto, dev) => call(`moje/montaze/${X.id}/budynki`, { building: 'Słoneczna 3', work_date: day(0), kto, ...(dev ? { devices_count: dev } : {}) }, M1.c), undo = async id => eq((await call(`moje/montaze/${X.id}/budynki/${id}`, null, M1.c, 'DELETE')).s, 200);
+    eq((await fin([])).s, 400, 'trzeba zaznaczyć choć jedną osobę'); eq((await fin(['00000000-0000-4000-8000-000000000000'], 5)).s, 400, 'osoba spoza listy'); eq((await fin([M1.w])).s, 400, 'stawka za urządzenie: bez liczby urządzeń odrzucone');
+    r = await fin([M1.w], 10); eq(r.s, 201); eq((await me(M1)).razem, 211.75, 'sam: całość, 176,75 + 10 × 3,50'); eq((await me(M2)).razem, 50, 'nieobecny kolega bez zmian');
+    r = await call('zarobki/osoba/' + M1.w, null, A.c); const pz = r.j.pozycje.find(x => x.opis === 'Słoneczna 3'); eq(pz.osoby.join(), M1.w); ok(!('osoby' in (await me(M1)).pozycje[0]), 'pracownik nie dostaje identyfikatorów');
+    eq((await call('zarobki/kto/' + pz.id, { osoby: [M1.w, M2.w] }, M1.c, 'PUT')).s, 403, 'poprawia tylko administrator'); eq((await call('zarobki/kto/' + pz.id, { osoby: [] }, A.c, 'PUT')).s, 400); eq((await call('zarobki/kto/' + M1.w, { osoby: [M1.w] }, A.c, 'PUT')).s, 404);
+    eq((await call('zarobki/kto/' + pz.id, { osoby: [M1.w, M2.w] }, A.c, 'PUT')).s, 200); a = await me(M1); ok(a.razem === 194.25 && a.pozycje.find(x => x.id === pz.id).z[0].includes('tza.m2'), 'administrator poprawia na dwie osoby: po połowie, widać z kim'); eq((await me(M2)).razem, 100);
+    await undo(pz.id); eq((await pool.query(`SELECT 1 FROM system_settings WHERE key = $1`, ['zarobki.kto:' + pz.id])).rows.length, 0, 'cofnięcie budynku usuwa zapis osób'); eq((await me(M1)).razem, 176.75);
+
     // ---------- montaż oznaczony przez biuro, anulowany ----------
     const Y = await inst2('Leśna 7', [M2.w]); eq((await call('d1/montaze/' + Y.id, { status: 'wykonany' }, A.c, 'PATCH')).s, 200);
     eq((await me(M2)).razem, 150, 'montaż wykonany przez biuro bez zgłoszonych budynków'); eq((await call('d1/montaze/' + Y.id, { status: 'anulowany' }, A.c, 'PATCH')).s, 200); eq((await me(M2)).razem, 50, 'anulowany montaż nie liczy się');
@@ -76,6 +86,11 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
     const so = async (status, w, u) => { const n = (await pool.query(`INSERT INTO service_orders (number, client_name, address, city, description, status, worker_id, assigned_to, completed_at, received_at, assign_due, due_date) VALUES ($1, $2, 'Polna 2', 'Toruń', 'Test', $3, $4, $5, now(), current_date, current_date, current_date) RETURNING id`, [T + Math.random().toString(36).slice(2, 9), T, status, w, u])).rows[0].id; ids.orders.push(n); return n; };
     await so('wykonane', S1.w, S1.id); await so('zatwierdzone', null, S1.id); await so('w_realizacji', S1.w, S1.id);
     a = await me(S1); ok(a.razem === 180 && a.sumy.serwis.prace === 2, 'serwis: dwa wykonane × 90 zł, trwający nie liczy się'); ok(a.pozycje.some(x => /zatwierdzenie/.test(x.uwaga)), 'niezatwierdzony protokół oznaczony');
+
+    { const sid = a.pozycje[0].id; eq((await call('zarobki/kto/' + sid, { osoby: [S1.w, M1.w] }, A.c, 'PUT')).s, 200); eq((await me(S1)).razem, 135, 'serwis we dwóch: 90 + 45'); eq((await me(M1)).sumy.serwis.kwota, 40, 'kolega: pół zlecenia po swojej stawce'); eq((await call('zarobki/kto/' + sid, { osoby: [S1.w] }, A.c, 'PUT')).s, 200); }
+    { const n = await so('w_realizacji', S1.w, S1.id), c = (await call('moje/serwisy/' + n, null, S1.c)).j; ok(c.people.find(p => p.id === S1.w).on, 'protokół: serwisant zaznaczony');
+      eq((await call(`moje/serwisy/${n}/protokol`, { czynnosci: 'Wymiana baterii', kto: [] }, S1.c)).s, 400); eq((await call(`moje/serwisy/${n}/protokol`, { czynnosci: 'Wymiana baterii', kto: [S1.w, M1.w] }, S1.c)).s, 201); eq((await me(S1)).razem, 225, 'protokół z dwiema osobami: 180 + 45');
+      ids.docs = [(await pool.query('SELECT protocol_document_id d FROM service_orders WHERE id = $1', [n])).rows[0].d]; await pool.query(`UPDATE service_orders SET status = 'anulowane', protocol_document_id = NULL WHERE id = $1`, [n]); eq((await me(M1)).razem, 176.75, 'anulowany serwis znika'); }
 
     // ---------- odczyt ----------
     const bl = (await pool.query(`INSERT INTO buildings (name, address, city, customer_id) VALUES ($1, 'Długa 5', 'Toruń', $2) RETURNING id`, [T + ' Budynek', cust])).rows[0].id; ids.buildings.push(bl);
@@ -115,6 +130,7 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
       const all = [...users, ...inst];
       await pool.query(`DELETE FROM system_settings WHERE key = 'zarobki' OR key = ANY($1) OR (key LIKE 'zarobki.praca:%' AND value->>'osoba' = ANY($2))`, [all.map(i => 'stawki:' + i), all]);
       if (cfg) await pool.query(`INSERT INTO system_settings (key, value) VALUES ('zarobki', $1)`, [JSON.stringify(cfg.value)]);
+      await pool.query(`DELETE FROM system_settings WHERE key LIKE 'zarobki.kto:%' AND value->'osoby' ?| $1`, [all]); await pool.query('DELETE FROM documents WHERE id = ANY($1)', [ids.docs || []]);
       await pool.query('DELETE FROM readings WHERE schedule_id = ANY($1)', [ids.schedules]); await pool.query('DELETE FROM reading_schedules WHERE id = ANY($1)', [ids.schedules]);
       await pool.query('DELETE FROM service_orders WHERE id = ANY($1)', [ids.orders]); await pool.query('DELETE FROM installations WHERE id = ANY($1)', [ids.installs]);
       await pool.query('DELETE FROM buildings WHERE id = ANY($1)', [ids.buildings]); await pool.query('DELETE FROM customers WHERE id = ANY($1)', [ids.customers]);

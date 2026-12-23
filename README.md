@@ -909,7 +909,7 @@ Test wymaga `DATABASE_URL` i wykonanej migracji. Sprawdza błędne logowanie, lo
 Ilość wykonanych prac × stawka z konta. Kod: `lib/zarobki.js` (wszystkie reguły), `routes/erp/zarobki.js`, `public/zarobki.js`; test `test/zarobki.js`.
 - **Stawki** (karta osoby w Zespole, tylko administrator): montaż (za budynek albo za urządzenie), serwis, odczyt i dowolne inne prace. Zmiana obowiązuje od wybranego dnia, wcześniejsze prace zostają po starej stawce.
 - **Co się liczy:** budynek zgłoszony jako zakończony (albo montaż oznaczony jako wykonany przez biuro), zlecenie serwisowe z protokołem, wykonany odczyt. Cofnięte i anulowane znikają. Brak stawki lub liczby urządzeń: pozycja jest widoczna, ale niedoliczona.
-- **Kilka osób na montażu:** ilość dzielona po równo; Zespół → Zarobki pozwala liczyć każdej osobie w całości.
+- **Kto wykonał (wersja 70):** zaznacza się przy kończeniu budynku i w protokole serwisu (domyślnie osoby przydzielone); administrator poprawia przyciskiem „Kto wykonał”. Jedna osoba dostaje całość, kilka dzieli się po równo; Zespół → Zarobki pozwala liczyć każdej osobie w całości.
 - **Inne prace:** administrator dodaje je od razu, zgłoszenie pracownika czeka na potwierdzenie.
 - **Moje zarobki** (`/moje-zarobki`, uprawnienie `earnings.own`): konta z funkcją Monter lub Serwisant, tylko własne kwoty. Rejestr zdarzeń nie zapisuje kwot.
-- **Zapis:** `system_settings` (`stawki:<osoba>`, `zarobki.praca:<id>`, `zarobki`), bez migracji.
+- **Zapis:** `system_settings` (`stawki:<osoba>`, `zarobki.praca:<id>`, `zarobki.kto:<praca>`, `zarobki`), bez migracji.

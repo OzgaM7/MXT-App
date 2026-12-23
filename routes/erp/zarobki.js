@@ -36,7 +36,8 @@ async function report(p, by, m, cfg, list) {
 // ---------- pracownik ----------
 r.get('/zarobki/moje', own, wrap(async (req, res) => {
   const m = month(req), { by } = await Z.people();
-  res.json({ ...await report(await person(req.user.id, by), by, m, await Z.config()), back_days: OWN_BACK });
+  const d = await report(await person(req.user.id, by), by, m, await Z.config());
+  res.json({ ...d, pozycje: d.pozycje.map(({ osoby, ...x }) => x), back_days: OWN_BACK });
 }));
 
 function jobFields(b) {
@@ -94,7 +95,20 @@ r.put('/zarobki/ustawienia', mgr, wrap(async (req, res) => {
 }));
 r.get('/zarobki/osoba/:id', idParam, mgr, wrap(async (req, res) => {
   const m = month(req), { by } = await Z.people();
-  res.json(await report(await person(req.params.id, by), by, m, await Z.config()));
+  res.json({ ...await report(await person(req.params.id, by), by, m, await Z.config()), ludzie: await Z.crew([]) });
+}));
+// Poprawka, kto wykonał budynek / montaż / serwis / odczyt.
+r.put('/zarobki/kto/:id', idParam, mgr, wrap(async (req, res) => {
+  const id = req.params.id;
+  const x = (await pool.query(`SELECT x.number || ' · ' || d.building AS n FROM installation_buildings_done d JOIN installations x ON x.id = d.installation_id WHERE d.id = $1 AND d.cancelled_at IS NULL
+    UNION ALL SELECT number FROM installations WHERE id = $1 UNION ALL SELECT number FROM service_orders WHERE id = $1 UNION ALL SELECT 'odczyt' FROM readings WHERE id = $1 AND cancelled_at IS NULL`, [id])).rows[0];
+  if (!x) throw bad(404, 'Nie znaleziono pracy.');
+  const osoby = await tx(async c => {
+    const who = await Z.setWho(c, id, (req.body || {}).osoby || []);
+    await audit(req, 'zarobki.kto', { resource: 'zarobki', resourceId: id, details: { praca: x.n, kto: who.map(p => p.name).join(', ') }, client: c });
+    return who.map(p => p.id);
+  });
+  res.json({ osoby });
 }));
 r.get('/zarobki/stawki/:id', idParam, mgr, wrap(async (req, res) => res.json(await Z.rates(await person(req.params.id)))));
 r.put('/zarobki/stawki/:id', idParam, mgr, wrap(async (req, res) => {

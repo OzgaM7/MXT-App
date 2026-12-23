@@ -22,7 +22,7 @@
     if (x.brak === 'stawka') return '<span class="muted">brak stawki</span>';
     if (x.brak) return '<span class="muted">brak liczby urządzeń</span>';
     const unit = x.typ === 'montaz' && x.za === 'urzadzenie' ? ' urz.' : '';
-    const q = x.typ === 'montaz' ? `${num(x.razem)}${unit}${x.osob > 1 ? ` ÷ ${x.osob} os.` : ''}` : num(x.ilosc);
+    const q = x.typ === 'inne' ? num(x.ilosc) : `${num(x.razem)}${unit}${x.osob > 1 ? ` ÷ ${x.osob} os.` : ''}`;
     return esc(`${q} × ${pln(x.stawka)}`);
   }
   const tiles = d => `<section class="kpis za-k">${Object.entries(TYP).map(([k, l]) => { const s = d.sumy[k]; return `<div class="kpi kpi-neutral"><span class="muted small">prace: ${esc(s.prace)}</span><span class="kpi-v">${esc(pln(s.kwota))}</span><span class="kpi-l">${l}</span></div>`; }).join('')}</section>`;
@@ -35,9 +35,21 @@
       ${noDev ? `<p class="notice notice-off">Bez liczby urządzeń: <b>${esc(noDev)}</b>. ${admin ? 'Stawka jest za urządzenie, więc te budynki nie są doliczone.' : 'W „Moje montaże” cofnij zgłoszenie budynku i dodaj je ponownie z liczbą urządzeń.'}</p>` : ''}
       <section class="panel">${ctable(['Dzień', 'Praca', 'Szczegóły', { t: 'Ilość × stawka', num: 1 }, { t: 'Kwota', num: 1 }, ''], d.pozycje.map(x => `<tr>
         ${td('Dzień', esc(fd(x.data)))}${td('Praca', `<b>${esc(x.typ === 'inne' ? x.nazwa : TYP[x.typ])}</b>${x.czeka ? ' ' + chip('warn', 'do potwierdzenia') : ''}`)}
-        ${td('Szczegóły', esc([x.numer, x.opis].filter(Boolean).join(' · ') || '–') + (x.uwaga ? `<div class="muted small">${esc(x.uwaga)}</div>` : ''))}
+        ${td('Szczegóły', esc([x.numer, x.opis].filter(Boolean).join(' · ') || '–') + (x.z.length || x.uwaga ? `<div class="muted small">${esc([x.z.length ? 'razem z: ' + x.z.join(', ') : '', x.uwaga].filter(Boolean).join(' · '))}</div>` : ''))}
         ${td('Ilość × stawka', calc(x), 'num')}${td('Kwota', x.kwota == null ? '–' : esc(pln(x.kwota)), 'num')}
-        ${td('', x.typ !== 'inne' ? '' : admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zed="${esc(x.id)}">${x.czeka ? 'Sprawdź' : 'Edytuj'}</button>` : x.czeka ? `<button type="button" class="btn btn-ghost btn-sm" data-zdel="${esc(x.id)}">Wycofaj</button>` : '', 'td-actions')}</tr>`), 'Brak wykonanych prac w tym miesiącu.')}</section>`;
+        ${td('', x.typ !== 'inne' ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zkto="${esc(x.id)}">Kto wykonał</button>` : '') : admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zed="${esc(x.id)}">${x.czeka ? 'Sprawdź' : 'Edytuj'}</button>` : x.czeka ? `<button type="button" class="btn btn-ghost btn-sm" data-zdel="${esc(x.id)}">Wycofaj</button>` : '', 'td-actions')}</tr>`), 'Brak wykonanych prac w tym miesiącu.')}</section>`;
+  }
+
+  // Kto wykonał pracę: przydzieleni są zaznaczeni, resztę dodaje się z rozwijanej listy. Ten sam wybór w „Moje montaże”, protokole serwisu i Zarobkach.
+  function whoHtml(people, label) {
+    const row = p => `<label class="toggle"><input type="checkbox" name="kto" value="${esc(p.id)}"${p.on ? ' checked' : ''}> <span>${esc(p.name)}</span></label>`, on = people.filter(p => p.on), rest = people.filter(p => !p.on);
+    return `<fieldset class="checks za-kto"><legend class="flabel">${esc(label)}</legend>${on.map(row).join('')}
+      ${rest.length ? `<details><summary>${on.length ? 'Dodaj inną osobę' : 'Wybierz osoby'}</summary>${rest.map(row).join('')}</details>` : ''}<p class="muted small">Zaznacz tylko tych, którzy tu pracowali. Od tego zależą zarobki.</p></fieldset>`;
+  }
+  function whoRead(f) {
+    const v = [...f.querySelectorAll('[name="kto"]:checked')].map(i => i.value);
+    if (!v.length) throw new Error('Zaznacz, kto wykonał pracę.');
+    return v;
   }
 
   // Inna praca: rodzaj z listy stawek osoby albo wpisany ręcznie, stawka do zmiany.
@@ -83,7 +95,7 @@
       <section class="panel">${ctable(['Osoba', ...Object.values(TYP).map(t => ({ t, num: 1 })), { t: 'Razem', num: 1 }], d.rows.map(x => `<tr>
         ${td('Osoba', `<button type="button" class="linkish" data-zo="${esc(x.id)}"><b>${esc(x.name)}</b></button>${!x.ma_stawki ? ' ' + chip('warn', 'brak stawek') : x.braki ? ' ' + chip('warn', 'niepełne dane') : ''}`)}
         ${Object.entries(TYP).map(([k, l]) => td(l, x.sumy[k].prace ? `${esc(pln(x.sumy[k].kwota))}<div class="muted small">prace: ${esc(x.sumy[k].prace)}</div>` : '–', 'num')).join('')}${td('Razem', `<b>${esc(pln(x.razem))}</b>`, 'num')}</tr>`), 'Brak osób z funkcją Monter lub Serwisant.')}</section>
-      <section class="panel za-set">${field('za-p', 'Gdy montaż robi kilka osób', `<select id="za-p"><option value="rowno"${d.podzial === 'rowno' ? ' selected' : ''}>podziel po równo</option><option value="calosc"${d.podzial === 'calosc' ? ' selected' : ''}>licz każdej osobie w całości</option></select>`)}
+      <section class="panel za-set">${field('za-p', 'Gdy pracę wykonało kilka osób', `<select id="za-p"><option value="rowno"${d.podzial === 'rowno' ? ' selected' : ''}>podziel po równo</option><option value="calosc"${d.podzial === 'calosc' ? ' selected' : ''}>licz każdej osobie w całości</option></select>`)}
         <p class="muted small">Zmiana przelicza wszystkie miesiące. Stawki ustawiasz w karcie osoby: Pracownicy → nazwisko.</p></section>`;
     bindMonth(body, reload);
     body.querySelectorAll('[data-zo]').forEach(b => b.addEventListener('click', () => { st.osoba = b.dataset.zo; reload(); }));
@@ -99,6 +111,12 @@
     body.querySelector('#za-b').addEventListener('click', () => { st.osoba = null; reload(); });
     body.querySelector('#za-r').addEventListener('click', () => { const box = modal('Stawki: ' + d.osoba.name, '<div id="zr"></div>', { onSubmit: async () => { await rf.save(id); toast('Stawki zapisane.'); reload(); } }); const rf = ratesForm(box.querySelector('#zr'), id); });
     body.querySelector('#za-add').addEventListener('click', () => jobForm({ title: 'Inna praca: ' + d.osoba.name, inne, submit: 'Dodaj', send: async b => { await api(`zarobki/osoba/${id}/prace`, b); toast('Praca dodana.'); st.m = b.data.slice(0, 7); reload(); } }));
+    body.querySelectorAll('[data-zkto]').forEach(b => b.addEventListener('click', () => {
+      const x = d.pozycje.find(p => p.id === b.dataset.zkto), ids = new Set(x.osoby), names = new Map([[id, d.osoba.name], ...x.osoby.filter(i => i !== d.osoba.id).map((i, n) => [i, x.z[n]])]);
+      const all = [...x.osoby.filter(i => !d.ludzie.some(p => p.id === i)).map(i => ({ id: i, name: names.get(i) || d.osoba.name })), ...d.ludzie].map(p => ({ ...p, on: ids.has(p.id) }));
+      modal('Kto wykonał: ' + TYP[x.typ].toLowerCase(), `<p class="muted">${esc([fd(x.data), x.numer, x.opis].filter(Boolean).join(' · '))}</p>${whoHtml(all, 'Osoby')}`,
+        { onSubmit: async f => { await api('zarobki/kto/' + x.id, { osoby: whoRead(f) }, 'PUT'); toast('Zapisano.'); reload(); } });
+    }));
     body.querySelectorAll('[data-zed]').forEach(b => b.addEventListener('click', () => adminJob(d.pozycje.find(x => x.id === b.dataset.zed), inne, reload)));
   }
 
@@ -135,6 +153,6 @@
     } };
   }
 
-  window.MXT_ZAROBKI = { team, ratesForm };
+  window.MXT_ZAROBKI = { team, ratesForm, whoHtml, whoRead };
   window.MXT_MODULES.register('/moje-zarobki', { title: 'Moje zarobki', perm: 'earnings.own', render: mine });
 })();

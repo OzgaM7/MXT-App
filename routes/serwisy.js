@@ -6,6 +6,7 @@ const { pool } = require('../db');
 const { audit } = require('../lib/audit');
 const { requirePerm } = require('../lib/rbac');
 const S = require('../lib/service');
+const Z = require('../lib/zarobki');
 const { wrap, idParam, V, bad, sendPdf, checkFresh } = require('./_util');
 const usun = require('../lib/usun');
 const { notify } = require('../lib/notify');
@@ -165,7 +166,7 @@ office.post('/', manage, wrap(async (req, res) => {
 office.get('/:id', idParam, manage, wrap(async (req, res) => {
   const c = await card(req.params.id);
   if (!c) throw bad(404, 'Nie znaleziono zlecenia.');
-  res.json(c);
+  res.json({ ...c, people: c.worker_id || c.assigned_to ? await Z.crew([c.worker_id || c.assigned_to]) : null });
 }));
 
 office.patch('/:id', idParam, manage, wrap(async (req, res) => {
@@ -303,7 +304,8 @@ function shared(router, guard, scopeOf) {
   router.post('/:id/protokol', idParam, guard, wrap(async (req, res) => {
     const out = await withOrder(req, req.params.id, scopeOf(req), async (client, o) => {
       const r = await S.protocol(client, o, req.body, req.user);
-      await audit(req, 'serwis.protokol', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, protokol: r.number, wersja: r.version }, client });
+      const who = await Z.setWho(client, o.id, (req.body || {}).kto);
+      await audit(req, 'serwis.protokol', { resource: 'service_orders', resourceId: o.id, details: { numer: o.number, protokol: r.number, wersja: r.version, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) }, client });
       return r;
     });
     res.status(201).json({ document_id: out.document_id, number: out.number, version: out.version, status: out.order.status });
@@ -326,7 +328,7 @@ own.get('/:id', idParam, tech, wrap(async (req, res) => {
     if (c) await audit(req, 'odmowa_dostepu', { status: 'odmowa', resource: 'GET /api/moje/serwisy/:id', resourceId: req.params.id, details: { powod: 'zlecenie innego serwisanta' } });
     throw bad(404, 'Nie znaleziono zlecenia.');
   }
-  res.json(c);
+  res.json({ ...c, people: await Z.crew([c.worker_id || c.assigned_to]) });
 }));
 own.post('/:id/status', idParam, tech, wrap(async (req, res) => {
   const b = req.body || {};

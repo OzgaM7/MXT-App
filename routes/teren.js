@@ -9,6 +9,7 @@ const { requirePerm } = require('../lib/rbac');
 const { crewsOfUser } = require('../lib/scope');
 const { wrap, idParam, bad, UUID } = require('./_util');
 const M = require('../lib/montaz');
+const Z = require('../lib/zarobki');
 const { plToday } = require('../lib/dzis');
 
 const r = express.Router();
@@ -59,9 +60,10 @@ r.get('/montaze/:id', idParam, field, wrap(async (req, res) => {
       UNION SELECT name, phone FROM installers WHERE crew_id = $2 AND is_active ORDER BY name`, [x.id, x.crew_id]),
     pool.query('SELECT type, serial_no, model, location, status FROM devices WHERE installation_id = $1 ORDER BY location, serial_no', [x.id])
   ]);
+  const ids = await Z.teamOf(x.id);
   delete x.crew_id; delete x.mine;
   res.json({ ...x, team: team.rows, devices: dev.rows.map(d => ({ ...d, type_label: DEV_LABEL[d.type] || d.type })),
-    buildings_total: M.totalOf(x), buildings: M.suggestions(x), devices_required: await require('../lib/zarobki').perDevice(x.id, req.user.id, plToday()), progress: await M.list(pool, x.id, req.user.id), back_days: M.BACK_DAYS });
+    buildings_total: M.totalOf(x), buildings: M.suggestions(x), people: await Z.crew(ids.length ? ids : [req.user.id]), devices_required: await Z.perDevice([...ids, req.user.id], plToday()), progress: await M.list(pool, x.id, req.user.id), back_days: M.BACK_DAYS });
 }));
 
 // ---------- zakończenie montażu na budynku (montaż na osiedlu kończy się budynek po budynku) ----------

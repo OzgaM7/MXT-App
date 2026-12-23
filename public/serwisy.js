@@ -93,13 +93,14 @@
       ${field('p-w', 'Wykonane czynności', '<textarea id="p-w" name="czynnosci" rows="4" required maxlength="4000" placeholder="np. wymiana baterii, plombowanie, kontrola odczytu"></textarea>')}
       ${field('p-u', 'Użyte części i urządzenia (opcjonalnie)', '<textarea id="p-u" name="uzyte" rows="2" maxlength="2000" placeholder="np. bateria 3,6 V – 1 szt., nr podzielnika"></textarea>')}
       ${field('p-n', 'Uwagi (opcjonalnie)', '<textarea id="p-n" name="uwagi" rows="2" maxlength="2000"></textarea>')}
+      ${o.people ? window.MXT_ZAROBKI.whoHtml(o.people, 'Kto wykonał serwis') : ''}
       ${field('p-c', 'Osoba potwierdzająca wykonanie', `<input id="p-c" name="potwierdzajacy" maxlength="120" autocomplete="off" value="${esc(o.contact_name || '')}">`)}
       <p class="label-sm">Podpis osoby potwierdzającej (palcem na ekranie)</p>
       <canvas class="sig-pad" id="p-sig" aria-label="Pole podpisu"></canvas>
       <div class="sig-actions"><button type="button" class="btn btn-ghost btn-sm" id="p-clear">Wyczyść podpis</button><span class="muted small">Bez podpisu protokół też można zapisać (np. gdy nikogo nie ma w lokalu).</span></div>`,
     { submit: 'Zapisz protokół', wide: true, onSubmit: async f => {
       if (val(f, 'czynnosci').trim().length < 3) throw new Error('Opisz wykonane czynności.');
-      const body = { czynnosci: val(f, 'czynnosci'), uzyte: val(f, 'uzyte'), uwagi: val(f, 'uwagi'), potwierdzajacy: val(f, 'potwierdzajacy') };
+      const body = { czynnosci: val(f, 'czynnosci'), uzyte: val(f, 'uzyte'), uwagi: val(f, 'uwagi'), potwierdzajacy: val(f, 'potwierdzajacy'), ...(o.people ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {}) };
       if (!pad.empty()) { if (!body.potwierdzajacy.trim()) throw new Error('Podaj imię i nazwisko osoby, która podpisała.'); body.podpis = pad.data(); }
       const r = await api(base + '/protokol', body);
       toast('Protokół ' + r.number + ' zapisany.'); after();
