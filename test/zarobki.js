@@ -21,7 +21,7 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
   const restore = await S.relaxPasswordFlags(pool);
   const cfg = (await pool.query(`SELECT value FROM system_settings WHERE key = 'zarobki'`)).rows[0];
   await pool.query(`DELETE FROM system_settings WHERE key = 'zarobki'`);
-  const users = [], inst = [], ids = { customers: [], installs: [], orders: [], buildings: [], schedules: [] }, PASS = 'Zarobki-Test-2026x';
+  const users = [], inst = [], ids = { customers: [], installs: [], orders: [], buildings: [], schedules: [] }, PASS = 'Zarobki-Test-2026x', tk = [];
   try {
     for (let i = 0; i < 80; i++) { try { await fetch(base + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4);
@@ -123,11 +123,53 @@ const T = '[T-ZA]', S = require('./_setup'), day = n => S.warsawDay(n);
     r = await call('zarobki/stawki/' + M2.w, { montaz: 200, od: day(-5), updated_at: r.j.updated_at }, A.c, 'PUT'); eq(r.j.wersje.length, 2, 'nowsza data początku zastępuje późniejszą wersję'); eq((await me(M2, mies)).razem, 100, 'stawka z wcześniejszą datą przelicza pracę');
     eq((await call('zarobki/moje?miesiac=2026-13', null, M1.c)).s, 400); eq((await me(M1, '?miesiac=2025-01')).pozycje.length, 0, 'inny miesiąc: pusto');
     r = await call('zarobki' + mies, null, A.c); const row = r.j.rows.find(x => x.id === M2.w); ok(row && row.razem === 100 && row.ma_stawki, 'zestawienie = Moje zarobki'); eq((await call(`zarobki/osoba/${M2.w}${mies}`, null, A.c)).j.razem, 100, 'szczegóły osoby');
+    // ---------- zadania z rodzajem: Montaż, Serwis, Odczyt, Praca dodatkowa ----------
+    {
+      await call('zarobki/ustawienia', { podzial: 'rowno' }, A.c, 'PUT');
+      const nots = async (u, k, id) => (await pool.query('SELECT title, body, link FROM notifications WHERE user_id = $1 AND kind = $2 AND related_id = $3', [u.id, k, id])).rows;
+      const mk1 = async (b, c = A.c) => { const q = await call('tasks', { title: T + ' Odczyt MSM', assignee_id: M1.id, ...b }, c); eq(q.s, 201, 'zadanie dodane: ' + JSON.stringify(q.j).slice(0, 200)); tk.push(q.j.id); return q.j; };
+      const sum = async u => (await me(u)).razem, before = await sum(M1);
+      const v = (await call('zarobki/stawki/' + M1.w, null, A.c)).j.wersje.at(-1);
+      let t = await mk1({ praca_typ: 'odczyt', praca_ilosc: 120, praca_stawka: '1.5', priority: 'pilny' });
+      ok(t.praca.typ === 'odczyt' && t.praca.ilosc === 120 && t.praca.stawka === 1.5, 'rodzaj, ilość i stawka zapisane');
+      const n = await nots(M1, 'zadanie.przydzial', t.id); ok(n.length === 1 && n[0].link === '/zadania?z=' + t.id && /Odczyt: 120/.test(n[0].body) && !/1[.,]5/.test(n[0].body), 'pracownik dostaje powiadomienie z rodzajem i ilością');
+      // Pracownik otwiera zadanie z powiadomienia; widzi tylko swoje.
+      ok((await call('me', null, M1.c)).j.permissions.includes('tasks.own') && !(await call('me', null, M1.c)).j.permissions.includes('tasks.use'));
+      let l = (await call('tasks', null, M1.c)).j; ok(l.length === 1 && l[0].id === t.id && l[0].praca.stawka === 1.5, 'pracownik widzi swoje zadanie i stawkę');
+      eq((await call('tasks', null, M2.c)).j.length, 0, 'cudzego nie widzi'); eq((await call('tasks/' + t.id, null, M2.c)).s, 404); eq((await call('tasks/' + t.id, { status: 'zakonczone' }, M2.c, 'PATCH')).s, 403);
+      for (const b of [{ title: 'x' }, { status: 'w_toku', praca_stawka: 99 }, { status: 'w_toku', praca_typ: 'montaz' }, { status: 'anulowane' }, { status: 'w_toku', assignee_id: M2.id }, { praca_ilosc: 500 }]) eq((await call('tasks/' + t.id, b, M1.c, 'PATCH')).s, 403, 'pracownik nie zmienia: ' + JSON.stringify(b));
+      eq((await call('tasks', { title: 'x' }, M1.c)).s, 403, 'pracownik nie zleca zadań'); eq((await call('tasks/' + t.id, null, M1.c, 'DELETE')).s, 403);
+      const kv = (await call('tasks/' + t.id, null, K.c)).j; ok(kv.praca && !('stawka' in kv.praca), 'kierownik nie widzi stawki');
+      eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_stawka: 5 }, K.c)).s, 403, 'kierownik nie ustala stawki'); eq((await call('tasks', { title: 'x', praca_typ: 'inny' }, A.c)).s, 400); eq((await call('tasks', { title: 'x', praca_typ: 'odczyt', praca_ilosc: 0 }, A.c)).s, 400);
+      eq((await call('tasks/' + t.id, { status: 'w_toku' }, M1.c, 'PATCH')).s, 200); eq(await sum(M1), before, 'przed zakończeniem nic się nie dolicza');
+      l = (await call('tasks?status=otwarte&rodzaj=odczyt', null, A.c)).j; ok(l.some(x => x.id === t.id) && l.every(x => x.praca.typ === 'odczyt'), 'filtr rodzaju dla działu');
+      // Zakończenie: ile, kiedy, kto.
+      ok((await call('tasks/' + t.id, null, M1.c)).j.people.find(p => p.id === M1.w).on, 'wykonawca zaznaczony');
+      eq((await call('tasks/' + t.id, { status: 'zakonczone', wykonano_dnia: day(1) }, M1.c, 'PATCH')).s, 400, 'nie w przyszłości'); eq((await call('tasks/' + t.id, { status: 'zakonczone', wykonano_dnia: day(-90) }, M1.c, 'PATCH')).s, 400); eq((await call('tasks/' + t.id, { status: 'zakonczone', kto: [] }, M1.c, 'PATCH')).s, 400);
+      eq((await call('tasks/' + t.id, null, M1.c)).j.status, 'w_toku', 'odrzucone zakończenie niczego nie zapisuje');
+      eq((await call('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: 100, wykonano_dnia: day(0), kto: [M1.w] }, M1.c, 'PATCH')).s, 200);
+      eq(await sum(M1), Math.round((before + 150) * 100) / 100, 'odczyt: 100 × 1,50 doliczone'); eq((await nots(A, 'zadanie.status', t.id)).length > 0, true, 'zlecający dostaje informację o zakończeniu');
+      const poz = (await call('zarobki/osoba/' + M1.w, null, A.c)).j.pozycje.find(x => x.id === t.id); ok(poz.zadanie && poz.typ === 'odczyt' && poz.kwota === 150);
+      const b2 = await sum(M2); eq((await call('zarobki/kto/' + t.id, { osoby: [M1.w, M2.w] }, A.c, 'PUT')).s, 200); eq(await sum(M1), Math.round((before + 75) * 100) / 100, 'we dwóch po połowie'); eq(await sum(M2), Math.round((b2 + 75) * 100) / 100);
+      eq((await call('tasks/' + t.id, { title: T + ' po zmianie', praca_typ: 'odczyt', praca_ilosc: 100 }, A.c, 'PATCH')).s, 200); eq(await sum(M2), Math.round((b2 + 75) * 100) / 100, 'zmiana tytułu zachowuje stawkę i osoby');
+      eq((await call('tasks/' + t.id, { status: 'w_toku' }, A.c, 'PATCH')).s, 200); eq(await sum(M1), before, 'ponownie otwarte: kwota znika'); eq(await sum(M2), b2);
+      // Bez stawki w zadaniu: stawka z konta.
+      const acc = async (b, want, msg) => { const x = await mk1({ ...b }), s0 = await sum(M1); eq((await call('tasks/' + x.id, { status: 'zakonczone' }, M1.c, 'PATCH')).s, 200); eq(await sum(M1), Math.round((s0 + want) * 100) / 100, msg); return x; };
+      if (v.odczyt != null) await acc({ praca_typ: 'odczyt', praca_ilosc: 2 }, 2 * v.odczyt, 'odczyt po stawce z konta');
+      if (v.serwis != null) await acc({ praca_typ: 'serwis' }, v.serwis, 'serwis po stawce z konta');
+      if (v.montaz) await acc({ praca_typ: 'montaz', praca_ilosc: 10 }, 10 * v.montaz.kwota, 'montaż po stawce z konta');
+      await acc({ praca_typ: 'inne', praca_stawka: 40, praca_ilosc: 3 }, 120, 'praca dodatkowa z ręczną stawką'); const no = await acc({ praca_typ: 'inne' }, 0, 'praca dodatkowa bez stawki: na liście, bez kwoty');
+      eq((await me(M1)).pozycje.find(x => x.id === no.id).brak, 'stawka'); await acc({}, 0, 'zwykłe zadanie nie wchodzi do zarobków');
+      const mine0 = await call('tasks/' + no.id, null, A.c, 'DELETE'); eq(mine0.s, 200); eq((await pool.query('SELECT 1 FROM system_settings WHERE key LIKE $1', ['%' + no.id])).rows.length, 0, 'usunięcie zadania usuwa jego zapis');
+      ok(!(await pool.query(`SELECT details::text t FROM audit_logs WHERE action LIKE 'zadanie.%' AND actor_id = $1`, [A.id])).rows.some(x => /stawka|1\.5/.test(x.t)), 'rejestr zadań bez kwot');
+    }
+
     console.log(`Zarobki: ${passed} sprawdzeń OK`);
   } catch (e) { console.error('BŁĄD:', e.message, e.stack.split('\n').find(l => l.includes('zarobki.js'))); process.exitCode = 1; }
   finally {
     try {
       const all = [...users, ...inst];
+      await pool.query('DELETE FROM tasks WHERE id = ANY($1)', [tk]); await pool.query('DELETE FROM system_settings WHERE key = ANY($1)', [tk.flatMap(i => ['zadanie.praca:' + i, 'zarobki.kto:' + i])]);
       await pool.query(`DELETE FROM system_settings WHERE key = 'zarobki' OR key = ANY($1) OR (key LIKE 'zarobki.praca:%' AND value->>'osoba' = ANY($2))`, [all.map(i => 'stawki:' + i), all]);
       if (cfg) await pool.query(`INSERT INTO system_settings (key, value) VALUES ('zarobki', $1)`, [JSON.stringify(cfg.value)]);
       await pool.query(`DELETE FROM system_settings WHERE key LIKE 'zarobki.kto:%' AND value->'osoby' ?| $1`, [all]); await pool.query('DELETE FROM documents WHERE id = ANY($1)', [ids.docs || []]);

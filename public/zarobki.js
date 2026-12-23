@@ -22,7 +22,7 @@
     if (x.brak === 'stawka') return '<span class="muted">brak stawki</span>';
     if (x.brak) return '<span class="muted">brak liczby urządzeń</span>';
     const unit = x.typ === 'montaz' && x.za === 'urzadzenie' ? ' urz.' : '';
-    const q = x.typ === 'inne' ? num(x.ilosc) : `${num(x.razem)}${unit}${x.osob > 1 ? ` ÷ ${x.osob} os.` : ''}`;
+    const q = x.typ === 'inne' && !x.zadanie ? num(x.ilosc) : `${num(x.razem)}${unit}${x.osob > 1 ? ` ÷ ${x.osob} os.` : ''}`;
     return esc(`${q} × ${pln(x.stawka)}`);
   }
   const tiles = d => `<section class="kpis za-k">${Object.entries(TYP).map(([k, l]) => { const s = d.sumy[k]; return `<div class="kpi kpi-neutral"><span class="muted small">prace: ${esc(s.prace)}</span><span class="kpi-v">${esc(pln(s.kwota))}</span><span class="kpi-l">${l}</span></div>`; }).join('')}</section>`;
@@ -31,13 +31,13 @@
     const { td, ctable } = U(), noRate = [...new Set(d.pozycje.filter(x => x.brak === 'stawka').map(x => TYP[x.typ].toLowerCase()))], noDev = d.pozycje.filter(x => x.brak === 'urzadzenia').length;
     return `<section class="panel za-sum"><span class="muted">Razem</span><b>${esc(pln(d.razem))}</b>${d.czeka ? `<span class="muted small">czeka na potwierdzenie: ${esc(pln(d.czeka))}</span>` : ''}</section>
       ${tiles(d)}
-      ${noRate.length ? `<p class="notice notice-off">Bez stawki: <b>${esc(noRate.join(', '))}</b>. Te prace nie są doliczone. ${admin ? 'Uzupełnij stawkę w karcie osoby.' : 'Stawkę ustala administrator.'}</p>` : ''}
+      ${noRate.length ? `<p class="notice notice-off">Bez stawki: <b>${esc(noRate.join(', '))}</b>. Te prace nie są doliczone. ${admin ? 'Uzupełnij stawkę w karcie osoby albo w zadaniu.' : 'Stawkę ustala administrator.'}</p>` : ''}
       ${noDev ? `<p class="notice notice-off">Bez liczby urządzeń: <b>${esc(noDev)}</b>. ${admin ? 'Stawka jest za urządzenie, więc te budynki nie są doliczone.' : 'W „Moje montaże” cofnij zgłoszenie budynku i dodaj je ponownie z liczbą urządzeń.'}</p>` : ''}
       <section class="panel">${ctable(['Dzień', 'Praca', 'Szczegóły', { t: 'Ilość × stawka', num: 1 }, { t: 'Kwota', num: 1 }, ''], d.pozycje.map(x => `<tr>
         ${td('Dzień', esc(fd(x.data)))}${td('Praca', `<b>${esc(x.typ === 'inne' ? x.nazwa : TYP[x.typ])}</b>${x.czeka ? ' ' + chip('warn', 'do potwierdzenia') : ''}`)}
         ${td('Szczegóły', esc([x.numer, x.opis].filter(Boolean).join(' · ') || '–') + (x.z.length || x.uwaga ? `<div class="muted small">${esc([x.z.length ? 'razem z: ' + x.z.join(', ') : '', x.uwaga].filter(Boolean).join(' · '))}</div>` : ''))}
         ${td('Ilość × stawka', calc(x), 'num')}${td('Kwota', x.kwota == null ? '–' : esc(pln(x.kwota)), 'num')}
-        ${td('', x.typ !== 'inne' ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zkto="${esc(x.id)}">Kto wykonał</button>` : '') : admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zed="${esc(x.id)}">${x.czeka ? 'Sprawdź' : 'Edytuj'}</button>` : x.czeka ? `<button type="button" class="btn btn-ghost btn-sm" data-zdel="${esc(x.id)}">Wycofaj</button>` : '', 'td-actions')}</tr>`), 'Brak wykonanych prac w tym miesiącu.')}</section>`;
+        ${td('', x.zadanie ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-ztask="${esc(x.id)}">Edytuj</button>` : '') : x.typ !== 'inne' ? (admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zkto="${esc(x.id)}">Kto wykonał</button>` : '') : admin ? `<button type="button" class="btn btn-ghost btn-sm" data-zed="${esc(x.id)}">${x.czeka ? 'Sprawdź' : 'Edytuj'}</button>` : x.czeka ? `<button type="button" class="btn btn-ghost btn-sm" data-zdel="${esc(x.id)}">Wycofaj</button>` : '', 'td-actions')}</tr>`), 'Brak wykonanych prac w tym miesiącu.')}</section>`;
   }
 
   // Kto wykonał pracę: przydzieleni są zaznaczeni, resztę dodaje się z rozwijanej listy. Ten sam wybór w „Moje montaże”, protokole serwisu i Zarobkach.
@@ -111,6 +111,7 @@
     body.querySelector('#za-b').addEventListener('click', () => { st.osoba = null; reload(); });
     body.querySelector('#za-r').addEventListener('click', () => { const box = modal('Stawki: ' + d.osoba.name, '<div id="zr"></div>', { onSubmit: async () => { await rf.save(id); toast('Stawki zapisane.'); reload(); } }); const rf = ratesForm(box.querySelector('#zr'), id); });
     body.querySelector('#za-add').addEventListener('click', () => jobForm({ title: 'Inna praca: ' + d.osoba.name, inne, submit: 'Dodaj', send: async b => { await api(`zarobki/osoba/${id}/prace`, b); toast('Praca dodana.'); st.m = b.data.slice(0, 7); reload(); } }));
+    body.querySelectorAll('[data-ztask]').forEach(b => b.addEventListener('click', async () => { try { U().taskForm(await api('tasks/' + b.dataset.ztask), reload); } catch (e) { toast(e.message); } }));
     body.querySelectorAll('[data-zkto]').forEach(b => b.addEventListener('click', () => {
       const x = d.pozycje.find(p => p.id === b.dataset.zkto), ids = new Set(x.osoby), names = new Map([[id, d.osoba.name], ...x.osoby.filter(i => i !== d.osoba.id).map((i, n) => [i, x.z[n]])]);
       const all = [...x.osoby.filter(i => !d.ludzie.some(p => p.id === i)).map(i => ({ id: i, name: names.get(i) || d.osoba.name })), ...d.ludzie].map(p => ({ ...p, on: ids.has(p.id) }));

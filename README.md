@@ -909,6 +909,9 @@ Test wymaga `DATABASE_URL` i wykonanej migracji. Sprawdza błędne logowanie, lo
 Ilość wykonanych prac × stawka z konta. Kod: `lib/zarobki.js` (wszystkie reguły), `routes/erp/zarobki.js`, `public/zarobki.js`; test `test/zarobki.js`.
 - **Stawki** (karta osoby w Zespole, tylko administrator): montaż (za budynek albo za urządzenie), serwis, odczyt i dowolne inne prace. Zmiana obowiązuje od wybranego dnia, wcześniejsze prace zostają po starej stawce.
 - **Co się liczy:** budynek zgłoszony jako zakończony (albo montaż oznaczony jako wykonany przez biuro), zlecenie serwisowe z protokołem, wykonany odczyt. Cofnięte i anulowane znikają. Brak stawki lub liczby urządzeń: pozycja jest widoczna, ale niedoliczona.
+- **Zadania ze stawką (wersja 71):** zadanie ma rodzaj (Montaż, Serwis, Odczyt, Praca dodatkowa), ilość i stawkę; pusta stawka = stawka z konta osoby. Po zakończeniu wchodzi do zarobków; przy zakończeniu podaje się ilość, dzień i kto wykonał.
+  Zwykłe zadanie nie ma stawki. Zapis: `zadanie.praca:<zadanie>` w `system_settings`. Otwarte zadania danego rodzaju widać też w dziale: Montaże, Serwisy, Odczyty.
+- **Pracownik i zadania:** uprawnienie `tasks.own` – widzi tylko zadania przypisane do siebie, zmienia ich status i podaje, co wykonał. Stawkę ustala administrator; kierownik jej nie widzi.
 - **Kto wykonał (wersja 70):** zaznacza się przy kończeniu budynku i w protokole serwisu (domyślnie osoby przydzielone); administrator poprawia przyciskiem „Kto wykonał”. Jedna osoba dostaje całość, kilka dzieli się po równo; Zespół → Zarobki pozwala liczyć każdej osobie w całości.
 - **Inne prace:** administrator dodaje je od razu, zgłoszenie pracownika czeka na potwierdzenie.
 - **Moje zarobki** (`/moje-zarobki`, uprawnienie `earnings.own`): konta z funkcją Monter lub Serwisant, tylko własne kwoty. Rejestr zdarzeń nie zapisuje kwot.

@@ -69,7 +69,7 @@
   ];
   // Pasek na dole telefonu: pierwsze pozycje, do których konto ma dostęp (po Start praca w terenie).
   const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'], ['/pomocnik', 'Asystent', 'ai'], ['/moje-zarobki', 'Zarobki', 'zarobki'],
-    [D1 + '?tab=harmonogram', 'Harmonogram', 'harmonogram'], ['/odczyty', 'Odczyty', 'odczyty'], ['/magazyn', 'Magazyn', 'stany'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/crm', 'Klienci', 'klienci']];
+    [D1 + '?tab=harmonogram', 'Montaże', 'harmonogram'], ['/odczyty', 'Odczyty', 'odczyty'], ['/magazyn', 'Magazyn', 'stany'], ['/akceptacje', 'Wnioski', 'zatwierdz'], ['/crm', 'Klienci', 'klienci']];
 
   const office = () => (me().permissions || []).includes('departments.view');
   // Odczyty osobno tylko dla kont bez dostępu do działów (biuro ma je w dziale).

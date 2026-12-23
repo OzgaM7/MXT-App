@@ -101,7 +101,8 @@ r.get('/zarobki/osoba/:id', idParam, mgr, wrap(async (req, res) => {
 r.put('/zarobki/kto/:id', idParam, mgr, wrap(async (req, res) => {
   const id = req.params.id;
   const x = (await pool.query(`SELECT x.number || ' · ' || d.building AS n FROM installation_buildings_done d JOIN installations x ON x.id = d.installation_id WHERE d.id = $1 AND d.cancelled_at IS NULL
-    UNION ALL SELECT number FROM installations WHERE id = $1 UNION ALL SELECT number FROM service_orders WHERE id = $1 UNION ALL SELECT 'odczyt' FROM readings WHERE id = $1 AND cancelled_at IS NULL`, [id])).rows[0];
+    UNION ALL SELECT number FROM installations WHERE id = $1 UNION ALL SELECT number FROM service_orders WHERE id = $1 UNION ALL SELECT 'odczyt' FROM readings WHERE id = $1 AND cancelled_at IS NULL
+    UNION ALL SELECT title FROM tasks WHERE id = $1 AND status = 'zakonczone'`, [id])).rows[0];
   if (!x) throw bad(404, 'Nie znaleziono pracy.');
   const osoby = await tx(async c => {
     const who = await Z.setWho(c, id, (req.body || {}).osoby || []);

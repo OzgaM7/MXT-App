@@ -6,7 +6,7 @@
   const fd = v => U().fd(v), fdt = v => U().fdt(v), field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), modal = (...a) => U().modal(...a);
   const pln = n => B().pln(n), table = (...a) => B().table(...a), opts = (...a) => B().opts(...a);
   const DEP = 'podzielniki-i-montaze', PATH = '/dzial/' + DEP;
-  const TABS = [['harmonogram', 'Harmonogram'], ['serwisy', 'Serwisy'], ['odczyty', 'Odczyty'], ['pulpit', 'Przegląd', [['pulpit', 'Pulpit'], ['zlecenia', 'Wszystkie zlecenia']]],
+  const TABS = [['harmonogram', 'Montaże'], ['serwisy', 'Serwisy'], ['odczyty', 'Odczyty'], ['pulpit', 'Przegląd', [['pulpit', 'Pulpit'], ['zlecenia', 'Wszystkie zlecenia']]],
     ['projekty', 'Projekty', [['projekty', 'Projekty'], ['rentownosc', 'Rentowność'], ['oferty', 'Oferty']]], ['faktury', 'Faktury'],
     ['magazyn', 'Magazyn', [['magazyn', 'Materiał'], ['sprzet', 'Sprzęt']]]];
   const NEED = { faktury: 'finance.view', rentownosc: 'finance.view', serwisy: 'service.manage', odczyty: 'readings.manage', magazyn: 'stock.view' };
@@ -47,6 +47,8 @@
     await ({ sprzet, harmonogram, serwisy, odczyty, projekty, rentownosc, magazyn, faktury, oferty, pulpit, zlecenia }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel);
+    const typ = { harmonogram: 'montaz', serwisy: 'serwis', odczyty: 'odczyt' }[tab];
+    if (typ && U().has('tasks.use')) U().tasksOf(typ, panel, reload, alive).catch(() => {});
     U().wsHoist(root);
     // Parametry z linku działają raz (kolejne przełączenia zakładek nie wracają do zakładki z adresu).
     if (location.search) history.replaceState({}, '', location.pathname);

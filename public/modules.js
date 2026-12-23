@@ -19,6 +19,8 @@
   const money = (a, c) => a == null ? '' : new Intl.NumberFormat('pl-PL', { style: 'currency', currency: c || 'PLN' }).format(Number(a));
   const TASK_ST = { nowe: 'Nowe', w_toku: 'W toku', zakonczone: 'Zakończone', anulowane: 'Anulowane' };
   const PRIO = { pilny: 'Pilny', wysoki: 'Wysoki', normalny: 'Normalny', niski: 'Niski' };
+  // Rodzaj zlecenia: po zakończeniu liczy się do zarobków (ilość × stawka). Zwykłe zadanie – nie.
+  const RODZAJ = { montaz: 'Montaż', serwis: 'Serwis', odczyt: 'Odczyt', inne: 'Praca dodatkowa' };
   const AP_ST = { oczekuje: 'Oczekuje', zatwierdzona: 'Zatwierdzona', odrzucona: 'Odrzucona', wykonana: 'Wykonana', wycofana: 'Wycofana' };
   const EV = { utworzenie: 'Zgłoszenie', zmiana: 'Zmiana treści', zatwierdzenie: 'Zatwierdzenie', odrzucenie: 'Odrzucenie', wykonanie: 'Wykonanie', wycofanie: 'Wycofanie' };
   const chip = (cls, txt) => `<span class="chip chip-${esc(cls)}">${esc(txt)}</span>`;
@@ -29,7 +31,7 @@
   // ---------- moduły (menu i układ strony: public/shell.js) ----------
   const ROUTES = {
     '/start': { title: 'Start', perm: 'tasks.use', render: startPage },
-    '/zadania': { title: 'Zadania', perm: 'tasks.use', render: tasksPage },
+    '/zadania': { title: 'Zadania', perm: 'tasks.own', render: tasksPage },
     '/ai-board': { title: 'Zarząd AI', perm: 'command.view', render: aiBoard },
     '/ai-workforce': { title: 'Agenci AI', perm: 'command.view', render: aiWorkforce },
     '/akceptacje': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },
@@ -245,44 +247,112 @@
   function taskRow(t) {
     return `<div class="task" data-task="${t.id}">
       <div class="task-main"><button type="button" class="task-title linkish" data-edit="${t.id}">${esc(t.title)}</button>
-        <span class="muted small">${t.department_name ? esc(t.department_name) + ' · ' : ''}${t.assignee_login ? (t.assignee_type === 'agent' ? 'Agent AI: ' : 'Przypisane: ') + esc(t.assignee_login) : 'Nieprzypisane'}${t.due_date ? ' · termin ' + esc(fd(t.due_date)) : ''}${t.overdue ? ' · <b class="txt-danger">po terminie</b>' : ''}</span></div>
+        <span class="muted small">${t.praca ? `<b>${esc(RODZAJ[t.praca.typ])}</b>${t.praca.ilosc !== 1 ? ' ' + esc(String(t.praca.ilosc).replace('.', ',')) : ''} · ` : ''}${t.department_name ? esc(t.department_name) + ' · ' : ''}${!has('tasks.use') ? 'Zlecenie od: ' + esc(t.created_by_name || '–') : t.assignee_name ? (t.assignee_type === 'agent' ? 'Agent AI: ' : 'Przypisane: ') + esc(t.assignee_name) : 'Nieprzypisane'}${t.due_date ? ' · termin ' + esc(fd(t.due_date)) : ''}${t.overdue ? ' · <b class="txt-danger">po terminie</b>' : ''}</span></div>
       <div class="task-side">${t.assignee_type === 'agent' ? chip('soon', 'Agent AI') : ''}${chip('p-' + t.priority, PRIO[t.priority])}
         <label class="visually-hidden" for="st-${t.id}">Status zadania</label>
-        <select class="status-select st-${esc(t.status)}" id="st-${t.id}" data-status="${t.id}">${Object.entries(TASK_ST).map(([k, v]) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+        <select class="status-select st-${esc(t.status)}" id="st-${t.id}" data-status="${t.id}">${Object.entries(TASK_ST).filter(([k]) => k !== 'anulowane' || has('tasks.use') || t.status === k).map(([k, v]) => `<option value="${k}"${k === t.status ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
     </div>`;
   }
   function bindTaskRows(box, list, reload) {
     box.querySelectorAll('[data-status]').forEach(s => s.addEventListener('change', async () => {
-      try { await api('tasks/' + s.dataset.status, { status: s.value }, 'PATCH'); toast('Status zmieniony.'); reload(); }
+      const t = list.find(x => x.id === s.dataset.status), to = s.value;
+      if (to === 'zakonczone' && t && t.praca) { s.value = t.status; return finishTask(t, reload); }
+      try { await api('tasks/' + s.dataset.status, { status: to }, 'PATCH'); toast('Status zmieniony.'); reload(); }
       catch (e) { toast(e.message); reload(); }
     }));
-    box.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => taskForm(list.find(t => t.id === b.dataset.edit), reload)));
+    box.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => openTask(list.find(t => t.id === b.dataset.edit), reload)));
+  }
+  const openTask = (t, reload) => has('tasks.use') ? taskForm(t, reload) : taskView(t, reload);
+  // Zakończenie zlecenia z rodzajem: ile, kiedy i kto – od tego zależą zarobki.
+  async function finishTask(t0, after) {
+    let t; try { t = await api('tasks/' + t0.id); } catch (e) { return toast(e.message); }
+    const Z = window.MXT_ZAROBKI;
+    modal('Zakończ: ' + RODZAJ[t.praca.typ].toLowerCase(), `<p class="muted">${esc(t.title)}</p>
+      <div class="field-row">${field('tf-i', 'Wykonana ilość', `<input id="tf-i" name="ilosc" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${esc(t.praca.ilosc)}">`)}
+        ${field('tf-d', 'Dzień wykonania', `<input id="tf-d" name="dzien" type="date" required max="${today()}" value="${today()}">`)}</div>
+      ${t.people ? Z.whoHtml(t.people, 'Kto wykonał') : ''}`,
+    { submit: 'Zakończ zadanie', onSubmit: async f => {
+      await api('tasks/' + t.id, { status: 'zakonczone', praca_ilosc: val(f, 'ilosc'), wykonano_dnia: val(f, 'dzien'), ...(t.people ? { kto: Z.whoRead(f) } : {}) }, 'PATCH');
+      toast('Zadanie zakończone.'); if (after) after();
+    } });
+  }
+  // Karta zadania dla pracownika: co zrobić, do kiedy, za ile; przyciski „Rozpocznij” i „Zakończ”.
+  function taskView(t, after) {
+    const open = ['nowe', 'w_toku'].includes(t.status), p = t.praca;
+    const box = modal(t.title, `<p>${chip('p-' + t.priority, PRIO[t.priority])} <b>${esc(TASK_ST[t.status])}</b>${t.overdue ? ' · <b class="txt-danger">po terminie</b>' : ''}</p>
+      ${t.description ? `<p class="pre-wrap">${esc(t.description)}</p>` : ''}
+      <dl class="kv">${p ? `<dt>Rodzaj</dt><dd>${esc(RODZAJ[p.typ])}</dd><dt>Ilość</dt><dd>${esc(String(p.ilosc).replace('.', ','))}</dd>${p.stawka != null ? `<dt>Stawka</dt><dd>${esc(money(p.stawka))}</dd>` : ''}` : ''}
+        <dt>Termin</dt><dd>${esc(fd(t.due_date))}</dd><dt>Zlecenie od</dt><dd>${esc(t.created_by_name || '–')}</dd></dl>
+      ${open ? `<div class="card-actions">${t.status === 'nowe' ? '<button type="button" class="btn btn-secondary" id="tv-go">Rozpocznij</button>' : ''}<button type="button" class="btn btn-primary" id="tv-end">Zakończ zadanie</button></div>` : ''}`);
+    const put = async status => { try { await api('tasks/' + t.id, { status }, 'PATCH'); toast('Status zmieniony.'); document.getElementById('modal').hidden = true; after(); } catch (e) { toast(e.message); } };
+    const a = box.querySelector('#tv-go'), b = box.querySelector('#tv-end');
+    if (a) a.addEventListener('click', () => put('w_toku'));
+    if (b) b.addEventListener('click', () => p ? finishTask(t, after) : put('zakonczone'));
+  }
+  /** Otwarte zadania danego rodzaju nad listą w dziale (Montaże, Serwisy, Odczyty). */
+  async function tasksOf(typ, panel, reload, alive) {
+    const list = await api('tasks?status=otwarte&rodzaj=' + typ);
+    if (!list.length || !alive()) return;
+    const el = document.createElement('section'); el.className = 'panel'; el.dataset.zadania = typ;
+    el.innerHTML = `<div class="panel-head"><h2 class="panel-title">Zadania</h2><span class="muted small">${list.length}</span></div><div class="task-list">${list.map(taskRow).join('')}</div>`;
+    panel.prepend(el); bindTaskRows(el, list, reload);
   }
   // t z id = edycja; obiekt bez id = wartości domyślne nowego zadania (np. dział i agent).
   async function taskForm(t0, after) {
-    const t = t0 && t0.id ? t0 : null, d0 = t0 || null;
-    const M = await meta();
+    const t = t0 && t0.id ? t0 : null, d0 = t0 || null, p = (t && t.praca) || null, pays = has('employees.manage'), done = !!(t && p && t.status === 'zakonczone');
+    const [M, full] = await Promise.all([meta(), done ? api('tasks/' + t.id).catch(() => null) : null]);
     const deps = '<option value="">– bez działu –</option>' + M.departments.filter(d => window.MXT.depOk(d.id, d0 && d0.department_id)).map(d => `<option value="${d.id}"${d0 && d0.department_id === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
-    const users = '<option value="">– nieprzypisane –</option><optgroup label="Pracownicy">' + M.users.map(u => `<option value="${u.id}"${d0 && d0.assignee_id === u.id ? ' selected' : ''}>${esc(u.login)}</option>`).join('') + '</optgroup>' +
+    const users = '<option value="">– nieprzypisane –</option><optgroup label="Pracownicy">' + M.users.filter(u => u.is_active || (d0 && d0.assignee_id === u.id)).map(u => `<option value="${u.id}"${d0 && d0.assignee_id === u.id ? ' selected' : ''}>${esc(u.full_name || u.login)}</option>`).join('') + '</optgroup>' +
       ((M.agents || []).length ? '<optgroup label="Agenci AI">' + M.agents.filter(g => !g.hidden || (d0 && d0.assignee_id === g.id)).map(g => `<option value="${esc(g.id)}"${d0 && d0.assignee_id === g.id ? ' selected' : ''}${g.is_active ? '' : ' disabled'}>${esc(g.display_name)} – ${esc(g.title)}${g.is_active ? '' : ' (wyłączony)'}</option>`).join('') + '</optgroup>' : '');
     const box = modal(t ? 'Edytuj zadanie' : 'Nowe zadanie', `
       ${field('t-title', 'Tytuł', `<input id="t-title" name="title" maxlength="200" required value="${esc(t ? t.title : '')}">`)}
+      <div class="field-row">
+        ${field('t-typ', 'Rodzaj zlecenia', `<select id="t-typ" name="praca_typ"><option value="">Zwykłe zadanie (bez stawki)</option>${Object.entries(RODZAJ).map(([k, v]) => `<option value="${k}"${p && p.typ === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
+        ${field('t-user', 'Osoba odpowiedzialna', `<select id="t-user" name="assignee_id">${users}</select>`)}
+      </div>
+      <div id="t-work"${p ? '' : ' hidden'}><div class="field-row">
+        ${field('t-ile', 'Ilość', `<input id="t-ile" name="praca_ilosc" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(p ? p.ilosc : 1)}">`)}
+        ${pays ? field('t-st', 'Stawka (zł)', `<input id="t-st" name="praca_stawka" type="number" min="0" step="0.01" inputmode="decimal" placeholder="z konta osoby" value="${esc(p && p.stawka != null ? p.stawka : '')}">`) : ''}
+        ${done ? field('t-day', 'Dzień wykonania', `<input id="t-day" name="wykonano_dnia" type="date" max="${today()}" value="${esc(p.dzien || '')}">`) : ''}</div>
+        <p class="muted small" id="t-calc">Stawkę ustala administrator.</p>${full && full.people ? window.MXT_ZAROBKI.whoHtml(full.people, 'Kto wykonał') : ''}</div>
       ${field('t-desc', 'Opis', `<textarea id="t-desc" name="description" rows="3">${esc(t ? t.description : '')}</textarea>`)}
       <div class="field-row">
         ${field('t-dep', 'Dział', `<select id="t-dep" name="department_id">${deps}</select>`)}
-        ${field('t-user', 'Osoba odpowiedzialna', `<select id="t-user" name="assignee_id">${users}</select>`)}
-      </div>
-      <div class="field-row">
         ${field('t-prio', 'Priorytet', `<select id="t-prio" name="priority">${Object.entries(PRIO).map(([k, v]) => `<option value="${k}"${(t ? t.priority : 'normalny') === k ? ' selected' : ''}>${v}</option>`).join('')}</select>`)}
         ${field('t-due', 'Termin', `<input id="t-due" name="due_date" type="date" value="${esc(t && t.due_date ? String(t.due_date).slice(0, 10) : '')}">`)}
       </div>
-      <p class="muted small">Zadanie możesz przydzielić agentowi AI. Agent analizuje i przygotowuje wynik; operacje wiążące zgłasza do Wniosków.</p>
-      ${t ? `<p class="muted small">Utworzone przez ${esc(t.created_by_login || '–')} · ${esc(fdt(t.created_at))}</p><button type="button" class="btn btn-ghost btn-sm txt-danger" id="t-del">Usuń zadanie</button>` : ''}`,
+      <p class="muted small" id="t-ai" hidden>Agent AI analizuje i przygotowuje wynik; operacje wiążące zgłasza do Wniosków.</p>
+      ${t ? `<p class="muted small">Utworzone przez ${esc(t.created_by_name || '–')} · ${esc(fdt(t.created_at))}</p><button type="button" class="btn btn-ghost btn-sm txt-danger" id="t-del">Usuń zadanie</button>` : ''}`,
     { submit: t ? 'Zapisz zmiany' : 'Dodaj zadanie', onSubmit: async f => {
+      const typ = val(f, 'praca_typ') || null;
       const b = { title: val(f, 'title'), description: val(f, 'description'), department_id: val(f, 'department_id') || null, assignee_id: val(f, 'assignee_id') || null, priority: val(f, 'priority'), due_date: val(f, 'due_date') || null };
+      if (typ) Object.assign(b, { praca_typ: typ, praca_ilosc: val(f, 'praca_ilosc') || 1 }, pays ? { praca_stawka: val(f, 'praca_stawka') } : {}, done ? { wykonano_dnia: val(f, 'wykonano_dnia') } : {}, full && full.people && b.assignee_id === t.assignee_id ? { kto: window.MXT_ZAROBKI.whoRead(f) } : {});
+      else if (p) b.praca_typ = null;
       if (t) await api('tasks/' + t.id, { ...b, updated_at: t.updated_at }, 'PATCH'); else await api('tasks', b);
       toast(t ? 'Zadanie zapisane.' : 'Zadanie dodane.'); if (after) after();
     } });
+    // Podpowiedź kwoty: stawka z zadania, a gdy pusta – z konta wybranej osoby.
+    const q = s => box.querySelector(s), rates = new Map();
+    const isUser = () => M.users.some(u => u.id === q('#t-user').value);
+    async function hint() {
+      const typ = q('#t-typ').value, uid = q('#t-user').value;
+      q('#t-work').hidden = !typ; q('#t-ai').hidden = !uid || isUser();
+      if (!typ || !pays) return;
+      const own = q('#t-st').value, n = Number(q('#t-ile').value) || 0; let r = null, za = '';
+      if (own === '' && isUser()) {
+        if (!rates.has(uid)) rates.set(uid, api('zarobki/stawki/' + uid).then(d => (d.wersje || []).filter(v => !v.od || v.od <= today()).pop() || {}).catch(() => ({})));
+        const v = await rates.get(uid);
+        if (!box.isConnected || uid !== q('#t-user').value || typ !== q('#t-typ').value || q('#t-st').value !== '') return;
+        if (typ === 'montaz') { if (v.montaz) { r = v.montaz.kwota; za = v.montaz.za === 'urzadzenie' ? ' za urządzenie' : ' za budynek'; } }
+        else if (typ === 'inne') { const m = (v.inne || []).find(i => i.nazwa.trim().toLowerCase() === q('#t-title').value.trim().toLowerCase()); if (m) r = m.stawka; }
+        else r = v[typ] ?? null;
+      } else if (own !== '') r = Number(own);
+      q('#t-calc').textContent = r != null ? `${own === '' ? 'Stawka z konta: ' + money(r) + za + '. ' : ''}${done ? 'Do zarobków' : 'Do zarobków po zakończeniu'}: ${money(Math.round(n * r * 100) / 100)}.`
+        : !isUser() ? 'Wybierz osobę albo wpisz stawkę.' : typ === 'inne' ? 'Wpisz stawkę za tę pracę.' : 'Ta osoba nie ma stawki na koncie. Wpisz ją tutaj albo w Zespół → Pracownicy.';
+    }
+    ['#t-typ', '#t-user'].forEach(s => q(s).addEventListener('change', hint));
+    ['#t-ile', '#t-st', '#t-title'].forEach(s => { if (q(s)) q(s).addEventListener('input', hint); });
+    hint();
     if (t && t.assignee_type === 'agent') agentTaskPanel(box, t, after);
     const del = box.querySelector('#t-del');
     if (del) del.addEventListener('click', () => modal('Usuń zadanie', `<p>Usunąć zadanie <b>${esc(t.title)}</b>? Tej operacji nie można cofnąć.</p>`,
@@ -291,10 +361,11 @@
 
   const taskFilter = { scope: 'otwarte', department: '' };
   async function tasksPage(root, path, alive) {
-    const body = frame(root, path, 'Zadania', 'Zlecanie i śledzenie pracy w działach.', `<button type="button" class="btn btn-primary" id="tk-new">Nowe zadanie</button>`);
+    const boss = has('tasks.use');
+    const body = frame(root, path, 'Zadania', boss ? 'Zlecanie i śledzenie pracy w działach.' : 'Zadania przypisane do Ciebie.', boss ? `<button type="button" class="btn btn-primary" id="tk-new">Nowe zadanie</button>` : '');
     const reload = () => render(path, root);
-    root.querySelector('#tk-new').addEventListener('click', () => taskForm(null, reload));
-    const M = await meta();
+    if (boss) root.querySelector('#tk-new').addEventListener('click', () => taskForm(null, reload));
+    const M = boss ? await meta() : null;
     const q = new URLSearchParams();
     if (taskFilter.scope === 'moje') { q.set('scope', 'moje'); q.set('status', 'otwarte'); }
     else if (taskFilter.scope === 'otwarte') q.set('status', 'otwarte');
@@ -303,23 +374,22 @@
     if (taskFilter.limit) q.set('limit', taskFilter.limit);
     const list = await api('tasks?' + q);
     if (!alive()) return;
-    const scopes = [['otwarte', 'Otwarte'], ['moje', 'Moje'], ['zakonczone', 'Zakończone'], ['wszystkie', 'Wszystkie']];
+    const scopes = [['otwarte', 'Otwarte'], ['moje', 'Moje'], ['zakonczone', 'Zakończone'], ['wszystkie', 'Wszystkie']].filter(([k]) => boss || k !== 'moje');
     body.innerHTML = `
       <div class="toolbar">
         <div class="seg" role="group" aria-label="Filtr zadań">${scopes.map(([k, v]) => `<button type="button" class="seg-b${taskFilter.scope === k ? ' seg-on' : ''}" data-scope="${k}" aria-pressed="${taskFilter.scope === k}">${v}</button>`).join('')}</div>
-        <label class="visually-hidden" for="tk-dep">Dział</label>
-        <select id="tk-dep" class="select-sm"><option value="">Wszystkie działy</option>${M.departments.filter(d => window.MXT.depOk(d.id)).map(d => `<option value="${d.id}"${taskFilter.department === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
+        ${boss ? `<label class="visually-hidden" for="tk-dep">Dział</label> <select id="tk-dep" class="select-sm"><option value="">Wszystkie działy</option>${M.departments.filter(d => window.MXT.depOk(d.id)).map(d => `<option value="${d.id}"${taskFilter.department === d.id ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</select>` : ''}
       </div>
-      <section class="panel">${list.length ? `<div class="task-list">${list.map(taskRow).join('')}</div>` : '<p class="empty-inline">Brak zadań w tym widoku. Dodaj pierwsze zadanie przyciskiem „Nowe zadanie”.</p>'}</section>`;
+      <section class="panel">${list.length ? `<div class="task-list">${list.map(taskRow).join('')}</div>` : '<p class="empty-inline">Brak zadań w tym widoku.' + (boss ? ' Dodaj pierwsze zadanie przyciskiem „Nowe zadanie”.' : '') + '</p>'}</section>`;
     body.querySelectorAll('[data-scope]').forEach(b => b.addEventListener('click', () => { taskFilter.scope = b.dataset.scope; taskFilter.limit = ''; reload(); }));
-    body.querySelector('#tk-dep').addEventListener('change', e => { taskFilter.department = e.target.value; taskFilter.limit = ''; reload(); });
+    if (boss) body.querySelector('#tk-dep').addEventListener('change', e => { taskFilter.department = e.target.value; taskFilter.limit = ''; reload(); });
     bindTaskRows(body, list, reload);
     moreBar(body, list, n => { taskFilter.limit = n; reload(); });
     // Link z powiadomienia: /zadania?z=<id> otwiera zadanie (w razie potrzeby w widoku „Wszystkie”).
     const z = urlParams().get('z');
     if (z) {
       const t = list.find(x => x.id === z);
-      if (t) { history.replaceState({}, '', path); taskForm(t, reload); }
+      if (t) { history.replaceState({}, '', path); openTask(t, reload); }
       else if (taskFilter.scope !== 'wszystkie') { taskFilter.scope = 'wszystkie'; taskFilter.limit = ''; reload(); }
       else history.replaceState({}, '', path);
     }
@@ -959,7 +1029,7 @@
   const firm = v => String(v || '').replace(/sp[óo][łl]ka\s+z\s+ograniczon[ąa]\s+odpowiedzialno[śs]ci[ąa]/gi, 'sp. z o.o.').replace(/sp[óo][łl]ka\s+akcyjna/gi, 'S.A.')
     .replace(/sp[óo][łl]ka\s+komandytowa/gi, 'sp.k.').replace(/sp[óo][łl]ka\s+jawna/gi, 'sp.j.').replace(/^["„”](.+?)["„”](?=\s|$)/, '$1').replace(/\s{2,}/g, ' ').trim();
 
-  window.MXT_UI = { td, ctable, firm, delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, allowTabs, pickTab, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, today, searchOpen, savedViews };
+  window.MXT_UI = { td, ctable, firm, delBtn, dayPlus, moreBar, urlParams, esc, api, go, toast, me, has, meta, modal, field, val, chip, fdt, fd, money, frame, deptFrame, allowTabs, pickTab, wsBadge, wsHoist, icon, render, pre, avatar, usd, taskForm, tasksOf, today, searchOpen, savedViews };
 
   window.MXT_MODULES = { routes: ROUTES, render, allowed, register };
 })();

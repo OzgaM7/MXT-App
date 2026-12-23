@@ -197,13 +197,13 @@
   }
 
   // ---------- wczytanie dokumentu z towarem (WZ, protokół przekazania) ----------
-  // Harmonogram montaży to inny dokument – wczytuje się go w zakładce „Harmonogram montaży”.
+  // Harmonogram montaży to inny dokument – wczytuje się go w zakładce „Montaże”.
   async function importDoc(ctx) {
     const { K } = ctx;
     if (!ctx.projects.some(p => p.status !== 'anulowany')) return toast('Ten zleceniodawca nie ma aktywnego projektu. Dodaj projekt w zakładce Projekty.');
     const av = await api('d1/mp/dostepnosc').catch(() => ({ ai: false }));
     modal('Wczytaj dokument z towarem – ' + window.MXT_UI.firm(K.name), `<p class="muted">WZ, protokół przekazania materiału albo specyfikacja dostawy od ${esc(K.name.replace(/\.$/, ""))}. Pozycje zobaczysz i poprawisz przed przyjęciem na magazyn.</p>
-      <p class="notice mp-sep">To nie jest import harmonogramu. Harmonogram montaży (terminy, budynki) wczytujesz w zakładce „Harmonogram montaży”.</p>
+      <p class="notice mp-sep">To nie jest import harmonogramu. Harmonogram montaży (terminy, budynki) wczytujesz w zakładce „Montaże”.</p>
       <label class="fv-drop" for="mi-file"><input id="mi-file" name="file" type="file" accept="application/pdf,image/jpeg,image/png,.xlsx,.csv,text/csv" required>
         <span><b>Wybierz plik</b> – PDF, skan lub zdjęcie (JPG, PNG)${av.ai ? ' – odczyt automatyczny' : ''}, albo Excel / CSV (kolumny: Oznaczenie, Nazwa, Ilość, J.m.)</span></label>
       ${av.ai ? '' : `<p class="muted small">Automatyczny odczyt PDF/skanu jest wyłączony${av.przyczyna ? ' (' + esc(av.przyczyna) + ')' : ''} – plik zostanie dołączony, a pozycje wpiszesz ręcznie. Excel i CSV wczytują się zawsze.</p>`}`,

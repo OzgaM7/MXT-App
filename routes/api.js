@@ -52,34 +52,85 @@ function taskInput(b, partial) {
   }
   return o;
 }
-const TASK_SELECT = `SELECT t.*, d.name AS department_name, cu.login AS created_by_login, coalesce(au.login, ags.display_name) AS assignee_login,
+// Rodzaj zlecenia (Montaż, Serwis, Odczyt, Praca dodatkowa), ilość i stawka zadania: system_settings `zadanie.praca:<id>` (bez zmian w bazie).
+// Stawkę ustala i widzi administrator; widzi ją też osoba, do której zadanie jest przypisane.
+const Z = require('../lib/zarobki'), { tx } = require('../lib/erp/stock'), { plToday } = require('../lib/dzis');
+const RODZAJE = ['montaz', 'serwis', 'odczyt', 'inne'];
+const pays = u => can(u, 'employees.manage'), allTasks = u => can(u, 'tasks.use');
+const taskOut = (t, u) => { const p = t.praca; return { ...t, praca: p ? { typ: p.typ, ilosc: Number(p.ilosc), dzien: p.dzien || null, ...(pays(u) || t.assignee_id === String(u.id) ? { stawka: p.stawka ?? null } : {}) } : null }; };
+const amount = (v, name, max, min = 0) => { const n = Number(String(v).replace(',', '.')); if (!Number.isFinite(n) || n < min || n > max) throw new ops.PolicyError(400, name + ': nieprawidłowa wartość.'); return Z.r2(n); };
+/** Zapis rodzaju, ilości, stawki i wykonania. b: praca_typ, praca_ilosc, praca_stawka, wykonano_dnia, kto. Zwraca opis zmian do rejestru (bez kwot). */
+async function saveWork(c, t, b, user, before) {
+  const key = Z.TASK + t.id, old = ((await c.query('SELECT value FROM system_settings WHERE key = $1 FOR UPDATE', [key])).rows[0] || {}).value || null;
+  const typ = b.praca_typ === undefined ? old && old.typ : b.praca_typ || null;
+  if (typ && !RODZAJE.includes(typ)) throw new ops.PolicyError(400, 'Nieznany rodzaj zlecenia.');
+  if (!typ) { if (old) { await c.query('DELETE FROM system_settings WHERE key = $1', [key]); await Z.clearWho(c, t.id); } return old ? { rodzaj: 'bez wynagrodzenia' } : {}; }
+  const v = { ...(old || { ilosc: 1, stawka: null }), typ }, set = x => x !== undefined && x !== null && x !== '';
+  if (set(b.praca_ilosc)) v.ilosc = amount(b.praca_ilosc, 'Ilość', 100000, 0.01);
+  if (b.praca_stawka !== undefined) {
+    if (pays(user)) v.stawka = set(b.praca_stawka) ? amount(b.praca_stawka, 'Stawka', 100000) : null;
+    else if (set(b.praca_stawka)) throw new ops.PolicyError(403, 'Stawkę ustala administrator.');
+  }
+  if (t.status === 'zakonczone') {
+    if (set(b.wykonano_dnia)) {
+      const d = String(b.wykonano_dnia);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new ops.PolicyError(400, 'Dzień wykonania: nieprawidłowa data.');
+      if (d > plToday()) throw new ops.PolicyError(400, 'Dzień wykonania nie może być w przyszłości.');
+      if (!allTasks(user) && (new Date(plToday()) - new Date(d)) / 864e5 > 62) throw new ops.PolicyError(400, 'Dzień wykonania może być najwyżej 62 dni wstecz.');
+      v.dzien = d;
+    } else if (!v.dzien) v.dzien = plToday();
+  } else delete v.dzien;
+  // Ponownie otwarte albo przekazane komuś innemu: zapis „kto wykonał” przestaje obowiązywać.
+  if (before && (t.status !== 'zakonczone' || String(before.assignee_id || '') !== String(t.assignee_id || ''))) await Z.clearWho(c, t.id);
+  const who = t.status === 'zakonczone' ? await Z.setWho(c, t.id, b.kto) : null;
+  await c.query(`INSERT INTO system_settings (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, [key, JSON.stringify(v)]);
+  return { rodzaj: v.typ, ilosc: v.ilosc, ...(who ? { kto: who.map(p => p.name).join(', ') } : {}) };
+}
+const TASK_SELECT = `SELECT t.*, pr.value AS praca, coalesce(nullif(au.full_name, ''), au.login, ags.display_name) AS assignee_name, d.name AS department_name, cu.login AS created_by_login, coalesce(nullif(cu.full_name, ''), cu.login) AS created_by_name, coalesce(au.login, ags.display_name) AS assignee_login,
   (t.due_date < current_date AND t.status IN ('nowe','w_toku')) AS overdue
   FROM tasks t LEFT JOIN departments d ON d.id = t.department_id LEFT JOIN users cu ON cu.id = t.created_by
   LEFT JOIN users au ON t.assignee_type = 'user' AND au.id::text = t.assignee_id
-  LEFT JOIN agent_settings ags ON t.assignee_type = 'agent' AND ags.agent_id = t.assignee_id`;
+  LEFT JOIN agent_settings ags ON t.assignee_type = 'agent' AND ags.agent_id = t.assignee_id
+  LEFT JOIN system_settings pr ON pr.key = '${Z.TASK}' || t.id`;
 
-r.get('/tasks', requirePerm('tasks.use'), wrap(async (req, res) => {
+r.get('/tasks', requirePerm('tasks.own'), wrap(async (req, res) => {
   const w = [], p = [];
+  if (!allTasks(req.user)) { p.push(String(req.user.id)); w.push(`t.assignee_type = 'user' AND t.assignee_id = $${p.length}`); }   // pracownik: tylko przypisane do niego
+  if (RODZAJE.includes(req.query.rodzaj)) { p.push(req.query.rodzaj); w.push(`pr.value->>'typ' = $${p.length}`); }
   if (req.query.scope === 'moje') { p.push(String(req.user.id)); w.push(`(t.assignee_id = $${p.length} OR t.created_by::text = $${p.length})`); }
   if (TASK_STATUS.includes(req.query.status)) { p.push(req.query.status); w.push(`t.status = $${p.length}`); }
   else if (req.query.status === 'otwarte') w.push(`t.status IN ('nowe','w_toku')`);
   if (req.query.department) { p.push(String(req.query.department)); w.push(`t.department_id = $${p.length}`); }
   const q = await pool.query(withTotal(TASK_SELECT) + (w.length ? ' WHERE ' + w.join(' AND ') : '') +
     ` ORDER BY (t.status IN ('zakonczone','anulowane')), t.due_date NULLS LAST, array_position(ARRAY['pilny','wysoki','normalny','niski'], t.priority), t.created_at DESC LIMIT ${listLimit(req, 300)}`, p);
-  res.json(q.rows);
+  res.json(q.rows.map(t => taskOut(t, req.user)));
 }));
 
+const taskById = async (id, user) => taskOut((await pool.query(TASK_SELECT + ' WHERE t.id = $1', [id])).rows[0], user);
+const told = p => p.catch(e => console.error('zadanie – powiadomienie:', e.message));
 r.post('/tasks', requirePerm('tasks.use'), wrap(async (req, res) => {
-  const o = taskInput(req.body || {}, false);
-  const q = await pool.query(
-    `INSERT INTO tasks (title, description, department_id, status, priority, due_date, assignee_type, assignee_id, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [o.title, o.description || '', o.department_id || null, o.status || 'nowe', o.priority || 'normalny', o.due_date || null, o.assignee_type || null, o.assignee_id || null, req.user.id]);
-  await audit(req, 'zadanie.utworzenie', { resource: 'tasks', resourceId: q.rows[0].id, details: { tytul: o.title } });
+  const b = req.body || {}, o = taskInput(b, false);
+  const t = await tx(async c => {
+    const x = (await c.query(
+      `INSERT INTO tasks (title, description, department_id, status, priority, due_date, assignee_type, assignee_id, created_by, completed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $4 = 'zakonczone' THEN now() END) RETURNING *`,
+      [o.title, o.description || '', o.department_id || null, o.status || 'nowe', o.priority || 'normalny', o.due_date || null, o.assignee_type || null, o.assignee_id || null, req.user.id])).rows[0];
+    const work = await saveWork(c, x, b, req.user, null);
+    await audit(req, 'zadanie.utworzenie', { resource: 'tasks', resourceId: x.id, details: { tytul: o.title, ...work }, client: c });
+    return x;
+  });
   require('../lib/events').emit('zadanie.utworzone', { tytul: o.title, dzial: o.department_id || '', priorytet: o.priority || 'normalny' });
   // Powiadomienie dla przypisanej osoby (dzwonek, push, e-mail).
-  await require('../lib/zadania').onCreate((await pool.query('SELECT * FROM tasks WHERE id = $1', [q.rows[0].id])).rows[0], req.user.id).catch(e => console.error('zadanie – powiadomienie:', e.message));
-  res.status(201).json((await pool.query(TASK_SELECT + ' WHERE t.id = $1', [q.rows[0].id])).rows[0]);
+  await told(require('../lib/zadania').onCreate(t, req.user.id));
+  res.status(201).json(await taskById(t.id, req.user));
+}));
+
+// Jedno zadanie z listą osób do zaznaczenia, kto je wykonał (dla zleceń z rodzajem).
+r.get('/tasks/:id', idParam, requirePerm('tasks.own'), wrap(async (req, res) => {
+  const t = (await pool.query(TASK_SELECT + ' WHERE t.id = $1', [req.params.id])).rows[0];
+  if (!t || (!allTasks(req.user) && t.assignee_id !== String(req.user.id))) throw new ops.PolicyError(404, 'Nie znaleziono zadania.');
+  const who = ((await pool.query('SELECT value FROM system_settings WHERE key = $1', [Z.WHO + t.id])).rows[0] || {}).value;
+  res.json({ ...taskOut(t, req.user), people: t.praca && t.assignee_type === 'user' ? await Z.crew(who ? who.osoby : [t.assignee_id]) : null });
 }));
 
 async function loadTaskFor(req, mode) {
@@ -94,22 +145,31 @@ async function loadTaskFor(req, mode) {
   return t;
 }
 
-r.patch('/tasks/:id', idParam, requirePerm('tasks.use'), fresh('tasks'), wrap(async (req, res) => {
-  const before = await loadTaskFor(req, 'edit');
-  const o = taskInput(req.body || {}, true), keys = Object.keys(o);
-  if (!keys.length) throw new ops.PolicyError(400, 'Brak zmian.');
-  const sets = keys.map((k, i) => `${k} = $${i + 2}`);
-  if (o.status) sets.push(`completed_at = ${o.status === 'zakonczone' ? 'now()' : 'NULL'}`);
-  await pool.query(`UPDATE tasks SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, [req.params.id, ...keys.map(k => o[k])]);
-  await audit(req, 'zadanie.zmiana', { resource: 'tasks', resourceId: req.params.id, details: o });
+const WORK_KEYS = ['praca_typ', 'praca_ilosc', 'praca_stawka', 'wykonano_dnia', 'kto'];
+r.patch('/tasks/:id', idParam, requirePerm('tasks.own'), fresh('tasks'), wrap(async (req, res) => {
+  const before = await loadTaskFor(req, 'edit'), b = req.body || {};
+  // Pracownik (bez dostępu do działów) zmienia tylko status przypisanego zadania i podaje, co wykonał.
+  if (!allTasks(req.user) && (Object.keys(b).some(k => !['status', 'updated_at', 'praca_ilosc', 'wykonano_dnia', 'kto'].includes(k)) || b.status === 'anulowane' || !b.status))
+    throw new ops.PolicyError(403, 'Możesz zmienić tylko status zadania. Resztę zmienia osoba, która je zleciła.');
+  const o = taskInput(b, true), keys = Object.keys(o);
+  if (!keys.length && !WORK_KEYS.some(k => b[k] !== undefined)) throw new ops.PolicyError(400, 'Brak zmian.');
+  const after = await tx(async c => {
+    const sets = keys.map((k, i) => `${k} = $${i + 2}`);
+    if (o.status) sets.push(`completed_at = ${o.status === 'zakonczone' ? 'coalesce(completed_at, now())' : 'NULL'}`);
+    const t = (await c.query(`UPDATE tasks SET ${[...sets, 'updated_at = now()'].join(', ')} WHERE id = $1 RETURNING *`, [req.params.id, ...keys.map(k => o[k])])).rows[0];
+    const work = await saveWork(c, t, b, req.user, before);
+    await audit(req, 'zadanie.zmiana', { resource: 'tasks', resourceId: t.id, details: { ...o, ...work }, client: c });
+    return t;
+  });
   // Przekazanie, zmiana statusu (informacja zwrotna dla drugiej strony), zmiana terminu.
-  await require('../lib/zadania').onUpdate(before, (await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id])).rows[0], req.user.id).catch(e => console.error('zadanie – powiadomienie:', e.message));
-  res.json((await pool.query(TASK_SELECT + ' WHERE t.id = $1', [req.params.id])).rows[0]);
+  await told(require('../lib/zadania').onUpdate(before, after, req.user.id));
+  res.json(await taskById(after.id, req.user));
 }));
 
 r.delete('/tasks/:id', idParam, requirePerm('tasks.use'), wrap(async (req, res) => {
   const t = await loadTaskFor(req, 'delete');
   await pool.query('DELETE FROM tasks WHERE id = $1', [t.id]);
+  await pool.query('DELETE FROM system_settings WHERE key = ANY($1)', [[Z.TASK + t.id, Z.WHO + t.id]]);
   await audit(req, 'zadanie.usuniecie', { resource: 'tasks', resourceId: t.id, details: { tytul: t.title } });
   res.json({ ok: true });
 }));
