@@ -358,6 +358,15 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     }
     ok(tabs >= 45, `przejście przez zakładki modułów ERP (${tabs})`);
 
+    // ---------- przyciski nagłówka: „Mój czas pracy” i kliknięcie, zanim wczytają się dane ----------
+    await p.goto(BASE + '/moj-czas'); await p.click('.ws-actions #t-new'); await p.waitForSelector('#modal:not([hidden]) form'); ok(true, 'Mój czas pracy: przycisk dodawania w nagłówku otwiera formularz'); await p.keyboard.press('Escape');
+    for (const [url, sel, api] of [['/crm', '#crm-new', '**/api/klienci*'], ['/wiedza', '#kb-new', '**/api/wiedza*']]) {
+      let slow = 0; await p.route(api, async r => { slow++; await new Promise(z => setTimeout(z, 900)); await r.continue(); });
+      await p.goto(BASE + url); await p.click(sel); ok(!(await p.isVisible('#modal:not([hidden])')), `${url}: kliknięcie przed wczytaniem czeka na dane`);
+      await p.waitForSelector('#modal:not([hidden]) form', { timeout: 5000 }); ok(slow > 0, `${url}: wczesne kliknięcie otwiera formularz po wczytaniu`);
+      await p.keyboard.press('Escape'); await p.unroute(api);
+    }
+
     // ---------- logo aplikacji: logowanie, menu, ikony na telefon i komputer ----------
     {
       const q = await (await browser.newContext()).newPage(); await q.goto(BASE + '/'); await q.waitForSelector('#login', { state: 'visible' });

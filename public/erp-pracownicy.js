@@ -172,16 +172,8 @@
   }
   // Mój czas pracy – zwykły ekran modułu (bez menu działu), dostępny dla wszystkich ról z ewidencją czasu.
   async function myTime(root, path, alive) {
-    const body = U().frame(root, path, 'Mój czas pracy', 'Godziny przepracowane na zleceniach i projektach. Wpis można usunąć do 7 dni od dodania.',
-      '<div class="mt-act"></div>');
-    const reload = () => U().render(path, root);
-    const panel = document.createElement('div'); panel.className = 'mod-body';
-    await czas(panel, reload, alive, true);
-    if (!alive()) return;
-    const actions = panel.querySelector('[data-ws-actions]'), sub = panel.querySelector('[data-ws-sub]');
-    root.querySelector('.mt-act').replaceChildren(...actions.childNodes); actions.remove();
-    sub.hidden = false; sub.className = 'muted';
-    body.replaceChildren(panel);
+    // Podtytuł i przycisk „Dodaj czas pracy” przenosi do nagłówka wspólny mechanizm (wsHoist).
+    await czas(U().frame(root, path, 'Mój czas pracy'), () => U().render(path, root), alive, true);
   }
 
   window.MXT_MODULES.register('/pracownicy', { title: 'Zespół', perm: 'departments.view', render: page });

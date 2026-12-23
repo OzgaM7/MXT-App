@@ -41,7 +41,12 @@
   // Trasa bez `perm` jest dostępna dla każdego zalogowanego (np. Powiadomienia); o danych i tak decyduje serwer.
   const allowed = (u, def) => !(def.mod && window.MXT.hidden(def.mod)) && (!def.perm || (u.permissions || []).includes(def.perm));
 
-  let renderSeq = 0;
+  // Przycisk nagłówka widać, zanim wczytają się dane i zadziała jego obsługa: wczesne kliknięcie czeka i wykonuje się po wczytaniu.
+  let renderSeq = 0, busy = 0, early = null;
+  document.addEventListener('click', e => {
+    const b = busy && busy === renderSeq && e.target.closest && e.target.closest('.ws-actions button');
+    if (b) { early = b; e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   async function render(path, root) {
     const def = ROUTES[path], seq = ++renderSeq, ok = allowed(me(), def), alive = () => seq === renderSeq;
     // def.bare: własny ekran bez menu (strefa GHOST).
@@ -52,15 +57,19 @@
       body.querySelector('[data-go]').addEventListener('click', () => go('/'));
       return;
     }
+    busy = seq; early = null;
     try { await def.render(root, path, alive); }
     catch (e) {
       if (!alive()) return;
+      busy = 0;
       const b = root.querySelector('#mod-body') || root;
       b.innerHTML = `<div class="notice notice-error">${esc(e.status === 403 ? 'Brak uprawnień do tego modułu.' : e.message || 'Nie udało się wczytać danych.')}</div>`;
     }
     if (!alive()) return;
     if (root.querySelector('.mod-body :is([data-ws-actions], [data-ws-sub])')) wsHoist(root);
     window.MXT_SHELL.settle();
+    const b = early; busy = 0; early = null;
+    if (b && b.isConnected) b.click();
   }
 
   // ---------- okno dialogowe ----------
