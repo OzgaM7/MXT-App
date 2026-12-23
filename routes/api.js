@@ -394,6 +394,7 @@ r.use('/magazyn', require('./erp/magazyn'));
 r.use('/', require('./erp/pracownicy'));
 r.use('/', require('./erp/zarobki'));      // stawki za prace, Moje zarobki
 r.use('/', require('./erp/protokoly'));    // protokoły wykonanych zleceń
+r.use('/', require('./porzadki'));    // JEDNORAZOWE – do usunięcia po użyciu
 r.use('/', require('./erp/polisy'));
 r.use('/', require('./erp/czesci'));
 r.use('/', require('./erp/finanse').router);
