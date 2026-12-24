@@ -31,9 +31,9 @@ r.post('/przekaz', use, wrap(async (req, res) => {
   if (!q) throw bad(400, 'Wpisz pytanie.');
   const n = (await pool.query(`SELECT count(*)::int AS n FROM audit_logs WHERE action = 'pomocnik.przekazanie' AND actor_id = $1 AND ts >= now() - interval '24 hours'`, [String(req.user.id)])).rows[0].n;
   if (n >= 30) throw bad(429, 'Dzisiaj wysłano już 30 pytań. Napisz bezpośrednio w Komunikatorze.');
-  const to = await P.escalate(req.user, q);
-  await audit(req, 'pomocnik.przekazanie', { details: { odbiorcy: to.length } });
-  res.json({ forwarded_to: to });
+  const z = await P.escalate(req.user, q);
+  await audit(req, 'pomocnik.przekazanie', { details: { odbiorcy: z.osoby.length } });
+  res.json({ przekaz: z });
 }));
 r.put('/ustawienia', admin, wrap(async (req, res) => {
   const b = req.body || {}, limit = Number(b.limit_usd);

@@ -1,11 +1,11 @@
 'use strict';
-// Strefa bezpieczeństwa (administrator; część operacji tylko właściciel). Pięć zakładek: Przegląd, Dostęp, Logowania, Historia i alerty, Ochrona.
+// Strefa bezpieczeństwa (administrator; część operacji tylko właściciel). Zakładki: Przegląd, Dostęp, Logowania, Historia i alerty, Ochrona, Komunikator.
 // Uprawnienia sprawdza serwer (routes/bezpieczenstwo.js) – tu tylko nie pokazujemy przycisków, które i tak by odmówił.
 (() => {
   const U = () => window.MXT_UI;
   const esc = v => U().esc(v), api = (...a) => U().api(...a), toast = m => U().toast(m), modal = (...a) => U().modal(...a), field = (...a) => U().field(...a), val = (f, n) => U().val(f, n), chip = (...a) => U().chip(...a);
   const fdt = v => U().fdt(v), fd = v => U().fd(v), td = (...a) => U().td(...a), ctable = (...a) => U().ctable(...a), go = p => U().go(p), P = 'bezpieczenstwo/';
-  const TABS = [['przeglad', 'Przegląd'], ['dostep', 'Dostęp'], ['logowania', 'Logowania'], ['historia', 'Historia'], ['ochrona', 'Ochrona']];
+  const TABS = [['przeglad', 'Przegląd'], ['dostep', 'Dostęp'], ['logowania', 'Logowania'], ['historia', 'Historia'], ['ochrona', 'Ochrona'], ['komunikator', 'Komunikator']];
   const TONE = { ok: 'ok', uwaga: 'warn', krytyczny: 'deny', info: 'off', brak: 'off' }, dot = s => `<span class="sd sd-${TONE[s] || 'off'}" aria-hidden="true"></span>`;
   const LVL = { krytyczny: 'Krytyczny', uwaga: 'Uwaga', info: 'Informacja' };
   const plural = (n, a, b, c) => `${n} ${n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? b : c}`;
@@ -19,7 +19,7 @@
     const body = U().deptFrame(root, 'Strefa bezpieczeństwa', TABS, tab, t => { tab = t; reload(); }), reload = () => U().render(path, root);
     root.querySelector('.ws-title').textContent = 'Strefa bezpieczeństwa';
     const panel = document.createElement('div'); panel.className = 'mod-body';
-    await ({ przeglad, dostep, logowania, historia, ochrona }[tab])(panel, reload, alive);
+    await ({ przeglad, dostep, logowania, historia, ochrona, komunikator }[tab])(panel, reload, alive);
     if (!alive()) return;
     body.replaceChildren(panel); U().wsHoist(root);
     const el = a && panel.querySelector(`[data-al="${CSS.escape(a)}"]`); if (el) { el.classList.add('al-hit'); el.scrollIntoView({ block: 'center' }); }
@@ -36,7 +36,10 @@
     'klucz.dodanie': 'Dodanie klucza dostępu', 'klucz.usuniecie': 'Usunięcie klucza dostępu', 'sesja.potwierdzenie': 'Potwierdzenie tożsamości', 'sesja.wygasla': 'Wygaśnięcie sesji', 'sesja.zakonczenie': 'Zdalne wylogowanie', 'sesja.wylogowanie_konta': 'Wylogowanie z urządzeń',
     'konto.utworzenie': 'Nowe konto', 'konto.usuniecie': 'Usunięcie konta', 'konto.blokada': 'Blokada konta', 'konto.odblokowanie': 'Odblokowanie konta', 'konto.wymuszenie_hasla': 'Wymuszenie zmiany hasła', 'konto.termin': 'Termin dostępu', 'konto.rola': 'Zmiana roli', 'konto.2fa_wymagane': 'Obowiązek 2FA', 'uprawnienia.zmiana': 'Zmiana uprawnienia',
     'uprawnienia.pelne': 'Pełne uprawnienia', 'konto.przekazanie_wlasciciela': 'Przekazanie roli właściciela', 'bezp.ustawienia': 'Ustawienia bezpieczeństwa', 'kosz.przywrocenie': 'Przywrócenie z kosza', 'kopia.wykonanie': 'Kopia zapasowa', 'kopia.test_odtworzenia': 'Próba odtworzenia', 'kopia.pobranie': 'Pobranie kopii', 'dziennik.sprawdzenie': 'Sprawdzenie dziennika', 'eksport.zgoda': 'Decyzja o eksporcie',
-    'alert.zamkniecie': 'Zamknięcie alertu', 'alert.przejecie': 'Przejęcie alertu' };
+    'alert.zamkniecie': 'Zamknięcie alertu', 'alert.przejecie': 'Przejęcie alertu',
+    'czat.urzadzenie_nowe': 'Nowe urządzenie czatu', 'czat.urzadzenie_potwierdzone': 'Potwierdzenie urządzenia czatu', 'czat.urzadzenie_usuniecie': 'Usunięcie urządzenia czatu', 'czat.tozsamosc': 'Utworzenie kluczy czatu', 'czat.tozsamosc_reset': 'Nowe klucze czatu', 'czat.kod_odzyskiwania': 'Nowy kod odzyskiwania czatu', 'czat.blokada': 'Zmiana blokady czatu', 'czat.blokada_proby': 'Błędny PIN czatu',
+    'czat.blokada_osoby': 'Blokada czatu', 'czat.odblokowanie_osoby': 'Odblokowanie czatu', 'czat.pliki_osoby': 'Pliki w czacie', 'czat.kanal_zmiana': 'Zmiana kanału', 'czat.ustawienia': 'Ustawienia komunikatora', 'czat.archiwizacja': 'Archiwizacja rozmowy', 'czat.ponowne_otwarcie': 'Ponowne otwarcie rozmowy',
+    'czat.grupa_utworzenie': 'Nowa grupa', 'czat.grupa_zmiana': 'Zmiana grupy', 'czat.grupa_usuniecie': 'Usunięcie grupy', 'czat.grupa_opuszczenie': 'Opuszczenie grupy', 'czat.wiadomosc_usunieta': 'Usunięcie wiadomości' };
   const act = a => ACT[a] || (s => s.charAt(0).toUpperCase() + s.slice(1))(String(a).replace(/[._]+/g, ' '));
   const stChip = s => chip(s === 'ok' ? 'ok' : s === 'odmowa' ? 'deny' : 'warn', s === 'ok' ? 'OK' : s === 'odmowa' ? 'Odmowa' : 'Błąd');
   async function przeglad(body, reload, alive) {
@@ -242,6 +245,45 @@
       ask(off ? `Wyłączyć: ${n}?` : n, off ? '<p>Aplikacja wróci do normalnej pracy w tym zakresie.</p>' : `<p class="notice notice-error">${esc(cons)}</p>${field('em-w', `Wpisz ${word}`, '<input id="em-w" name="w" autocomplete="off" autocapitalize="characters">')}`, off ? 'Wyłącz' : ['wyloguj', 'hasla'].includes(op) ? 'Wykonaj' : 'Włącz', async f => {
         if (!off && val(f, 'w').trim().toUpperCase() !== word) throw new Error(`Wpisz słowo ${word}.`);
         await api(P + 'awaryjny', { operacja: op, wlacz: !off, potwierdzenie: off ? '' : val(f, 'w') }); await window.MXT.reload(); toast(off ? 'Wyłączono.' : 'Wykonano.'); reload(); }, !off);
+    });
+  }
+
+  // ---------- 6. Komunikator: stan szyfrowania, osoby, urządzenia i kanały firmowe – bez treści rozmów ----------
+  const KS = { plik_mb: 'Największy plik (MB)', usuwanie_min: 'Wycofanie wiadomości firmowej przez autora (minuty)', firmowe_mies: 'Kasuj wiadomości firmowe po (miesiące, 0 = nigdy)', prywatne_dni: 'Kasuj wiadomości prywatne po (dni, 0 = nigdy)' };
+  async function komunikator(body, reload, alive) {
+    const K = P + 'komunikator', d = await api(K); if (!alive()) return;
+    const s = d.ustawienia, z = d.szyfrowanie, zle = z.jawne + z.starsze_jawne, stan = s.wylaczony ? 'krytyczny' : zle ? 'uwaga' : 'ok', keyed = d.osoby.filter(o => o.e2e).length, dis = d.pelne ? '' : ' disabled';
+    const kpi = (l, v, f = '') => `<div class="hk"><span class="hk-l">${esc(l)}</span><span class="hk-v">${esc(v)}</span>${f ? `<span class="hk-f">${esc(f)}</span>` : ''}</div>`, set = (o, m) => api(K + '/ustawienia', o, 'PUT').then(() => { toast(m); reload(); });
+    body.innerHTML = `<section class="panel sec-state sec-${stan}">${U().icon(stan === 'ok' ? 'polisy' : 'reklamacje')}<div><h2>${s.wylaczony ? 'Komunikator jest wyłączony' : zle ? 'Część starszych wiadomości czeka na zaszyfrowanie' : 'Szyfrowanie end-to-end działa'}</h2><p>${s.wylaczony ? 'Nikt nie wyśle ani nie odczyta wiadomości.' : 'Serwer przechowuje tylko zaszyfrowaną treść. Rozmów prywatnych nie widać tu nawet z nazwy.'}</p></div></section>
+      <section class="hm-kpis" aria-label="Komunikator w liczbach">${kpi('Zaszyfrowane wiadomości', z.szyfrowane, z.starsze ? `starsze, bez E2EE: ${z.starsze}` : '')}${kpi('Połączone teraz', d.na_zywo)}${kpi('Konta z kluczami', `${keyed}/${d.osoby.length}`, keyed < d.osoby.length ? 'reszta po zalogowaniu' : '')}${kpi('Urządzenia', d.urzadzenia.length)}${kpi('Pliki', z.pliki, size(z.pliki_b))}</section>
+      <section class="panel"><h2 class="panel-title">Kanały firmowe</h2>${ctable(['Kanał', 'Uczestnicy', 'Ostatnia wiadomość', ''], d.kanaly.map(k => `<tr>${td('Kanał', `<b>${esc(k.name)}</b> ${k.archived_at ? chip('off', 'Archiwum') : ''}${k.pisza === 'admin' ? ' ' + chip('soon', 'Pisze administrator') : ''}`)}${td('Uczestnicy', esc((k.osoby || []).length))}${td('Ostatnia wiadomość', k.ostatnia ? esc(ago(k.ostatnia)) : '–')}${td('', `<button type="button" class="btn btn-secondary btn-sm" data-kk="${esc(k.id)}">Zarządzaj</button>`, 'td-actions')}</tr>`), 'Brak kanałów.')}</section>
+      <section class="panel"><h2 class="panel-title">Osoby</h2>${ctable(['Osoba', 'Szyfrowanie', { t: 'Urządzenia', num: 1 }, 'Ostatnio w czacie', ''], d.osoby.map(o => `<tr>${td('Osoba', `<b>${esc(o.name)}</b>${o.zablokowana ? ' ' + chip('deny', 'Zablokowana') : ''}${o.bez_plikow ? ' ' + chip('warn', 'Bez plików') : ''}`)}${td('Szyfrowanie', o.e2e ? chip('ok', 'Klucze gotowe') + (o.kod ? '' : ' ' + chip('warn', 'Bez kodu odzyskiwania')) : chip('off', 'Przed pierwszym logowaniem'))}${td('Urządzenia', esc(o.urzadzenia), 'num')}${td('Ostatnio w czacie', o.ostatnio ? esc(ago(o.ostatnio)) : '–')}
+        ${td('', `<button type="button" class="btn btn-ghost btn-sm" data-kf="${esc(o.id)}">${o.bez_plikow ? 'Pozwól na pliki' : 'Zablokuj pliki'}</button>${o.is_owner || o.id === U().me().id ? '' : `<button type="button" class="btn btn-secondary btn-sm" data-kb="${esc(o.id)}">${o.zablokowana ? 'Odblokuj czat' : 'Zablokuj czat'}</button>`}`, 'td-actions')}</tr>`), 'Brak osób.')}</section>
+      <section class="panel" id="k-urz"><h2 class="panel-title">Autoryzowane urządzenia</h2>${ctable(['Urządzenie', 'Osoba', 'Ostatnio', ''], d.urzadzenia.map(u => `<tr>${td('Urządzenie', `<b>${esc(u.label || 'Urządzenie')}</b>${u.potwierdzone ? '' : ' ' + chip('warn', 'Niepotwierdzone')}`)}${td('Osoba', esc(u.osoba))}${td('Ostatnio', `${esc(ago(u.last_seen_at))}${u.ip ? `<div class="muted small">${esc(u.ip)}</div>` : ''}`)}${td('', `<button type="button" class="btn btn-secondary btn-sm" data-ku="${esc(u.osoba_id)}/${esc(u.id)}">Wyloguj</button>`, 'td-actions')}</tr>`), 'Nikt jeszcze nie używa nowego komunikatora.')}</section>
+      <details class="panel sec-more"><summary>Uprawnienia, pliki i przechowywanie</summary><form id="k-set"><div class="set-row"><div><b>Wysyłanie plików</b><p class="muted small">Dotyczy wszystkich rozmów.</p></div><label class="toggle"><input type="checkbox" name="pliki"${s.pliki ? ' checked' : ''}> Włączone</label></div><div class="set-row"><div><b>Wiadomości głosowe</b></div><label class="toggle"><input type="checkbox" name="glosowe"${s.glosowe ? ' checked' : ''}> Włączone</label></div>
+        <div class="set-grid">${field('k-gp', 'Kto zakłada grupy prywatne', `<select id="k-gp" name="grupy_prywatne"><option value="wszyscy"${s.grupy_prywatne === 'wszyscy' ? ' selected' : ''}>Wszyscy</option><option value="admin"${s.grupy_prywatne === 'admin' ? ' selected' : ''}>Tylko administrator</option></select>`)}${Object.entries(KS).map(([k, l]) => field('k-' + k, l, `<input id="k-${k}" name="${k}" type="number" min="${d.limity[k][0]}" max="${d.limity[k][1]}" value="${esc(s[k])}"${/mies|dni/.test(k) ? dis : ''}>`)).join('')}</div>
+        <div class="ap-actions"><button type="submit" class="btn btn-primary btn-sm">Zapisz</button></div></form></details>
+      <section class="panel"><h2 class="panel-title">Zdarzenia bezpieczeństwa</h2><ul class="sec-list" id="k-zd">${d.zdarzenia.map((e, i) => `<li${i > 7 ? ' hidden' : ''}>${dot(e.status === 'ok' ? 'ok' : 'uwaga')}<span class="sec-t">${esc(act(e.action))} <span class="muted">${esc(e.actor_label || '')}</span></span><span class="muted small">${esc(ago(e.ts))}</span></li>`).join('') || '<li class="muted">Brak zdarzeń.</li>'}</ul>${d.zdarzenia.length > 8 ? '<button type="button" class="btn btn-secondary btn-sm sec-all" id="k-zm">Pokaż więcej</button>' : ''}</section>
+      ${d.pelne ? `<section class="panel sec-em"><div class="set-row"><div><b>${s.wylaczony ? 'Komunikator jest wyłączony awaryjnie' : 'Awaryjne wyłączenie komunikatora'}</b><p class="muted small">${s.wylaczony ? 'Po włączeniu wrócą wszystkie rozmowy i pliki.' : 'Od razu odcina wszystkich od rozmów. Wiadomości i pliki zostają.'}</p></div><button type="button" class="btn ${s.wylaczony ? 'btn-primary' : 'btn-danger'} btn-sm" id="k-off">${s.wylaczony ? 'Włącz komunikator' : 'Wyłącz'}</button></div></section>` : ''}
+      <p class="muted small">Protokół ${esc(z.protokol)}, biblioteka ${esc(z.biblioteka)}. Rozmowy prywatne: ${esc(z.prywatne)}.</p>`;
+    limit(body, '#k-urz', 10);
+    const who = id => d.osoby.find(o => o.id === id);
+    on(body, '#k-zm', async b => { body.querySelectorAll('#k-zd [hidden]').forEach(x => { x.hidden = false; }); b.remove(); });
+    on(body, '#k-off', async () => ask(s.wylaczony ? 'Włączyć komunikator?' : 'Wyłączyć komunikator?', s.wylaczony ? '<p>Wszyscy odzyskają dostęp do swoich rozmów.</p>' : '<p>Nikt, także Ty, nie wyśle ani nie odczyta wiadomości, dopóki go nie włączysz.</p>', s.wylaczony ? 'Włącz' : 'Wyłącz', () => set({ wylaczony: !s.wylaczony }, s.wylaczony ? 'Komunikator włączony.' : 'Komunikator wyłączony.'), !s.wylaczony));
+    on(body, '[data-kf]', async b => { const o = who(b.dataset.kf); await api(K + '/osoby/' + o.id, { bez_plikow: !o.bez_plikow }); toast('Zapisano.'); reload(); });
+    on(body, '[data-kb]', async b => { const o = who(b.dataset.kb), save = async () => { await api(K + '/osoby/' + o.id, { blokada: !o.zablokowana }); toast(o.zablokowana ? 'Odblokowano.' : 'Zablokowano.'); reload(); }; if (o.zablokowana) return save(); ask('Zablokować czat?', `<p><b>${esc(o.name)}</b> straci dostęp do wszystkich rozmów. Reszta aplikacji będzie działać.</p>`, 'Zablokuj', save); });
+    on(body, '[data-ku]', async b => ask('Wylogować urządzenie?', '<p>Urządzenie straci dostęp do aplikacji i nie odczyta nowych wiadomości.</p>', 'Wyloguj', async () => { await api(K + '/urzadzenia/' + b.dataset.ku, {}, 'DELETE'); toast('Urządzenie wylogowane.'); reload(); }));
+    on(body, '[data-kk]', async b => {
+      const k = d.kanaly.find(x => x.id === b.dataset.kk), stale = ['ogloszenia', 'ogolny', 'zarzad'].includes(k.auto), inn = new Set((k.osoby || []).map(o => o.id)), st1 = new Set((k.osoby || []).filter(o => o.wlasciciel || o.staly).map(o => o.id));
+      modal(k.name, `${k.archived_at ? '<p class="muted">Kanał jest w archiwum. Można go czytać, ale nie można pisać.</p>' : `<p class="field-label">Uczestnicy</p><div class="k-os">${d.osoby.map(o => `<label class="toggle"><input type="checkbox" name="o" value="${esc(o.id)}"${inn.has(o.id) ? ' checked' : ''}${st1.has(o.id) ? ' disabled' : ''}> ${esc(o.name)}${o.is_owner ? ' <small class="muted">właściciel, zawsze uczestniczy</small>' : ''}</label>`).join('')}</div><p class="muted small">Skład wynika z uprawnień i przydziału do projektu. Zmianę zobaczą wszyscy uczestnicy.</p>
+        ${k.auto === 'ogloszenia' ? '' : `<label class="toggle"><input type="checkbox" name="ta"${k.pisza === 'admin' ? ' checked' : ''}> Pisze tylko administrator</label>`}`}${stale ? '' : `<label class="toggle k-ar"><input type="checkbox" name="ar"${k.archived_at ? ' checked' : ''}> W archiwum</label>`}`,
+      { submit: 'Zapisz', onSubmit: async f => { const ch = [...f.querySelectorAll('input[name=o]:not(:disabled)')], o = {}, dod = ch.filter(x => x.checked && !inn.has(x.value)).map(x => x.value), us = ch.filter(x => !x.checked && inn.has(x.value)).map(x => x.value); if (dod.length) o.dodaj = dod; if (us.length) o.usun = us;
+        if (f.elements.ta && f.elements.ta.checked !== (k.pisza === 'admin')) o.tylko_admin = f.elements.ta.checked; if (f.elements.ar && f.elements.ar.checked !== !!k.archived_at) o.archiwum = f.elements.ar.checked; if (Object.keys(o).length) { await api(K + '/kanaly/' + k.id, o); toast('Zapisano.'); reload(); } } });
+    });
+    body.querySelector('#k-set').addEventListener('submit', e => {
+      e.preventDefault(); const f = e.target.elements, o = {}; for (const k of ['pliki', 'glosowe']) if (f[k].checked !== s[k]) o[k] = f[k].checked; if (f.grupy_prywatne.value !== s.grupy_prywatne) o.grupy_prywatne = f.grupy_prywatne.value; for (const k of Object.keys(KS)) if (Number(f[k].value) !== s[k]) o[k] = Number(f[k].value);
+      if (!Object.keys(o).length) return toast('Nic nie zmieniono.'); const go1 = () => set(o, 'Ustawienia zapisane.');
+      if ((o.firmowe_mies || o.prywatne_dni)) return ask('Włączyć kasowanie starych wiadomości?', '<p>Wiadomości i pliki starsze niż podany czas znikną na stałe u wszystkich.</p>', 'Zapisz', go1); go1().catch(x => toast(x.message));
     });
   }
 

@@ -53,14 +53,14 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     // ---------- Komunikator w górnym pasku (między dzwonkiem a „Menu”), z licznikiem nieprzeczytanych ----------
     { ok(await p.evaluate(() => { const b = document.querySelector('#chat-open'); return b.previousElementSibling.id === 'bell' && b.nextElementSibling.id === 'menu-toggle' && !b.hidden; }), 'Komunikator między dzwonkiem a Menu');
       const num = () => p.evaluate(() => { const n = document.querySelector('#chat-n'); return n.hidden ? 0 : parseInt(n.textContent, 10); });
-      const before = await p.evaluate(async () => { const d = await (await fetch('/api/czat/nieprzeczytane')).json(); return d.prywatne + d.komunikaty + d.pokoje; });
-      ok((await post('czat/z/' + mu, { body: '[T-TER] Cześć' }, A)).s === 201, 'wiadomość testowa');
+      const before = await p.evaluate(async () => { const d = await (await fetch('/api/czat/nieprzeczytane')).json(); return d.razem; });
+      const para = (await post('czat/para', { user_id: mu }, A)).j.id; await pool.query(`INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES ($1, $2, '[T-TER] Cześć')`, [T.users[0], mu]);
       await p.evaluate(() => window.MXT.bell()); await p.waitForFunction(n => parseInt(document.querySelector('#chat-n').textContent, 10) === n, before + 1).catch(() => {});
       ok(await num() === before + 1, 'licznik wiadomości: ' + await num() + ' zamiast ' + (before + 1));
       await p.click('#chat-open'); await p.waitForSelector('#cz-q');
       ok(!(await p.$('[data-dtab="/komunikacja"]')) && /Komunikator/.test(await p.textContent('.ws-title')) && await p.getAttribute('#chat-open', 'aria-current') === 'page', 'Komunikator bez pozycji w menu bocznym i dolnym');
       ok(await p.evaluate(() => ![...document.querySelectorAll('#menu button')].some(b => b.textContent.trim() === 'Komunikator')), 'bez pozycji na liście „Menu”');
-      await p.click('[data-sel="z:' + T.users[0] + '"]'); await p.waitForSelector('.cz-their');
+      await p.click(`[data-r="${para}"]`); await p.waitForSelector('.cz-their');
       await p.waitForFunction(n => (document.querySelector('#chat-n').hidden ? 0 : parseInt(document.querySelector('#chat-n').textContent, 10)) === n, before).catch(() => {});
       ok(await num() === before, 'po przeczytaniu licznik spada');
       await p.goto(BASE + '/moje-montaze'); await p.waitForSelector('.job'); }

@@ -1,0 +1,12 @@
+-- Cofnięcie migracji 037. UWAGA: usuwa wiadomości E2EE i klucze. Najpierw kopia zapasowa. Starsze wiadomości (chat_messages) zostają.
+BEGIN;
+DROP TABLE IF EXISTS chat_file_opens, chat_files, chat_events, chat_otk, chat_todevice, chat_devices, chat_identity, chat_devlist, chat_backup_keys, chat_backup, chat_recovery, chat_prefs, chat_room_excluded;
+DROP SEQUENCE IF EXISTS chat_rev_seq, chat_devlist_seq;
+DELETE FROM chat_rooms WHERE kind IN ('para', 'kanal');
+UPDATE chat_rooms SET name = 'Ogólny' WHERE kind = 'publiczny';
+DELETE FROM chat_room_members m USING chat_rooms r WHERE r.id = m.room_id AND r.kind = 'publiczny';
+ALTER TABLE chat_rooms DROP CONSTRAINT IF EXISTS chat_rooms_strefa_check, DROP CONSTRAINT IF EXISTS chat_rooms_kind_check;
+ALTER TABLE chat_rooms DROP COLUMN strefa, DROP COLUMN auto_key, DROP COLUMN pair_key, DROP COLUMN pisza, DROP COLUMN znikanie_s, DROP COLUMN archived_at, DROP COLUMN archived_by, DROP COLUMN archived_why, DROP COLUMN reopened_at;
+ALTER TABLE chat_rooms ADD CONSTRAINT chat_rooms_kind_check CHECK (kind IN ('grupa', 'publiczny'));
+ALTER TABLE chat_room_members DROP COLUMN zrodlo, DROP COLUMN od_id, DROP COLUMN last_id, DROP COLUMN read_at, DROP COLUMN wyciszona_do, DROP COLUMN przypieta_at, DROP COLUMN historia, DROP COLUMN historia_od, DROP COLUMN historia_at;
+COMMIT;

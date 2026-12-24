@@ -104,6 +104,7 @@
     if (u && !offline) remembered.set(u); else if (!u) remembered.clear();
     renderMenu();
     bell.refresh();
+    if (window.MXT_CZAT && !offline) window.MXT_CZAT.konto(u);
     $('#search-open').hidden = !can('search.global') || limitedAccess();
   }
   // Konto, które musi najpierw zmienić hasło albo włączyć 2FA.
@@ -126,7 +127,7 @@
       const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store', headers: bg() });
       if (!r.ok) return;
       const d = await r.json();
-      setCount(b, $('#chat-n'), (d.prywatne || 0) + (d.komunikaty || 0) + (d.pokoje || 0), 'Komunikator');
+      setCount(b, $('#chat-n'), d.razem || 0, 'Komunikator');
     } catch (e) { /* brak sieci – licznik odświeży się później */ }
   }
   const bell = {
@@ -271,7 +272,7 @@
     go('/', true);
   }
 
-  window.addEventListener('popstate', route);
+  window.addEventListener('popstate', () => { if (location.pathname === '/komunikacja' && window.MXT_CZAT.wstecz && window.MXT_CZAT.wstecz()) return; route(); });
   // Pobieranie plików: komunikat serwera (brak zgody na eksport, potwierdzenie tożsamości) zamiast nieudanego pliku.
   async function download(href, again) {
     const r = await fetch(href, { credentials: 'same-origin', cache: 'no-store' });

@@ -17,7 +17,7 @@
   };
 
   // ---------- karta planu (rozmowa i Wnioski) ----------
-  const ST = { oczekuje: ['oczekuje', 'Do zatwierdzenia'], wykonywany: ['w_toku', 'Wykonuję'], wykonany: ['ok', 'Wykonany'], blad: ['blad', 'Przerwany'], niepewny: ['blad', 'Do sprawdzenia'], odrzucony: ['off', 'Odrzucony'] };
+  const ST = { oczekuje: ['oczekuje', 'Do zatwierdzenia'], wykonywany: ['w_toku', 'Wykonuję'], wykonany: ['ok', 'Wykonany'], wysylka: ['w_toku', 'Do wysłania'], blad: ['blad', 'Przerwany'], niepewny: ['blad', 'Do sprawdzenia'], odrzucony: ['off', 'Odrzucony'] };
   const ROWS = 6;
   function stepHtml(k, i, n) {
     const t = k.tabela, more = t && t.wiersze.length > ROWS;
@@ -31,14 +31,24 @@
   // Pierwsze zdanie rekomendacji (bez nagłówków i znaków formatowania) – całość po rozwinięciu.
   const lead = t => { const l = String(t).split('\n').map(x => x.replace(/[*#_`]/g, '').replace(/^[-\d.)\s]+/, '').trim()).filter(x => x.length > 12)[0] || 'opinia gotowa'; return l.length > 170 ? l.slice(0, 168).replace(/\s+\S*$/, '') + '…' : l; };
   function planHtml(p) {
-    const [c, l] = ST[p.stan] || ST.oczekuje, open = p.stan === 'oczekuje' || p.stan === 'blad', z = p.zarzad;
+    const [c, l] = ST[p.stan] || ST.oczekuje, z = p.zarzad;
     return `<section class="pl" data-plan="${esc(p.id)}" aria-label="Plan: ${esc(p.tytul)}"><header><h3>${esc(p.tytul)}</h3>${U().chip(c, l)}</header>
       ${p.powod ? `<p class="pl-why">${esc(p.powod)}</p>` : ''}
       ${z ? `<div class="pl-z">${z.stan === 'w_toku' ? '<b>Zarząd AI</b> <span>opiniuje ten plan. Opinia pojawi się tutaj za chwilę.</span>' : z.stan === 'blad' ? '<b>Zarząd AI</b> <span>nie wydał opinii. Plan możesz ocenić samodzielnie.</span>' : z.tekst ? `<details><summary><b>Zarząd AI:</b> ${esc(lead(z.tekst))}</summary><div class="pl-zt">${U().pre(z.tekst)}</div></details>` : '<b>Zarząd AI</b> <span>wydał opinię dla administratora.</span>'}</div>` : ''}
       <ol class="pl-l">${p.kroki.map((k, i) => stepHtml(k, i, p.kroki.length)).join('')}</ol>
       ${p.komunikat ? `<p class="pl-e">${esc(p.komunikat)}</p>` : ''}
-      ${p.moze_zatwierdzic || p.moze_odrzucic ? `<footer>${p.moze_zatwierdzic ? `<button type="button" class="btn btn-primary" data-plok>${p.stan === 'blad' ? 'Ponów od przerwanego kroku' : 'Zatwierdź'}</button>` : `<span class="muted small">${p.wniosek ? 'Decyduje administrator.' : ''}</span>`}
+      ${p.moze_zatwierdzic || p.moze_odrzucic ? `<footer>${p.moze_zatwierdzic ? `<button type="button" class="btn btn-primary" data-plok>${p.stan === 'blad' ? 'Ponów od przerwanego kroku' : p.stan === 'wysylka' ? 'Wyślij wiadomość' : 'Zatwierdź'}</button>` : `<span class="muted small">${p.wniosek ? 'Decyduje administrator.' : ''}</span>`}
         ${p.moze_odrzucic ? `<button type="button" class="btn btn-secondary" data-plno>${p.moze_zatwierdzic ? 'Odrzuć' : 'Wycofaj'}</button>` : ''}</footer>` : ''}</section>`;
+  }
+  // Wiadomości z planu szyfruje i wysyła ta przeglądarka; serwer sprawdza, że dotarły, i wykonuje dalsze kroki.
+  async function wyslijZPlanu(p) {
+    for (let last = ''; p.stan === 'wysylka' && p.wyslij; last = p.wyslij.txn, p = await api(`pomocnik/plany/${p.id}/zatwierdz`, {})) { if (p.wyslij.txn === last) throw new Error('Wiadomość nie dotarła na serwer. Spróbuj ponownie.'); await window.MXT_CZAT.wyslij(p.wyslij); }
+    return p;
+  }
+  // Pytanie do administratorów: zaszyfrowane rozmowy prywatne z każdym z nich. Zwraca nazwy osób, do których dotarło.
+  async function przekaz(z) {
+    const w = await window.MXT_CZAT.wyslijDo(z.osoby.map(o => o.id), z.txt), ok = w.filter(x => !x.blad); if (!ok.length) throw new Error(w[0] ? w[0].blad : 'Nie ma do kogo wysłać pytania.');
+    return z.osoby.filter(o => ok.some(x => x.id === o.id)).map(o => o.nazwa);
   }
   // Jeden nasłuch na kontener; po zmianie stanu wywołuje change(plan).
   function bindPlans(box, change) {
@@ -50,7 +60,7 @@
       const el = b.closest('[data-plan]'), yes = b.hasAttribute('data-plok');
       el.querySelectorAll('footer button').forEach(x => { x.disabled = true; }); if (yes) b.textContent = 'Wykonuję…';
       let p;
-      try { p = await api(`pomocnik/plany/${el.dataset.plan}/${yes ? 'zatwierdz' : 'odrzuc'}`, {}); if (p.stan === 'wykonany') toast('Gotowe.'); }
+      try { p = await api(`pomocnik/plany/${el.dataset.plan}/${yes ? 'zatwierdz' : 'odrzuc'}`, {}); if (yes) p = await wyslijZPlanu(p); if (p.stan === 'wykonany') toast('Gotowe.'); }
       catch (err) { toast(err.message); p = await api('pomocnik/plany/' + el.dataset.plan).catch(() => null); }
       if (p) change(p); else el.querySelectorAll('footer button').forEach(x => { x.disabled = false; });
     });
@@ -76,6 +86,7 @@
       ${(m.plans || []).map(id => plans.has(id) ? planHtml(plans.get(id)) : '').join('')}
       ${src ? `<div class="pm-sub">Źródło: ${src}</div>` : ''}
       ${m.forwarded ? `<div class="pm-sub pm-fwd">${U().icon('ok', 'ic ic-sm')} Pytanie wysłane. Odpowiada: ${esc(names(m.forwarded))}</div>`
+        : m.fail ? `<div class="pm-sub pm-bad">Pytanie nie zostało wysłane. ${esc(m.fail)} <button type="button" class="linkish" data-fwd="${i}">Wyślij ponownie</button></div>`
         : d.recipients.length && m.q && !(m.plans || []).length ? `<div class="pm-sub"><button type="button" class="linkish" data-fwd="${i}">Zapytaj człowieka: ${esc(names(d.recipients))}</button></div>` : ''}</div>`;
   }
 
@@ -148,7 +159,8 @@
       try {
         const r = await api('pomocnik', { message: text, history, files: up.map(({ nazwa, plik }) => ({ nazwa, plik })) });
         for (const p of r.plans) plans.set(p.id, p);
-        m = { role: 'assistant', text: r.text, sources: r.sources, forwarded: r.forwarded_to, q: text, plans: r.plans.map(p => p.id), ctx: r.ctx };
+        m = { role: 'assistant', text: r.text, sources: r.sources, q: text, plans: r.plans.map(p => p.id), ctx: r.ctx };
+        if (r.przekaz) { busy = 'Wysyłam pytanie'; if (on()) draw(); try { m.forwarded = await przekaz(r.przekaz); } catch (e) { m.fail = e.message; } }
       } catch (e) { m = { role: 'assistant', text: e.offline ? 'Brak internetu. Wyślij ponownie, gdy wróci zasięg.' : e.message, error: true, q: e.data && e.data.can_forward ? text : null }; if (talk === mine) files = up; }
       clearTimeout(slow); busy = false;
       if (talk === mine) { talk.push(m); save(talk); }   // inaczej: w trakcie odpowiedzi zaczęto nową rozmowę albo się wylogowano
@@ -173,7 +185,7 @@
       if (s) return U().go(s.dataset.src);
       if (!b) return;
       b.disabled = true; const m = talk[b.dataset.fwd];
-      try { m.forwarded = (await api('pomocnik/przekaz', { message: m.q })).forwarded_to; save(talk); draw(true); } catch (err) { toast(err.message); b.disabled = false; }
+      try { m.forwarded = await przekaz((await api('pomocnik/przekaz', { message: m.q })).przekaz); delete m.fail; save(talk); draw(true); } catch (err) { toast(err.message); b.disabled = false; }
     });
     ta.addEventListener('input', sync);
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && fine) { e.preventDefault(); form.requestSubmit(); } });

@@ -10,7 +10,7 @@
     "test:ui": "node --env-file-if-exists=.env test/ui-erp.js && node --env-file-if-exists=.env test/ui-teren.js",
     "test:szybko": "node --env-file-if-exists=.env scripts/test-rownolegle.js",
     "hash": "node scripts/hash.js",
-    "test": "node test/haslo.js && node test/bezpieczenstwo.js && node test/smoke.js && node test/etap2.js && node test/etap3.js && node test/etap4.js && node test/fundament.js && node test/serwisy.js && node test/odczyty.js && node test/harmonogram.js && node test/montaze-budynki.js && node test/planowanie.js && node test/faktury.js && node test/magazyn-powierzony.js && node test/ghost.js && node test/asystent.js && node test/pomocnik.js && node test/asystent-plany.js && node test/zarobki.js && node test/erp-fundamenty.js && node test/erp-operacje.js && node test/erp-ubezpieczenia.js && node test/erp-czesci-finanse.js && node test/audyt-poprawki.js"
+    "test": "node test/haslo.js && node test/komunikator.js && node test/bezpieczenstwo.js && node test/smoke.js && node test/etap2.js && node test/etap3.js && node test/etap4.js && node test/fundament.js && node test/serwisy.js && node test/odczyty.js && node test/harmonogram.js && node test/montaze-budynki.js && node test/planowanie.js && node test/faktury.js && node test/magazyn-powierzony.js && node test/ghost.js && node test/asystent.js && node test/pomocnik.js && node test/asystent-plany.js && node test/zarobki.js && node test/erp-fundamenty.js && node test/erp-operacje.js && node test/erp-ubezpieczenia.js && node test/erp-czesci-finanse.js && node test/audyt-poprawki.js"
   },
   "engines": {
     "node": ">=22.9"
@@ -18,6 +18,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.7.0",
     "@ip-location-db/geo-whois-asn-country-mmdb": "^2.3.2026061719",
+    "@matrix-org/matrix-sdk-crypto-wasm": "^19.3.1",
     "@simplewebauthn/server": "^14.2.1",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
@@ -28,7 +29,8 @@
     "pdfkit": "^0.20.2",
     "pg": "^8.16.0",
     "qrcode-generator": "^2.0.4",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "smtp-server": "^3.21.4"

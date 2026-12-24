@@ -468,95 +468,9 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       T.pr = PR;
     }
 
-    // ---------- N15: Communication Hub – wiadomości prywatne i komunikaty do wszystkich ----------
+    // N15, N16 (komunikator): test/komunikator.js (serwer i szyfrowanie) oraz test/ui-czat.js (przeglądarka).
     {
-      const PR = T.pr;
-      let r = await call('czat', null, PR.c);
-      ok(r.s === 200 && r.j.people.some(p => p.id === AD.id) && !r.j.people.some(p => p.id === PR.id) && r.j.can_broadcast === false, 'lista osób (bez siebie), pracownik bez komunikatów');
-      r = await call('czat/z/' + AD.id, { body: '[T-AUD] Dzień dobry, czy jutro jest montaż?' }, PR.c); eq(r.s, 201, 'pracownik pisze do administratora');
-      r = await call('czat/z/' + AD.id, { body: '[T-AUD] I jeszcze pytanie o klucze.' }, PR.c); eq(r.s, 201, 'druga wiadomość');
-      eq((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'czat.wiadomosc' AND link = $2`, [AD.id, '/komunikacja?z=' + PR.id])).rows[0].n, 1,
-        'jedno powiadomienie na serię nieprzeczytanych wiadomości');
-      r = await call('czat', null, AD.c); const me = r.j.people.find(p => p.id === PR.id);
-      ok(me && me.unread === 2 && /klucze/.test(me.last_body) && r.j.people[0].id === PR.id, 'odbiorca: 2 nieprzeczytane, ostatnia wiadomość, rozmowa na górze listy');
-      r = await call('czat/z/' + PR.id, null, AD.c);
-      ok(r.s === 200 && r.j.messages.length === 2 && r.j.messages[0].body.includes('Dzień dobry'), 'rozmowa: wiadomości w kolejności');
-      eq((await call('czat', null, AD.c)).j.people.find(p => p.id === PR.id).unread, 0, 'po otwarciu rozmowy – przeczytane');
-      r = await call('czat/z/' + PR.id, { body: '[T-AUD] Tak, o 8:00.' }, AD.c); eq(r.s, 201, 'odpowiedź administratora');
-      r = await call('czat/z/' + PR.id, null, KR.c);
-      ok(r.s === 200 && r.j.messages.length === 0, 'osoba trzecia (kierownik) nie widzi cudzej rozmowy');
-      eq((await call('czat/z/' + PR.id, { body: '   ' }, AD.c)).s, 400, 'pusta wiadomość: 400');
-      eq((await call('czat/z/' + AD.id, { body: 'x'.repeat(4001) }, PR.c)).s, 400, 'za długa wiadomość: 400');
-      eq((await call('czat/z/' + PR.id, { body: 'do siebie' }, PR.c)).s, 400, 'nie można pisać do siebie');
-      eq((await call('czat/z/not-a-uuid', { body: 'x' }, PR.c)).s, 400, 'nieprawidłowy odbiorca: 400');
-      eq((await call('czat/komunikaty', { body: '[T-AUD] Komunikat' }, PR.c)).s, 403, 'pracownik nie wysyła komunikatów do wszystkich');
-      eq((await call('czat/komunikaty', { body: '[T-AUD] Komunikat' }, KR.c)).s, 403, 'kierownik nie wysyła komunikatów do wszystkich');
-      r = await call('czat/komunikaty', { body: '[T-AUD] Jutro zebranie o 7:30 w biurze.' }, AD.c);
-      ok(r.s === 201 && r.j.recipients > 0, 'administrator wysyła komunikat do wszystkich');
-      const BC = r.j;
-      ok((await pool.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'czat.komunikat' AND link = '/komunikacja?k=1'`, [PR.id])).rows.length === 1, 'pracownik dostaje powiadomienie o komunikacie');
-      eq((await call('czat/nieprzeczytane', null, PR.c)).j.komunikaty >= 1, true, 'nieprzeczytany komunikat');
-      r = await call('czat/komunikaty', null, PR.c);
-      ok(r.j.some(x => x.id === BC.id && x.sender_name) && r.j.every(x => x.read_count === undefined), 'pracownik czyta komunikat (bez statystyk odczytu)');
-      eq((await call('czat/nieprzeczytane', null, PR.c)).j.komunikaty, 0, 'po otwarciu – komunikaty przeczytane');
-      r = await call('czat/komunikaty', null, AD.c); ok(r.j.find(x => x.id === BC.id).read_count >= 1, 'administrator widzi liczbę odczytów');
-      eq((await call('czat/komunikaty/' + BC.id, null, PR.c, 'DELETE')).s, 403, 'pracownik nie usuwa komunikatu');
-      eq((await call('czat/komunikaty/' + BC.id, null, AD.c, 'DELETE')).s, 200, 'administrator usuwa komunikat');
-      eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE id = $1', [BC.id])).rows[0].n, 0, 'komunikat usunięty');
-    }
-
-    // ---------- N16: czaty grupowe, kanał publiczny „Ogólny”, szyfrowanie treści w bazie ----------
-    {
-      const PR = T.pr;
-      // szyfrowanie: wiadomość 1:1 w bazie zaszyfrowana, w API jawna, powiadomienie bez treści
-      let r = await call('czat/z/' + KR.id, { body: '[T-AUD] tajne: kod do bramy 4711' }, PR.c); eq(r.s, 201, 'wiadomość 1:1');
-      const raw1 = (await pool.query('SELECT body FROM chat_messages WHERE id = $1', [r.j.id])).rows[0].body;
-      ok(raw1.startsWith('enc1:') && !raw1.includes('4711'), 'treść wiadomości w bazie zaszyfrowana (enc1:)');
-      ok((await call('czat/z/' + PR.id, null, KR.c)).j.messages.some(m => m.body === '[T-AUD] tajne: kod do bramy 4711'), 'odbiorca czyta treść jawnie');
-      ok((await pool.query(`SELECT body FROM notifications WHERE user_id = $1 AND kind = 'czat.wiadomosc' ORDER BY id DESC LIMIT 1`, [KR.id])).rows.every(n => !n.body.includes('4711')), 'powiadomienie bez treści wiadomości');
-      // starsze jawne wiadomości są szyfrowane przy starcie
-      const leg = (await pool.query(`INSERT INTO chat_messages (sender_id, recipient_id, body) VALUES ($1, $2, '[T-AUD] stara jawna') RETURNING id`, [PR.id, KR.id])).rows[0].id;
-      await require('../lib/czat-szyfr').encryptLegacy();
-      ok((await pool.query('SELECT body FROM chat_messages WHERE id = $1', [leg])).rows[0].body.startsWith('enc1:'), 'starsze jawne wiadomości zaszyfrowane');
-      ok((await call('czat/z/' + KR.id, null, PR.c)).j.messages.some(m => m.body === '[T-AUD] stara jawna'), 'zaszyfrowana starsza wiadomość nadal czytelna w aplikacji');
-      // kanał publiczny
-      r = await call('czat', null, PR.c); const pub = r.j.rooms.find(x => x.kind === 'publiczny');
-      ok(pub && pub.name === 'Ogólny', 'kanał publiczny „Ogólny” na liście każdego pracownika');
-      r = await call('czat/pokoje/' + pub.id, { body: '[T-AUD] Dzień dobry wszystkim' }, PR.c); eq(r.s, 201, 'pracownik pisze w kanale publicznym'); const PM = r.j.id;
-      r = await call('czat', null, KR.c); ok(r.j.rooms.find(x => x.id === pub.id).unread >= 1, 'inni widzą nieprzeczytaną wiadomość w kanale');
-      r = await call('czat/pokoje/' + pub.id, null, KR.c); ok(r.j.messages.some(m => m.id === PM && m.sender_name), 'kanał: wiadomości z nadawcą');
-      eq((await call('czat', null, KR.c)).j.rooms.find(x => x.id === pub.id).unread, 0, 'po otwarciu kanału – przeczytane');
-      eq((await call('czat/wiadomosci/' + PM, null, KR.c, 'DELETE')).s, 404, 'kierownik nie usuwa cudzej wiadomości w kanale');
-      eq((await call('czat/wiadomosci/' + PM, null, AD.c, 'DELETE')).s, 200, 'administrator usuwa wiadomość w kanale publicznym');
-      eq((await call('czat/grupy/' + pub.id, null, AD.c, 'DELETE')).s, 400, 'kanału publicznego nie można usunąć');
-      // grupa
-      eq((await call('czat/grupy', { name: '[T-AUD] Pusta', members: [] }, PR.c)).s, 400, 'grupa bez członków: 400');
-      r = await call('czat/grupy', { name: '[T-AUD] Ekipa Solec', members: [KR.id, UZ.id] }, PR.c); eq(r.s, 201, 'pracownik tworzy grupę'); const G = r.j;
-      ok((await pool.query(`SELECT 1 FROM notifications WHERE user_id = $1 AND kind = 'czat.grupa' AND link = $2`, [KR.id, '/komunikacja?r=' + G.id])).rows.length === 1, 'członkowie dostają powiadomienie o dodaniu do grupy');
-      eq((await call('czat/pokoje/' + G.id, null, AD.c)).s, 404, 'administrator spoza grupy nie widzi jej rozmowy');
-      ok(!(await call('czat', null, AD.c)).j.rooms.some(x => x.id === G.id), 'grupa niewidoczna na liście osoby spoza grupy');
-      r = await call('czat/pokoje/' + G.id, { body: '[T-AUD] Jutro start o 7:00' }, PR.c); eq(r.s, 201, 'wiadomość w grupie');
-      r = await call('czat/pokoje/' + G.id, { body: '[T-AUD] I zabierzcie plomby' }, PR.c); eq(r.s, 201, 'druga wiadomość w grupie');
-      eq((await pool.query(`SELECT count(*)::int n FROM notifications WHERE user_id = $1 AND kind = 'czat.grupa' AND title LIKE '%nowa wiadomość%' AND link = $2`, [KR.id, '/komunikacja?r=' + G.id])).rows[0].n, 1, 'jedno powiadomienie na serię nieprzeczytanych w grupie');
-      ok((await pool.query(`SELECT body FROM chat_messages WHERE room_id = $1`, [G.id])).rows.every(x => x.body.startsWith('enc1:')), 'wiadomości grupy zaszyfrowane w bazie');
-      r = await call('czat/pokoje/' + G.id, null, KR.c); ok(r.j.members.length === 3 && r.j.messages.length === 2 && r.j.can_moderate === false, 'członek: wiadomości i lista członków');
-      eq((await call('czat/grupy/' + G.id, { name: 'x' }, KR.c, 'PATCH')).s, 403, 'członek nie zarządza grupą');
-      r = await call('czat/grupy/' + G.id, { name: 'Nie zapisze się', remove: [KR.id, UZ.id] }, PR.c, 'PATCH'); eq(r.s, 400, 'nie można usunąć wszystkich');
-      r = await call('czat/pokoje/' + G.id, null, PR.c); ok(r.j.members.length === 3 && r.j.room.name === '[T-AUD] Ekipa Solec', 'odrzucona zmiana niczego nie zmienia');
-      r = await call('czat/grupy/' + G.id, { name: '[T-AUD] Ekipa Solec Kujawski', add: [MG.id], remove: [UZ.id] }, PR.c, 'PATCH');
-      ok(r.s === 200 && r.j.members.some(m => m.id === MG.id) && !r.j.members.some(m => m.id === UZ.id), 'właściciel: zmiana nazwy, dodanie i usunięcie osoby');
-      eq((await call('czat/pokoje/' + G.id, null, UZ.c)).s, 404, 'usunięta osoba nie widzi już grupy');
-      const msg2 = (await call('czat/pokoje/' + G.id, null, PR.c)).j.messages[1].id;
-      eq((await call('czat/wiadomosci/' + msg2, null, KR.c, 'DELETE')).s, 404, 'członek nie usuwa cudzej wiadomości w grupie');
-      eq((await call('czat/wiadomosci/' + msg2, null, PR.c, 'DELETE')).s, 200, 'autor usuwa swoją wiadomość');
-      // właściciel wychodzi → właścicielem zostaje kolejna osoba
-      eq((await call('czat/grupy/' + G.id + '/opusc', {}, PR.c)).s, 200, 'właściciel opuszcza grupę');
-      r = await call('czat/pokoje/' + G.id, null, KR.c); ok(r.j.members.some(m => m.member_role === 'wlasciciel'), 'nowy właściciel grupy');
-      const owner = r.j.members.find(m => m.member_role === 'wlasciciel');
-      const OC = owner.id === KR.id ? KR.c : MG.c;
-      eq((await call('czat/grupy/' + G.id, null, owner.id === KR.id ? MG.c : KR.c, 'DELETE')).s, 403, 'zwykły członek nie usuwa grupy');
-      eq((await call('czat/grupy/' + G.id, null, OC, 'DELETE')).s, 200, 'właściciel usuwa grupę');
-      eq((await pool.query('SELECT count(*)::int n FROM chat_messages WHERE room_id = $1', [G.id])).rows[0].n, 0, 'wiadomości grupy usunięte razem z nią');
+      let r;
       // Kolejka: zadanie przerwane restartem wraca samo; e-mail, którego nie udało się wysłać, widać w Centrum firmy.
       const jb = (await pool.query(`INSERT INTO jobs (kind, payload, status, locked_at, run_at) VALUES ('t-aud', '{}', 'w_toku', now() - interval '11 minutes', now() + interval '1 day'), ('t-aud', '{}', 'w_toku', now(), now() + interval '1 day'), ('mail', '{}', 'blad', now(), now()) RETURNING id`)).rows.map(x => x.id);
       await require('../lib/jobs').recover();
@@ -564,7 +478,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       eq(js, 'oczekuje,w_toku,blad', 'przerwane zadanie wraca do kolejki, bieżące zostaje');
       ok((await call('command-center', null, AD.c)).j.alerts.some(a => /E-maile, których nie udało się wysłać/.test(a.text) && a.link === '/automatyzacje'), 'alert o niewysłanych e-mailach');
       await pool.query('DELETE FROM jobs WHERE id = ANY($1)', [jb]);
-      r = await call('czat/nieprzeczytane', null, KR.c); ok(Number.isInteger(r.j.pokoje), 'licznik nieprzeczytanych obejmuje grupy i kanał');
+      r = await call('czat/nieprzeczytane', null, KR.c); ok(Number.isInteger(r.j.razem), 'licznik nieprzeczytanych');
     }
 
     // ---------- N5: błędy klienta 400/413 zamiast 500, HSTS, dokumenty polis, konflikty równoczesnej edycji ----------

@@ -54,6 +54,9 @@ Migracja `db/036_strefa_bezpieczenstwa.sql` tylko dodaje tabele i kolumny. Cofa 
 
 Cofnięcie usuwa dane samego modułu: alerty, kosz, wyjątki uprawnień i konfigurację 2FA. Dane firmy i dziennik zostają.
 
+## Komunikator
+Szyfrowanie end-to-end, urządzenia i kody odzyskiwania: `docs/KOMUNIKATOR.md`.
+
 ## Znane ograniczenia
 - Lokalizacja z adresu IP pokazuje tylko kraj i jest przybliżona. Baza krajów jest w pakiecie npm, adresy nie są nigdzie wysyłane.
 - Osoby z biura widzą cały dział, do którego mają dostęp. Pracownicy terenowi widzą tylko przydzielone im zlecenia.

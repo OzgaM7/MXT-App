@@ -487,17 +487,8 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.goto(BASE + '/pracownicy?tab=zarobki'); await p.click(`[data-zo]:has-text("Stawka ${tag}")`); await p.click('#za-add'); await p.fill('#zj-n', 'Demontaż'); await p.fill('#zj-i', '3'); ok(await p.inputValue('#zj-s') === '12' && /36,00/.test(await p.textContent('#zj-k')), 'inna praca: stawka z konta i kwota');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector('[data-zed]'); ok(/36,00/.test(await p.textContent('.za-sum')), 'zarobki osoby: 3 × 12 zł');
     { const wid = (await pool.query(`SELECT id FROM installers WHERE name = $1`, ['[T-UI] Stawka ' + tag])).rows[0].id; await pool.query(`DELETE FROM system_settings WHERE key = $1 OR (key LIKE 'zarobki.praca:%' AND value->>'osoba' = $2)`, ['stawki:' + wid, wid]); await pool.query('DELETE FROM installers WHERE id = $1', [wid]); }
-    await w.goto(BASE + '/komunikacja'); await w.waitForSelector('#cz-q');
-    await w.fill('#cz-q', 'tui.admin' + tag); await w.click(`[data-sel="z:${AD_ID}"]`); await w.waitForSelector('#cz-text');
-    await w.fill('#cz-text', '[T-UI] Dzień dobry ' + tag); await w.click('#cz-form [type=submit]');
-    await w.waitForSelector(`.cz-mine:has-text("[T-UI] Dzień dobry ${tag}")`);
-    await p.goto(BASE + '/komunikacja?z=' + WN_ID); await p.waitForSelector(`.cz-their:has-text("[T-UI] Dzień dobry ${tag}")`);
-    ok(true, 'wiadomość prywatna: pracownik → administrator');
-    await p.click('[data-sel="k"]'); await p.waitForSelector('#cz-text');
-    await p.fill('#cz-text', '[T-UI] Komunikat ' + tag); await p.click('#cz-form [type=submit]'); await p.waitForSelector('#modal-box');
-    await p.click('#modal-box [type=submit]'); await p.waitForSelector(`.cz-bc:has-text("[T-UI] Komunikat ${tag}")`);
-    await w.goto(BASE + '/komunikacja?k=1'); await w.waitForSelector(`.cz-bc:has-text("[T-UI] Komunikat ${tag}")`);
-    ok(!(await w.$('#cz-form')), 'komunikat do wszystkich: wysyła administrator, pracownik tylko czyta');
+    // Komunikator: rozmowy i szyfrowanie sprawdza test/ui-czat.js – tutaj uruchomienie i lista
+    await w.goto(BASE + '/komunikacja'); await w.waitForSelector('#cz-list [data-r]'); ok((await w.$$('[data-filtr]')).length === 3, 'komunikator: lista i trzy filtry');
     // menu administratora: połączone moduły
     for (const [old, now] of [['/command-center', '/start'], ['/pulpit-wlasciciela', '/start'], ['/dzialy', '/start'], ['/konta', '/pracownicy'], ['/bi', '/finanse'], ['/moje-wnioski', '/akceptacje']]) {
       await p.goto(BASE + old); await p.waitForSelector('.ws-title'); await p.waitForLoadState('networkidle'); ok(new URL(p.url()).pathname === now, `dawny adres ${old} → ${now}: ${p.url()}`); }
@@ -517,7 +508,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     await p.reload(); await p.waitForSelector('.ws-side [data-dtab="serwisy"].on'); await p.goBack(); await p.waitForSelector('.ws-side [data-dtab="faktury"].on'); ok(true, 'zakładka ma własny adres: odświeżenie i „Wstecz”');
     await p.goto(BASE + '/finanse?tab=wpisy'); await p.waitForSelector('#fi-new');
     ok(await p.isVisible('#fi-f'), 'Finanse: zakładka „Przychody i koszty” z nowym wpisem i filtrami');
-    await m.goto(BASE + '/komunikacja'); await m.waitForSelector('.cz'); await m.waitForLoadState('networkidle');
+    await m.goto(BASE + '/komunikacja'); await m.waitForSelector('#cz-list [data-r], .cz-gate .btn'); await m.waitForLoadState('networkidle');
     ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, 'telefon /komunikacja: bez przewijania w bok');
     await m.goto(BASE + '/akceptacje'); await m.waitForSelector('#ac-new'); await m.waitForLoadState('networkidle');
     ok((await m.evaluate(() => Math.max(document.documentElement.scrollWidth, innerWidth) - screen.width)) <= 0, 'telefon /akceptacje: bez przewijania w bok');

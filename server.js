@@ -18,15 +18,20 @@ app.use(['/api/d1/import/excel', '/api/d1/import/dokument', '/api/faktury/odczyt
 app.use(['/api/serwisy/:id/zdjecia', '/api/serwisy/:id/protokol', '/api/moje/serwisy/:id/zdjecia', '/api/moje/serwisy/:id/protokol'], express.json({ limit: '4mb' }));
 // Asystent telefoniczny: rozmowa z pełną transkrypcją od bota.
 app.use('/api/asystent/webhook', express.json({ limit: '2mb' }));
+app.use(cookieParser());
+// Komunikator: zaszyfrowany plik jako surowe bajty (najwyżej 25 MB, dokładny limit w Strefie bezpieczeństwa) oraz klucze i szyfrogramy.
+const CZAT_PLIK = /^\/api\/czat\/pokoje\/[0-9a-f-]{36}\/pliki$/i;
+app.use((req, res, next) => req.method === 'POST' && CZAT_PLIK.test(req.path) ? S.current(req).then(u => u ? express.raw({ type: 'application/octet-stream', limit: '26mb' })(req, res, next) : res.status(401).json({ error: 'Brak aktywnej sesji' }), next) : next());
+app.use(['/api/czat/e2e', '/api/czat/pokoje'], express.json({ limit: '2mb' }));
 app.use(express.json({ limit: '200kb' }));
 // Znak NUL (\u0000) w danych: PostgreSQL go nie przyjmuje (błąd 500) – odrzucamy od razu z czytelnym komunikatem.
 const hasNul = v => typeof v === 'string' ? v.includes('\u0000') : v && typeof v === 'object' ? Object.entries(v).some(([k, x]) => k.includes('\u0000') || hasNul(x)) : false;
-app.use('/api', (req, res, next) => hasNul(req.body) ? res.status(400).json({ error: 'Dane zawierają niedozwolony znak (NUL). Usuń go i zapisz ponownie.' }) : next());
-app.use(cookieParser());
+app.use('/api', (req, res, next) => !Buffer.isBuffer(req.body) && hasNul(req.body) ? res.status(400).json({ error: 'Dane zawierają niedozwolony znak (NUL). Usuń go i zapisz ponownie.' }) : next());
 // Ochrona przed CSRF: zapisujące żądania API muszą być JSON-em (formularz z innej strony nie ustawi tego nagłówka).
 app.use('/api', (req, res, next) => {
   const hasBody = +(req.headers['content-length'] || 0) > 0 || !!req.headers['transfer-encoding'];
-  if ((['POST', 'PUT', 'PATCH'].includes(req.method) || (req.method === 'DELETE' && hasBody)) && !req.is('application/json'))
+  if ((['POST', 'PUT', 'PATCH'].includes(req.method) || (req.method === 'DELETE' && hasBody)) && !req.is('application/json')
+    && !(req.is('application/octet-stream') && req.get('x-mxt-urzadzenie') && CZAT_PLIK.test('/api' + req.path)))
     return res.status(415).json({ error: 'Wymagany format JSON.' });
   next();
 });
@@ -35,8 +40,8 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin',
     // HSTS: przeglądarka łączy się wyłącznie przez HTTPS (bez przekierowania z http, które da się przechwycić). Tylko na połączeniach HTTPS.
     ...(process.env.COOKIE_SECURE === '1' || req.secure || req.get('x-forwarded-proto') === 'https' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
-    'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; " +
-      "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; media-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; " +
+      "frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com; media-src 'self' https: blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
   });
   next();
 });
@@ -87,7 +92,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Błąd serwera. Spróbuj ponownie.' });
 });
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log('MXT działa na http://localhost:' + PORT);
   // Kolejka zadań w tle i harmonogram (dzienny raport zarządu). WORKERS=0 wyłącza je na tej instancji.
   if (process.env.WORKERS !== '0') {
@@ -95,3 +100,4 @@ app.listen(PORT, () => {
     require('./lib/jobs').start(); require('./lib/scheduler').start();
   }
 });
+require('./lib/czat/ws').attach(server);   // sygnały na żywo dla Komunikatora

@@ -304,7 +304,7 @@ Terminy i wykonanie odczytów – bez wartości odczytów (te zostają w program
 Zakładka **Asystent AI** (`/pomocnik`) jest dostępna dla każdego konta, a na Start jest pole „Zapytaj Asystenta AI”. Kod: `lib/pomocnik.js`, `routes/pomocnik.js`, `public/pomocnik.js`.
 
 - **Źródła:** treść i pliki PDF opublikowanych szkoleń (dla wszystkich), dokumenty Bazy wiedzy (tylko konta z dostępem do Wiedzy) oraz własne montaże, serwisy, zadania i wnioski pytającej osoby. Szkice szkoleń i cudze zlecenia są niedostępne.
-- **Brak pewności:** asystent wysyła pytanie w Komunikatorze (szyfrowane) do wszystkich aktywnych administratorów, z powiadomieniem. Odpowiedź przychodzi w tej samej rozmowie. Pracownik może też sam wybrać „Zapytaj człowieka”.
+- **Brak pewności:** serwer przygotowuje pytanie, a przeglądarka pracownika wysyła je zaszyfrowane end-to-end do wszystkich aktywnych administratorów, z powiadomieniem. Odpowiedź przychodzi w tej samej rozmowie. Pracownik może też sam wybrać „Zapytaj człowieka”.
 - **Prywatność:** rozmowa zostaje na urządzeniu pracownika i znika po wylogowaniu. Rejestr zdarzeń zapisuje koszt i liczbę pytań, bez treści.
 - **Limity:** 80 pytań na osobę na dobę i miesięczny limit kosztów (domyślnie 30 USD), który zmienia administrator pod rozmową. Wyłącznik bezpieczeństwa AI zatrzymuje też asystenta.
 
@@ -314,11 +314,12 @@ Krótkie polecenie albo zdjęcie, PDF lub Excel z harmonogramem, fakturą lub WZ
 - **`dane.js`** – źródła, które asystent czyta. **`dokumenty.js`** – załączniki i kroki budowane z zapisanego odczytu (model nie przepisuje adresów ani kwot).
 - **`plany.js`** – plan w `system_settings` (`asystent.plan:<id>`, 60 dni). Kroki to żądania do API MXT z sesją osoby, która zatwierdziła, więc obowiązują te same uprawnienia i rejestr zdarzeń.
 - **Kto zatwierdza:** zadania od razu (chyba że w rozmowie jest plik); reszta – autor polecenia; ważne (projekty, wpisy od 5 000 zł, usuwanie, e-mail do klienta, zakupy, ponad 30 montaży) – opiniuje Zarząd AI, decyduje administrator na karcie lub we Wnioskach.
+- **Wiadomości:** krok z wiadomością (stan planu `wysylka`) szyfruje i wysyła przeglądarka osoby zatwierdzającej; serwer uznaje go dopiero, gdy szyfrogram jest w bazie.
 - **Poza zasięgiem:** konta, hasła, role, ustawienia AI i bezpieczeństwa, klucze, anonimizacja, ukryte moduły.
 - **Przerwany plan:** wykonane kroki się nie powtarzają. Gdy nie wiadomo, czy krok się zapisał, plan nie wykona się ponownie.
 
-### Komunikator i obecność (wersja 68)
-Wygląd komunikatora (lista rozmów, dymki, ptaszki odczytu, emoji). Kto jest online: `lib/obecnosc.js` (pamięć serwera, aktywność z ostatnich 90 s, bez zapisu w bazie), widoczne w Komunikatorze i w Zespole.
+### Komunikator (od wersji 78: szyfrowanie end-to-end)
+Rozmowy prywatne i firmowe, szyfrowane na urządzeniu. Pełny opis, ograniczenia i procedury: `docs/KOMUNIKATOR.md`. Kto jest online: `lib/obecnosc.js` (pamięć serwera, ostatnie 90 s, bez zapisu w bazie).
 
 ## Aplikacja na telefon i komputer
 

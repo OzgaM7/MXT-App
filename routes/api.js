@@ -403,6 +403,7 @@ r.use('/d1', require('./dzial1'));
 // ---------- etap 4: automatyzacje, Communication Hub, Business Intelligence ----------
 r.use('/automatyzacje', require('./automatyzacje'));
 r.use('/komunikacja', require('./komunikacja'));
+r.use('/bezpieczenstwo/komunikator', require('./bezp-komunikator'));
 r.use('/czat', require('./czat'));
 r.use('/faktury', require('./faktury'));   // import faktur (PDF / skan) do finansów działu   // Communication Hub – komunikator pracowników
 r.get('/bi', requirePerm('finance.view'), wrap(async (req, res) => res.json(await require('../lib/bi').analytics())));

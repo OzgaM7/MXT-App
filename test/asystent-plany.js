@@ -129,7 +129,14 @@ const lastErr = () => { const x = seen.at(-1).messages.at(-1).content[0]; return
       ok(v.stan === 'wykonany', steps.map(q => q[0]) + ' – wykonanie: ' + JSON.stringify(v.kroki ? v.kroki.map(k => k.blad) : v)); steps.forEach(q => done.add(q[0])); return (await pool.query('SELECT value FROM system_settings WHERE key = $1', ['asystent.plan:' + v.id])).rows[0].value.kroki.map(k => (k.wynik || {}).id); };
     const D = warsawDay(0), room = (await call('czat/grupy', ck.szef, { name: 'Grupa ' + TAG, members: [id.monter] })).j.id;
     const [z] = await run(['zadanie.dodaj', { title: 'S', due_date: D, priority: 'pilny', assignee_id: id.kier, department_id: 'ubezpieczenia' }]); await run(['zadanie.zmien', { id: z, status: 'w_toku' }]); await run(['zadanie.usun', { id: z }]);
-    await run(['wniosek.zloz', { title: 'Zakup', amount: 100, priority: 'pilny' }], ['wiadomosc.wyslij', { user_id: id.kier, body: 'Cześć' }], ['wiadomosc.grupa', { room_id: room, body: 'Cześć' }], ['komunikat.wyslij', { body: 'Ważne' }]);
+    await run(['wniosek.zloz', { title: 'Zakup', amount: 100, priority: 'pilny' }]);
+    { // Wiadomości: serwer oddaje je do zaszyfrowania w przeglądarce i uznaje krok dopiero, gdy szyfrogram jest w bazie (całość: test/ui-czat.js).
+      const x = await ask('szef', 'napisz', [plan([['wiadomosc.wyslij', { user_id: id.kier, body: 'TRESC-A' }], ['wiadomosc.grupa', { room_id: room, body: 'TRESC-B' }], ['komunikat.wyslij', { body: 'TRESC-C' }]]), say('ok')]), pid = x.j.plans[0].id; let v = (await ok1('szef', pid)).j; const ogl = (await pool.query(`SELECT id FROM chat_rooms WHERE auto_key = 'ogloszenia'`)).rows[0].id;
+      eq([v.stan, v.wyslij.osoba, v.wyslij.txt].join(), ['wysylka', String(id.kier), 'TRESC-A'].join(), 'wiadomość czeka na zaszyfrowanie'); const t1 = v.wyslij.txn; v = (await ok1('szef', pid)).j; eq([v.stan, v.wyslij.txn].join(), ['wysylka', t1].join(), 'bez wysłania plan stoi, identyfikator bez zmian');
+      eq((await call('pomocnik/plany/' + pid, ck.kier)).s, 404, 'cudzy plan niewidoczny'); const kept = () => pool.query(`SELECT value::text AS v FROM system_settings WHERE key = $1`, ['asystent.plan:' + pid]).then(q => q.rows[0].v);
+      const para = (await call('czat/para', ck.szef, { user_id: id.kier })).j.id, put = (r1, txn) => pool.query(`INSERT INTO chat_events (room_id, sender_id, typ, txn, tresc) VALUES ($1, $2, 'wiadomosc', $3, $4)`, [r1, id.szef, txn, { algorithm: 'm.megolm.v1.aes-sha2', ciphertext: 'A'.repeat(60), session_id: 's' }]);
+      await put(para, t1); v = (await ok1('szef', pid)).j; eq([v.kroki[0].stan, v.wyslij.pokoj, v.wyslij.txt].join(), ['gotowe', String(room), 'TRESC-B'].join(), 'druga wiadomość: grupa'); await put(room, v.wyslij.txn); v = (await ok1('szef', pid)).j; eq([v.wyslij.pokoj, v.wyslij.txt].join(), [String(ogl), 'TRESC-C'].join(), 'trzecia: ogłoszenia'); await put(ogl, v.wyslij.txn); v = (await ok1('szef', pid)).j;
+      eq(v.stan, 'wykonany', 'plan z wiadomościami wykonany'); ok(!/TRESC-/.test(await kept()), 'po wysłaniu treść nie zostaje w planie'); for (const q1 of ['wiadomosc.wyslij', 'wiadomosc.grupa', 'komunikat.wyslij']) done.add(q1); }
     const [k] = await run(['klient.dodaj', { name: 'Sweep ' + TAG, kind: 'spoldzielnia', email: 'x@example.com' }]); await run(['klient.zmien', { id: k, phone: '500600700' }], ['klient.notatka', { id: k, channel: 'notatka', subject: 'T' }], ['klient.email', { customer_id: k, subject: 'T', body: 'B' }]);
     const [bud, pr] = await run(['budynek.dodaj', { name: 'Blok', address: 'Nowa 1 ' + TAG, city: 'Toruń', customer_id: k }], ['projekt.dodaj', { customer_id: k, title: 'P' + TAG, value_net: 100 }]);
     await run(['projekt.zmien', { id: pr, value_net: 200 }], ['projekt.notatka', { id: pr, text: 'N' }], ['projekt.osoba', { id: pr, user_id: id.kier, role: 'Koordynacja' }]);
@@ -172,7 +179,7 @@ const lastErr = () => { const x = seen.at(-1).messages.at(-1).content[0]; return
 
     // ---------- kto jest online ----------
     r = await call('czat/online', ck.kier); ok(['kier', 'monter', 'szef'].every(k => r.j.ids.map(String).includes(String(id[k]))), 'aktywne osoby są online');
-    r = await call('czat', ck.kier); ok(r.j.people.find(p => p.id === id.monter).online && r.j.people.every(p => 'last_seen' in p), 'lista osób z obecnością');
+    r = await call('czat', ck.kier); ok(r.j.osoby.find(p => p.id === id.monter).online && r.j.osoby.every(p => 'last_seen' in p), 'lista osób z obecnością');
     await call('logout', ck.monter, {}); ok(!(await call('czat/online', ck.kier)).j.ids.map(String).includes(String(id.monter)), 'po wylogowaniu od razu offline'); eq((await call('czat/online')).s, 401, 'obecność tylko po zalogowaniu');
     console.log(`Asystent AI – działania i plany: ${passed} sprawdzeń OK`);
   } finally { srv.kill(); claude.close(); await restore(); await pool.end(); }
