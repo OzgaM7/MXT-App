@@ -46,6 +46,8 @@ app.use((req, res, next) => {
   next();
 });
 
+const { WERSJA } = require('./lib/statyczne');
+app.use('/api', (req, res, next) => { res.set('X-MXT-Wersja', WERSJA); next(); });
 const presence = require('./lib/obecnosc');   // kto jest online (Komunikator, Zespół)
 app.get('/api/health', async (req, res) => {
   try { await pool.query('SELECT 1'); res.json({ ok: true }); }

@@ -62,7 +62,11 @@
       if (!alive()) return;
       busy = 0;
       const b = root.querySelector('#mod-body') || root;
-      b.innerHTML = `<div class="notice notice-error">${esc(e.status === 403 ? 'Brak uprawnień do tego modułu.' : e.message || 'Nie udało się wczytać danych.')}</div>`;
+      // Błąd rysowania (nie odpowiedź serwera): bez technicznego komunikatu, z przyciskiem odświeżenia.
+      if (e instanceof TypeError || e instanceof ReferenceError) {
+        console.error(e); b.innerHTML = '<div class="notice notice-error">Nie udało się wyświetlić tego ekranu. Aplikacja mogła dostać nową wersję.</div><p><button type="button" class="btn btn-primary">Odśwież aplikację</button></p>';
+        b.querySelector('button').addEventListener('click', () => location.reload());
+      } else b.innerHTML = `<div class="notice notice-error">${esc(e.status === 403 ? 'Brak uprawnień do tego modułu.' : e.message || 'Nie udało się wczytać danych.')}</div>`;
     }
     if (!alive()) return;
     if (root.querySelector('.mod-body :is([data-ws-actions], [data-ws-sub])')) wsHoist(root);

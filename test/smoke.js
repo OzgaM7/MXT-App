@@ -25,6 +25,7 @@ const login = async l => { const r = await call('login', { login: l, password: '
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(URL + '/api/health'); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
 
+    { const h = await (await fetch(URL + '/')).text(), v = (/data-wersja="(\w+)"/.exec(h) || [])[1]; ok(v && (await fetch(URL + '/api/me')).headers.get('x-mxt-wersja') === v, 'API podaje wersję strony'); }
     // --- 1. logowanie (bez zmian względem etapu 0) ---
     eq((await call('me')).s, 401, 'bez sesji 401');
     let r = await call('login', { login: 'm.ozga', password: 'zle' });

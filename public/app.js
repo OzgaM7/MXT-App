@@ -18,7 +18,30 @@
   // Zapytania w tle (liczniki) nie przedłużają sesji, gdy od minuty nikt nie używa aplikacji.
   let touched = Date.now();
   const bg = () => Date.now() - touched > 60000 ? { 'X-MXT-Tlo': '1' } : {};
+  // Nowe wydanie: serwer podaje swoją wersję w każdej odpowiedzi. Telefon trzyma aplikację otwartą całymi dniami, więc strona ze starszego
+  // wydania odświeża się sama – przy zmianie ekranu albo po powrocie do aplikacji po co najmniej 10 minutach. Nigdy, gdy coś jest wpisane, wysyłane lub otwarte w oknie.
+  const WERSJA = document.documentElement.dataset.wersja;
+  let nowa = '', zapisy = 0, zmianaAt = 0, ukrytaAt = 0;
+  const wersja = r => { const v = r.headers.get('X-MXT-Wersja'); if (v && WERSJA) nowa = v === WERSJA ? '' : v; };
+  const zajete = () => zapisy > 0 || !$('#modal').hidden || !!document.querySelector('.modal-top, .cz-wait, .cz-rec')
+    || [...document.querySelectorAll('#module-root :is(input, textarea), [data-screen]:not([hidden]) :is(input, textarea)')].some(x => !['checkbox', 'radio', 'hidden'].includes(x.type) && x.value !== x.defaultValue);
+  function odswiez() {
+    if (!nowa || !navigator.onLine || zajete()) return false;
+    // Najwyżej jedna próba na wydanie w ciągu 10 minut – bez pętli, gdy przeglądarka dalej podaje starą stronę.
+    try { const [v, t] = (sessionStorage.getItem('mxt-wersja') || '').split(' '); if (v === nowa && Date.now() - t < 600000) return false; sessionStorage.setItem('mxt-wersja', nowa + ' ' + Date.now()); } catch (e) { return false; }
+    location.reload(); return true;
+  }
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState !== 'visible') { ukrytaAt = Date.now(); return; }
+    if (user && ukrytaAt && Date.now() - ukrytaAt >= 600000) { await bell.refresh(); odswiez(); }
+  });
+
+  const zapis = (body, method) => (method || (body ? 'POST' : 'GET')) !== 'GET';
   async function api(path, body, method, again) {
+    if (!zapis(body, method)) return wywolaj(path, body, method, again);
+    zapisy++; try { return await wywolaj(path, body, method, again); } finally { zapisy--; }
+  }
+  async function wywolaj(path, body, method, again) {
     let r;
     try {
       r = await fetch('/api/' + path, {
@@ -31,7 +54,10 @@
       // Brak sieci albo przerwane połączenie – formularz zostaje otwarty, dane nie przepadają.
       const e = new Error('Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie – wpisane dane zostały w formularzu.'); e.status = 0; e.offline = true; throw e;
     }
+    wersja(r);
     const j = await r.json().catch(() => ({}));
+    // Strona ze starszego wydania nie rysuje danych w nowym układzie: zostaje pusta do odświeżenia.
+    if (user && !zapis(body, method) && Date.now() - zmianaAt < 5000 && odswiez()) return new Promise(() => {});
     if (r.status === 401 && !path.startsWith('login') && path !== 'me' && user) signedOut();
     if (r.status === 403 && j.code === 'must_setup_2fa' && user) { user.mustSetup2fa = true; go('/konto', true); }
     // Ważna operacja: pytanie „Potwierdź, że to Ty” i jedno ponowienie.
@@ -70,10 +96,11 @@
   }
   function go(path, replace) {
     if (location.pathname + location.search !== path && location.pathname !== path) history[replace ? 'replaceState' : 'pushState']({}, '', path);
-    route();
+    route(true);
   }
-  function route() {
+  function route(zmiana) {
     if (!user) { document.title = 'MXT · Logowanie'; return show('login'); }
+    if (zmiana) { if (odswiez()) return; zmianaAt = Date.now(); }
     let p = location.pathname.replace(/\/+$/, '') || '/';
     // Hasło startowe lub zresetowane: żaden inny ekran, dopóki użytkownik nie ustawi własnego hasła (serwer też to wymusza).
     if (user.mustChangePassword && p !== '/zmiana-hasla') { history.replaceState({}, '', '/zmiana-hasla'); return passwordScreen(true); }
@@ -124,7 +151,7 @@
     b.hidden = !can('chat.use') || limitedAccess();
     if (b.hidden) return;
     try {
-      const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store', headers: bg() });
+      const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store', headers: bg() }); wersja(r);
       if (!r.ok) return;
       const d = await r.json();
       setCount(b, $('#chat-n'), d.razem || 0, 'Komunikator');
@@ -138,7 +165,7 @@
       b.hidden = !user || limitedAccess();
       if (b.hidden) return;
       try {
-        const r = await fetch('/api/powiadomienia/licznik', { credentials: 'same-origin', cache: 'no-store', headers: bg() });
+        const r = await fetch('/api/powiadomienia/licznik', { credentials: 'same-origin', cache: 'no-store', headers: bg() }); wersja(r);
         if (r.status === 401 && user) return signedOut();
         if (!r.ok) return;
         setCount(b, $('#bell-n'), (await r.json()).nieprzeczytane || 0, 'Powiadomienia');
