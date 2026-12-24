@@ -218,8 +218,7 @@ r.get('/finanse-erp/eksport', fin, wrap(async (req, res) => {
       { header: 'Towarzystwo', key: 'insurer' }, { header: 'Rodzaj', key: 'insurance_type' }, { header: 'Klient', key: 'customer', width: 30 },
       { header: 'Kwota polisy (nie przychód MXT)', key: 'total_amount', type: 'pln' }, { header: 'Marża', key: 'margin_pct', type: 'pct' }, { header: 'Zysk MXT', key: 'profit', type: 'pln' }] }
   ], { title: 'MXT – eksport dla księgowości' });
-  await audit(req, 'finanse.eksport_ksiegowosc', { resource: 'finance', details: { od: p.od, do: p.do } });
-  xlsx.send(res, buf, `ksiegowosc_${p.od}_${p.do}`);
+  await xlsx.send(res, buf, `ksiegowosc_${p.od}_${p.do}`, { action: 'finanse.eksport_ksiegowosc', resource: 'finance', details: { od: p.od, do: p.do } });
 }));
 // Integracje: rzeczywisty stan – bez atrap. Wymagające kluczy oznaczone jako oczekujące na dane dostępowe.
 r.get('/finanse-erp/integracje', fin, wrap(async (req, res) => {

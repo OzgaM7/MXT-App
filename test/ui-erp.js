@@ -16,7 +16,7 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
 
 (async () => {
   const PORT = require('./_setup').testPort(7600, 300), BASE = 'http://localhost:' + PORT;
-  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, UKRYTE_MODULY: 'czesci,ghost', PORT, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, UKRYTE_MODULY: 'czesci,ghost', PORT, WORKERS: '0', MXT_SECRET_KEY: 'klucz-testowy-0123456789-abcdefghijkl' }, stdio: ['ignore', 'ignore', 'inherit'] });
   // Druga instancja z pokazanymi modułami odłożonymi na później: proces sprzedaży części z interfejsu ma działać także po ich włączeniu.
   const PORT2 = require('./_setup').testPort(7900, 90), FULL = 'http://localhost:' + PORT2;
   const srv2 = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, UKRYTE_MODULY: '', PORT: PORT2, WORKERS: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -199,10 +199,10 @@ const ok = (c, m) => { if (c) passed++; else fails.push(m); };
     ok(true, 'Pracownicy: edycja z listy');
     // osoba i konto w jednym kroku: login podpowiadany z nazwiska, hasło tymczasowe pokazane raz
     await p.click('#w-new'); await p.waitForSelector('#w-n'); await p.fill('#w-n', 'Zofia Łąka' + tag.replace(/\W/g, '')); await p.check('#w-acc');
-    ok(/^z\.laka/.test(await p.inputValue('#a-login')), 'podpowiedź loginu z imienia i nazwiska'); await p.fill('#a-login', 'tui.nowa' + tag); await p.selectOption('#a-role', 'ksiegowosc');
+    ok(/^z\.laka/.test(await p.inputValue('#a-login')), 'podpowiedź loginu z imienia i nazwiska'); await p.fill('#a-login', 'tui.nowa' + tag); await p.selectOption('#a-role', 'kierownik');
     await p.click('#modal-box [type=submit]'); await p.waitForSelector(`#modal-box :text("tui.nowa${tag}")`);
     const NW = (await pool.query('SELECT u.id, u.role, u.must_change_password, w.id AS wid FROM users u JOIN installers w ON w.user_id = u.id WHERE u.login = $1', ['tui.nowa' + tag])).rows[0];
-    ok(NW && NW.role === 'ksiegowosc' && NW.must_change_password, 'nowa osoba od razu z kontem i hasłem tymczasowym'); if (NW) users.push(NW.id);
+    ok(NW && NW.role === 'kierownik' && NW.must_change_password, 'nowa osoba od razu z kontem i hasłem tymczasowym'); if (NW) users.push(NW.id);
     await p.keyboard.press('Escape');
     const WK2 = await call('d1/instalatorzy', { name: '[T-UI] Do usunięcia ' + tag }, AC);
     await p.goto(BASE + '/pracownicy?p=' + WK2.id); await p.waitForSelector(`#modal-box [data-usun="d1/instalatorzy/${WK2.id}"]`);

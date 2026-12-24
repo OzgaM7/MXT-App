@@ -15,12 +15,15 @@
   const depName = (id, name) => depOk(id) ? name : 'Pozostałe';
 
   // ---------- API ----------
-  async function api(path, body, method) {
+  // Zapytania w tle (liczniki) nie przedłużają sesji, gdy od minuty nikt nie używa aplikacji.
+  let touched = Date.now();
+  const bg = () => Date.now() - touched > 60000 ? { 'X-MXT-Tlo': '1' } : {};
+  async function api(path, body, method, again) {
     let r;
     try {
       r = await fetch('/api/' + path, {
         method: method || (body ? 'POST' : 'GET'),
-        headers: body ? { 'Content-Type': 'application/json' } : {},
+        headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...bg() },
         body: body ? JSON.stringify(body) : undefined,
         credentials: 'same-origin', cache: 'no-store'
       });
@@ -29,7 +32,10 @@
       const e = new Error('Brak połączenia z internetem. Sprawdź połączenie i spróbuj ponownie – wpisane dane zostały w formularzu.'); e.status = 0; e.offline = true; throw e;
     }
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && path !== 'login' && path !== 'me' && user) { setUser(null); go('/', true); }
+    if (r.status === 401 && !path.startsWith('login') && path !== 'me' && user) signedOut();
+    if (r.status === 403 && j.code === 'must_setup_2fa' && user) { user.mustSetup2fa = true; go('/konto', true); }
+    // Ważna operacja: pytanie „Potwierdź, że to Ty” i jedno ponowienie.
+    if (r.status === 403 && j.code === 'potwierdz' && !again) { await window.MXT_KONTO.confirm(); return api(path, body, method, true); }
     if (r.status === 403 && j.code === 'must_change_password' && user) { user.mustChangePassword = true; go('/zmiana-hasla', true); }
     if (!r.ok) { const e = new Error(j.error || 'Błąd połączenia (' + r.status + ')'); e.status = r.status; e.data = j; throw e; }
     return j;
@@ -72,6 +78,8 @@
     // Hasło startowe lub zresetowane: żaden inny ekran, dopóki użytkownik nie ustawi własnego hasła (serwer też to wymusza).
     if (user.mustChangePassword && p !== '/zmiana-hasla') { history.replaceState({}, '', '/zmiana-hasla'); return passwordScreen(true); }
     if (p === '/zmiana-hasla') return passwordScreen(!!user.mustChangePassword);
+    // Minął czas na włączenie 2FA: do ustawienia jest tylko „Moje konto” (serwer też to wymusza).
+    if (user.mustSetup2fa && p !== '/konto') { history.replaceState({}, '', '/konto'); p = '/konto'; }
     const to = moved(p);
     if (to) { history.replaceState({}, '', to); p = location.pathname; }
     const R = window.MXT_MODULES.routes;
@@ -96,8 +104,10 @@
     if (u && !offline) remembered.set(u); else if (!u) remembered.clear();
     renderMenu();
     bell.refresh();
-    $('#search-open').hidden = !can('search.global') || !!(u && u.mustChangePassword);
+    $('#search-open').hidden = !can('search.global') || limitedAccess();
   }
+  // Konto, które musi najpierw zmienić hasło albo włączyć 2FA.
+  const limitedAccess = () => !!user && !!(user.mustChangePassword || user.mustSetup2fa);
   const can = p => !!user && (user.permissions || []).includes(p);
   // Ekran startowy zależy od konta: biuro – Start, monter – Moje montaże, serwisant – Moje serwisy, odczyty, magazyn; pozostali – powiadomienia.
   const homePath = () => can('tasks.use') ? '/start' : can('field.own') ? '/moje-montaze' : can('service.own') ? '/moje-serwisy'
@@ -110,10 +120,10 @@
   };
   async function chatCount() {
     const b = $('#chat-open');
-    b.hidden = !can('chat.use') || !!user.mustChangePassword;
+    b.hidden = !can('chat.use') || limitedAccess();
     if (b.hidden) return;
     try {
-      const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store' });
+      const r = await fetch('/api/czat/nieprzeczytane', { credentials: 'same-origin', cache: 'no-store', headers: bg() });
       if (!r.ok) return;
       const d = await r.json();
       setCount(b, $('#chat-n'), (d.prywatne || 0) + (d.komunikaty || 0) + (d.pokoje || 0), 'Komunikator');
@@ -124,10 +134,11 @@
     async refresh() {
       chatCount();
       const b = $('#bell');
-      b.hidden = !user || !!user.mustChangePassword;
+      b.hidden = !user || limitedAccess();
       if (b.hidden) return;
       try {
-        const r = await fetch('/api/powiadomienia/licznik', { credentials: 'same-origin', cache: 'no-store' });
+        const r = await fetch('/api/powiadomienia/licznik', { credentials: 'same-origin', cache: 'no-store', headers: bg() });
+        if (r.status === 401 && user) return signedOut();
         if (!r.ok) return;
         setCount(b, $('#bell-n'), (await r.json()).nieprzeczytane || 0, 'Powiadomienia');
       } catch (e) { /* brak sieci – licznik odświeży się później */ }
@@ -152,10 +163,10 @@
     const m = $('#menu'); m.replaceChildren();
     if (!user) return;
     const roles = user.roleLabels && user.roleLabels.length ? user.roleLabels.join(', ') : '';
-    m.innerHTML = `<div class="menu-nav">${user.mustChangePassword ? '' : window.MXT_SHELL.menuHtml()}</div>
+    m.innerHTML = `<div class="menu-nav">${limitedAccess() ? '' : window.MXT_SHELL.menuHtml()}</div>
       <p class="menu-who"><b>${escT(user.fullName || user.login)}</b><span>${escT([user.fullName ? user.login : '', roles].filter(Boolean).join(' · '))}</span></p>
-      ${user.mustChangePassword ? '' : '<button type="button" class="menu-item" data-go="/aplikacja">Aplikacja na telefon i komputer</button>'}
-      <button type="button" class="menu-item" data-go="/zmiana-hasla">Zmień hasło</button>
+      ${limitedAccess() ? '' : '<button type="button" class="menu-item" data-go="/aplikacja">Aplikacja na telefon i komputer</button>'}
+      ${user.mustChangePassword ? '' : '<button type="button" class="menu-item" data-go="/konto">Moje konto i hasło</button>'}
       ${can('departments.view') && !hidden('ghost') ? '<button type="button" class="menu-item" data-go="/ghost">GHOST</button>' : ''}
       <button type="button" class="menu-item menu-out">Wyloguj</button>`;
     m.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { closeMenu(); go(b.dataset.go); }));
@@ -184,10 +195,9 @@
     if (!login || !password) { err.textContent = 'Wpisz login i hasło.'; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = 'Logowanie…';
     try {
-      setUser(await api('login', { login, password }));
-      if (window.MXT_PUSH) window.MXT_PUSH.restore(user.login);
-      $('#password').value = '';
-      go(user.mustChangePassword ? '/zmiana-hasla' : location.pathname + location.search, true);
+      const r = await api('login', { login, password });
+      if (r.dwa) { secondStep(r.dwa); return; }
+      welcome(r);
     } catch (x) {
       err.textContent = x.status === 401 ? 'Nieprawidłowy login lub hasło'
         : x.status === 429 || x.status === 403 ? x.message
@@ -198,6 +208,61 @@
     } finally { btn.disabled = false; btn.textContent = 'Zaloguj'; }
   });
 
+  function welcome(u) {
+    secondStep(null); setUser(u);
+    if (window.MXT_PUSH) window.MXT_PUSH.restore(user.login);
+    $('#password').value = '';
+    go(user.mustChangePassword ? '/zmiana-hasla' : location.pathname + location.search, true);
+  }
+  // Drugi krok: jakie sposoby ma konto (aplikacja, klucz, kody) mówi serwer po poprawnym haśle.
+  let ways = null, recovery = false;
+  function secondStep(w, rec = false) {
+    ways = w; recovery = rec && !!w;
+    $('#login-form').hidden = !!w; $('#dwa-form').hidden = !w; $('#dwa-error').hidden = true; $('#dwa-code').value = ''; $('#dwa-trust').checked = false;
+    if (!w) return;
+    $('#password').value = '';
+    const code = recovery || w.aplikacja, key = w.klucz && window.MXT_KONTO.supported();
+    $('#dwa-lead').textContent = recovery ? 'Wpisz jeden z zapisanych kodów odzyskiwania. Zadziała tylko raz.' : w.aplikacja ? 'Wpisz sześć cyfr z aplikacji uwierzytelniającej.' : key ? 'Użyj klucza dostępu zapisanego na tym koncie.' : 'Ta przeglądarka nie obsługuje kluczy dostępu. Użyj kodu odzyskiwania.';
+    $('#dwa-label').textContent = recovery ? 'Kod odzyskiwania' : 'Kod z aplikacji'; $('#dwa-code').inputMode = recovery ? 'text' : 'numeric';
+    $('#dwa-field').hidden = $('#dwa-submit').hidden = !code; $('#dwa-trust-row').hidden = !code || recovery; $('#dwa-key').hidden = !key || recovery;
+    $('#dwa-other').hidden = !recovery && !w.kody; $('#dwa-other').textContent = !recovery ? 'Nie mam telefonu' : w.aplikacja ? 'Użyj kodu z aplikacji' : 'Użyj klucza dostępu';
+    setTimeout(() => (code ? $('#dwa-code') : $('#dwa-key')).focus(), 50);
+  }
+  const stepError = x => {
+    if (x.data && x.data.code === 'od_nowa') { secondStep(null); $('#login-error').textContent = x.message; $('#login-error').hidden = false; return; }
+    $('#dwa-error').textContent = x.message; $('#dwa-error').hidden = false; $('#dwa-code').select();
+  };
+  $('#dwa-form').addEventListener('submit', async e => {
+    e.preventDefault(); const btn = $('#dwa-submit'), kod = $('#dwa-code').value.trim(); if (!kod || btn.disabled) return;
+    btn.disabled = true; $('#dwa-error').hidden = true;
+    try { welcome(await api('login/kod', { kod, odzyskiwanie: recovery, zaufaj: $('#dwa-trust').checked })); } catch (x) { stepError(x); } finally { btn.disabled = false; }
+  });
+  // Sześć cyfr z aplikacji wysyła się samo.
+  $('#dwa-code').addEventListener('input', () => { if (!recovery && /^\d{6}$/.test($('#dwa-code').value.replace(/\s/g, ''))) $('#dwa-form').requestSubmit(); });
+  const withKey = async (btn, show) => { btn.disabled = true; try { welcome(await api('login/klucz', { odpowiedz: await window.MXT_KONTO.get(await api('login/klucz/opcje', {})) })); } catch (x) { show(x); } finally { btn.disabled = false; } };
+  $('#dwa-key').addEventListener('click', e => { $('#dwa-error').hidden = true; withKey(e.currentTarget, stepError); });
+  $('#login-key').hidden = !window.MXT_KONTO.supported();
+  $('#login-key').addEventListener('click', e => { $('#login-error').hidden = true; withKey(e.currentTarget, x => { $('#login-error').textContent = x.message; $('#login-error').hidden = false; }); });
+  $('#dwa-other').addEventListener('click', () => secondStep(ways, !recovery));
+  $('#dwa-back').addEventListener('click', () => { secondStep(null); $('#password').focus(); });
+
+  // Sesja zakończona przez serwer (bezczynność, zdalne wylogowanie, blokada konta).
+  function signedOut() {
+    setUser(null); $('#modal').hidden = true; secondStep(null); go('/', true);
+    $('#login-error').textContent = 'Sesja się zakończyła. Zaloguj się ponownie.'; $('#login-error').hidden = false;
+  }
+  // Administrator: ostrzeżenie minutę przed wylogowaniem z powodu bezczynności.
+  for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove']) document.addEventListener(ev, () => { const t = Date.now(); if (t - touched > 5000) try { localStorage.setItem('mxt-ruch', t); } catch (e) { /* jw. */ } touched = t; }, { passive: true, capture: true });
+  setInterval(() => {
+    const el = $('#idle'), min = user && user.idleMin, left = min ? Math.ceil((min * 60000 - (Date.now() - touched)) / 1000) : Infinity;
+    if (left > 60) { if (!el.hidden) { el.hidden = true; bell.refresh(); } return; }
+    // Praca w innej karcie przeglądarki też jest aktywnością.
+    let other = 0; try { other = Number(localStorage.getItem('mxt-ruch')) || 0; } catch (e) { /* jw. */ }
+    if (other > touched) { touched = other; return; }
+    if (left <= 0) { el.hidden = true; if (user) api('logout', {}).catch(() => {}).then(signedOut); return; }
+    el.hidden = false; $('#idle-n').textContent = String(left);
+  }, 1000);
+
   async function logout() {
     // Wylogowanie wyłącza powiadomienia push tej osoby na tym urządzeniu (public/konta.js: włączą się same po jej ponownym zalogowaniu).
     const login = user && user.login, sub = window.MXT_PUSH ? await window.MXT_PUSH.endpoint() : null;
@@ -207,9 +272,26 @@
   }
 
   window.addEventListener('popstate', route);
+  // Pobieranie plików: komunikat serwera (brak zgody na eksport, potwierdzenie tożsamości) zamiast nieudanego pliku.
+  async function download(href, again) {
+    const r = await fetch(href, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      if (j.code === 'potwierdz' && !again) { await window.MXT_KONTO.confirm(); return download(href, true); }
+      throw new Error(j.error || 'Nie udało się pobrać pliku.');
+    }
+    const cd = r.headers.get('content-disposition') || '', m = cd.match(/filename\*=UTF-8''([^;]+)/i), n = cd.match(/filename="?([^";]+)"?/i);
+    window.MXT_KONTO.save(await r.blob(), m ? decodeURIComponent(m[1]) : n ? n[1] : 'plik');
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[download][href^="/api/"]'); if (!a || e.defaultPrevented) return;
+    e.preventDefault(); if (a.getAttribute('aria-busy')) return;
+    a.setAttribute('aria-busy', 'true');
+    download(a.getAttribute('href')).catch(x => toast(x.message)).finally(() => a.removeAttribute('aria-busy'));
+  });
 
   // Interfejs dla modułów (public/modules.js).
-  window.MXT = { api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), chatCount, hidden, depOk, depName, departments: () => DEPARTMENTS };
+  window.MXT = { reload: async () => { setUser(await api('me')); }, api, go: p => go(p), toast, user: () => user, bell: () => bell.refresh(), chatCount, hidden, depOk, depName, departments: () => DEPARTMENTS };
 
   // ---------- zmiana hasła ----------
   // Te same reguły sprawdza serwer (lib/password.js) – tutaj tylko podpowiedź na żywo.
@@ -217,7 +299,7 @@
     'mxt', 'mxt123', 'mxt2026', 'admin', 'admin123', 'zaq12wsx', 'qwertyuiop', 'abc123', '1q2w3e4r', '1qaz2wsx', 'polska', 'polska123'];
   function pwRules(p, cur) {
     const low = p.toLowerCase(), l = user ? user.login.toLowerCase() : '';
-    return [['co najmniej 10 znaków', p.length >= 10], ['co najmniej jedna litera', /[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/.test(p)], ['co najmniej jedna cyfra', /\d/.test(p)],
+    return [['co najmniej 15 znaków (może to być zdanie)', p.length >= 15], ['co najmniej jedna litera', /[A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż]/.test(p)], ['co najmniej jedna cyfra', /\d/.test(p)],
       ['nie popularne hasło (np. 1234, qwerty)', !!p && !WEAK.some(w => low === w || low.startsWith(w) && low.length - w.length < 3)],
       ['nie zawiera loginu', !!p && !(l && (low.includes(l) || low.includes(l.replace(/\./g, ''))))], ['różne od obecnego', !!p && p !== cur]];
   }
@@ -264,6 +346,7 @@
         // Internet wrócił – sprawdzenie sesji i uprawnień na serwerze.
         window.addEventListener('online', async () => { try { setUser(await api('me')); route(); } catch (x) { if (x.status === 401) { setUser(null); go('/', true); } } }, { once: true });
       } else { if (!e.offline) setUser(null); else { user = null; } }
+      if (e.data && e.data.dwa) secondStep(e.data.dwa);
       if (e.status !== 401) toast('Brak połączenia z serwerem.');
     }
     route();

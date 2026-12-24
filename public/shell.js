@@ -46,6 +46,7 @@
     zatwierdz: '<path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="9"/>', wiedza: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
     ai: '<rect x="5" y="7" width="14" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/>',
     wiecej: '<path d="M4 6h16M4 12h16M4 18h16"/>', dot: '<circle cx="12" cy="12" r="3"/>',
+    telefon: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>', komputer: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 6l-6 6 6 6"/>', right: '<path d="M9 6l6 6-6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
     up: '<path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>', down: '<path d="M12 3v12M7 10l5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', ok: '<path d="M5 12l5 5L20 7"/>',
@@ -65,7 +66,7 @@
       ['/dzial/asystent-telefoniczny', 'Asystent telefoniczny', 'rozmowy'],
       ['/wiedza', 'Wiedza', 'wiedza', [['/wiedza', 'Baza wiedzy'], ['/szkolenia', 'Szkolenia']]],
       ['/ai-workforce', 'Agenci AI', 'ai', [['/ai-workforce', 'Zespół agentów'], ['/ai-board', 'Zarząd AI'], ['/karta-wynikow', 'Wyniki'], ['/ustawienia-ai', 'Konfiguracja']]],
-      ['/bezpieczenstwo', 'Ustawienia', 'admin', [['/bezpieczenstwo', 'Bezpieczeństwo'], ['/automatyzacje', 'Automatyzacje']]]]]
+      ['/bezpieczenstwo', 'Ustawienia', 'admin', [['/bezpieczenstwo', 'Strefa bezpieczeństwa'], ['/automatyzacje', 'Automatyzacje']]]]]
   ];
   // Pasek na dole telefonu: pierwsze pozycje, do których konto ma dostęp (po Start praca w terenie).
   const PHONE = [['/start', 'Start', 'pulpit'], ['/moje-montaze', 'Montaże', 'harmonogram'], ['/moje-serwisy', 'Serwisy', 'serwisy'], ['/zadania', 'Zadania', 'zadania'], ['/pomocnik', 'Asystent', 'ai'], ['/moje-zarobki', 'Zarobki', 'zarobki'],
@@ -95,6 +96,15 @@
     }).join('')}</div>`).join('');
   }
 
+  // Paski nad treścią: tryb awaryjny i zbliżający się obowiązek włączenia 2FA.
+  function notices() {
+    const u = me() || {}, due = u.twofa && u.twofa.required && !u.twofa.on && !u.mustSetup2fa && u.twofa.due, out = [];
+    if ((u.emergency || []).length) out.push('<p class="notice notice-error top-note"><span><b>Działa tryb awaryjny.</b> Część funkcji albo kont jest zablokowana.</span><button type="button" class="btn btn-secondary btn-sm" data-go="/bezpieczenstwo?tab=ochrona">Pokaż</button></p>');
+    else if (u.readOnly) out.push('<p class="notice notice-warn top-note"><span><b>Tylko odczyt.</b> Właściciel chwilowo wstrzymał zapisywanie zmian.</span></p>');
+    if (due && location.pathname !== '/konto') out.push(`<p class="notice notice-warn top-note"><span><b>Włącz logowanie dwuskładnikowe</b> do ${esc(new Date(due).toLocaleDateString('pl-PL'))}. Potem dostęp będzie czekał na jego włączenie.</span><button type="button" class="btn btn-secondary btn-sm" data-go="/konto">Włącz</button></p>`);
+    return out.join('');
+  }
+
   // Ostatnio zapisany adres zakładki. Zakładka ma własny adres (?tab=), więc odświeżenie strony i „Wstecz” zostają na miejscu.
   let settled = '', leaf = null, badges = {};
   /** Ramka strony. tabs: [[klucz, nazwa, [[klucz widoku, nazwa]]?]]; zwraca element na treść (#mod-body). */
@@ -108,7 +118,9 @@
     leaf = byPath || (tabs.length < 2 && viewsOf(cur).length < 2) ? null : active;
     const id = [path, active, tabs.map(t => t[0]).join()].join('|'), ws = root.querySelector(':scope > .ws');
     // To samo miejsce, nowe dane (filtr, zapis): menu i nagłówek zostają, stara treść czeka na nową bez mrugania i skoku strony.
+    const notes = () => { const n = root.querySelector('[data-notes]'); n.innerHTML = notices(); n.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go))); };
     if (ws && ws.dataset.id === id) {
+      notes();
       const old = root.querySelector('#mod-body'), body = document.createElement('div'), hold = document.createElement('div');
       body.className = 'mod-body'; body.id = 'mod-body'; body.setAttribute('aria-busy', 'true');
       // Pisanie w polu wyszukiwania trwa mimo odświeżania listy: pole zachowuje kursor, a dopisane znaki trafiają do nowego pola.
@@ -140,6 +152,7 @@
         ${area && tabs.length > 1 ? `<nav class="ws-mtabs" aria-label="${esc(area.label)}">${tabs.map(t => kidBtn(t, active, 'ws-mt')).join('')}</nav>` : ''}
         <div class="ws-content">
           <div class="ins-bar"><span><b>MXT App na telefonie</b> Ikona, powiadomienia, praca bez zasięgu.</span><button type="button" class="btn btn-primary btn-sm" data-install>Zainstaluj</button><button type="button" class="ins-x" data-install-later aria-label="Ukryj">×</button></div>
+          <div data-notes></div>
           <header class="ws-head"><div class="ws-head-t"><h1 class="ws-title">${esc(cur[1] || title)}</h1><p class="ws-sub" hidden></p></div><div class="ws-actions"></div></header>
           ${views.length > 1 ? `<div class="ws-views" role="tablist">${views.map(([k, l]) => `<button type="button" role="tab" class="ws-v${k === active ? ' on' : ''}" aria-selected="${k === active}" data-view-tab="${esc(k)}">${esc(l)}<span class="ws-badge" data-badge="${esc(k)}" hidden></span></button>`).join('')}</div>` : ''}
           <div class="mod-body" id="mod-body"><p class="muted loading">Wczytywanie…</p></div>
@@ -148,11 +161,13 @@
       ${phone.length > 1 ? `<nav class="ws-bnav" aria-label="Skróty">${phone.map(x => `<button type="button" class="ws-b${onPhone(x) ? ' on' : ''}" data-go="${esc(x[0])}"${onPhone(x) ? ' aria-current="page"' : ''}>${icon(x[2])}<span class="ws-l">${esc(x[1])}</span></button>`).join('')}</nav>` : ''}
     </div>`;
     const side = root.querySelector('.ws-side'); side.scrollTop = scroll;
+    const vt = root.querySelector('.ws-v.on'); if (vt) vt.parentElement.scrollLeft = vt.offsetLeft - 60;
     const mt = root.querySelector('.ws-mt.on'); if (mt) mt.parentElement.scrollLeft = mt.offsetLeft - 60;
     const pick = k => { if (k === active) return; if (k.startsWith('/') && !byPath) return k === path ? pick(viewsOf(cur)[0][0]) : go(k); if (!byPath) { history.pushState({}, '', path); settled = ''; } onTab(k); };
     root.querySelectorAll('[data-dtab]').forEach(b => b.addEventListener('click', () => { const t = tabs.find(x => x[0] === b.dataset.dtab); if (!holds(t, active)) pick(t[0]); else if (viewsOf(t).length) pick(t[0]); }));
     root.querySelectorAll('[data-view-tab]').forEach(b => b.addEventListener('click', () => pick(b.dataset.viewTab)));
     root.querySelectorAll('.ws [data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+    notes();
     M().tabs = tabs;
     return root.querySelector('#mod-body');
   }

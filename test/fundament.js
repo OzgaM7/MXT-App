@@ -37,7 +37,7 @@ const day = n => require('./_setup').warsawDay(n);   // jak aplikacja: data wg c
     eq((await call('konta', { login: 't5.x', full_name: 'X', role: 'monter', extra_roles: ['administrator'] }, A)).s, 400, 'administrator nie jest rolą dodatkową');
     let r = await call('konta', { login: 't5.monter1', full_name: 'Jan Testowy', role: 'monter', phone: '600 100 200' }, A);
     eq(r.s, 201, 'utworzenie konta montera'); const m1 = r.j; created.users.push(m1.id);
-    ok(m1.temporary_password && m1.temporary_password.length === 12, 'hasło tymczasowe');
+    ok(m1.temporary_password && m1.temporary_password.length === 16, 'hasło tymczasowe');
     eq((await call('konta', { login: 't5.monter1', full_name: 'Dubel', role: 'monter' }, A)).s, 409, 'login musi być unikalny');
     const hash = (await pool.query('SELECT password_hash, must_change_password FROM users WHERE id = $1', [m1.id])).rows[0];
     ok(hash.password_hash.startsWith('$2') && hash.must_change_password, 'hasło jako bcrypt, wymuszona zmiana');
@@ -72,6 +72,7 @@ const day = n => require('./_setup').warsawDay(n);   // jak aplikacja: data wg c
     eq(r.s, 201); const iA = r.j; created.installations.push(iA.id);
     const iB = (await call('d1/montaze', { building_id: bld.id, crew_id: crewB.id, planned_date: day(5) }, A)).j; created.installations.push(iB.id);
     let n1 = await unread(M1, 'montaz.przydzial');
+    await pool.query(`DELETE FROM notifications WHERE user_id = $1 AND kind = 'bezpieczenstwo.urzadzenie'`, [m1.id]);   // drugie logowanie bez ciasteczka = nowe urządzenie
     ok(n1.length === 1 && n1[0].title.includes(iA.number) && n1[0].link === '/moje-montaze?m=' + iA.id && n1[0].body.includes('Testowa 1'), 'monter A: powiadomienie o przydziale z adresem i linkiem');
     ok((await unread(M2, 'montaz.przydzial')).every(n => !n.title.includes(iA.number)), 'monter B nie dostaje przydziału ekipy A');
     eq((await call('powiadomienia/licznik', null, M1)).j.nieprzeczytane, 1, 'licznik na dzwonku');

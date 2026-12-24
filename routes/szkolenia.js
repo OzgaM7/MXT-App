@@ -4,6 +4,8 @@
 const express = require('express');
 const { pool } = require('../db');
 const { audit } = require('../lib/audit');
+const kosz = require('../lib/bezp/kosz');
+const { tx } = require('../lib/erp/stock');
 const { requirePerm, can } = require('../lib/rbac');
 const docs = require('../lib/docs');
 const pdf = require('../lib/pdf');
@@ -129,10 +131,16 @@ r.patch('/admin/kursy/:id', idParam, admin, wrap(async (req, res) => {
   await audit(req, 'szkolenia.kurs_zmiana', { resource: 'courses', resourceId: req.params.id, details: f });
   res.json(q.rows[0]);
 }));
+// Usunięcie do kosza (kurs z modułami, lekcjami i testami wraca w całości).
+const trash = (req, table, none) => tx(async c => {
+  const x = (await c.query(`SELECT title FROM ${table} WHERE id = $1 FOR UPDATE`, [req.params.id])).rows[0];
+  if (!x) throw bad(404, none);
+  await kosz.keep(c, table, req.params.id, x.title, req);
+  await c.query(`DELETE FROM ${table} WHERE id = $1`, [req.params.id]);
+  return x.title;
+});
 r.delete('/admin/kursy/:id', idParam, admin, wrap(async (req, res) => {
-  const q = await pool.query('DELETE FROM courses WHERE id = $1 RETURNING title', [req.params.id]);
-  if (!q.rows[0]) throw bad(404, 'Nie znaleziono kursu.');
-  await audit(req, 'szkolenia.kurs_usuniecie', { resource: 'courses', resourceId: req.params.id, details: { tytul: q.rows[0].title } });
+  await audit(req, 'szkolenia.kurs_usuniecie', { resource: 'courses', resourceId: req.params.id, details: { tytul: await trash(req, 'courses', 'Nie znaleziono kursu.') } });
   res.json({ ok: true });
 }));
 r.post('/admin/moduly', admin, wrap(async (req, res) => {
@@ -151,7 +159,7 @@ r.patch('/admin/moduly/:id', idParam, admin, wrap(async (req, res) => {
   res.json(q.rows[0]);
 }));
 r.delete('/admin/moduly/:id', idParam, admin, wrap(async (req, res) => {
-  await pool.query('DELETE FROM modules WHERE id = $1', [req.params.id]);
+  await trash(req, 'modules', 'Nie znaleziono modułu.');
   await audit(req, 'szkolenia.modul_usuniecie', { resource: 'modules', resourceId: req.params.id });
   res.json({ ok: true });
 }));
@@ -201,7 +209,7 @@ r.patch('/admin/lekcje/:id', idParam, admin, wrap(async (req, res) => {
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
 r.delete('/admin/lekcje/:id', idParam, admin, wrap(async (req, res) => {
-  await pool.query('DELETE FROM lessons WHERE id = $1', [req.params.id]);
+  await trash(req, 'lessons', 'Nie znaleziono lekcji.');
   await audit(req, 'szkolenia.lekcja_usuniecie', { resource: 'lessons', resourceId: req.params.id });
   res.json({ ok: true });
 }));
@@ -236,7 +244,7 @@ r.patch('/admin/testy/:id', idParam, admin, wrap(async (req, res) => {
   res.json(q.rows[0]);
 }));
 r.delete('/admin/testy/:id', idParam, admin, wrap(async (req, res) => {
-  await pool.query('DELETE FROM quizzes WHERE id = $1', [req.params.id]);
+  await trash(req, 'quizzes', 'Nie znaleziono testu.');
   await audit(req, 'szkolenia.test_usuniecie', { resource: 'quizzes', resourceId: req.params.id });
   res.json({ ok: true });
 }));

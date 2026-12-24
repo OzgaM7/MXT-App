@@ -97,10 +97,10 @@ r.patch('/zgloszenia/:id', idParam, use, wrap(async (req, res) => {
 // ---------- integracja z botem ----------
 const origin = req => (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 r.get('/integracja', use, wrap(async (req, res) => {
-  const s = await P.settings();
+  const s = await P.settings(), adm = require('../lib/rbac').can(req.user, 'ai.settings');
   res.json({ adres: origin(req) + '/api/asystent/webhook', retencja_dni: s.retention_days,
-    klucz: { ustawiony: !!s.key_hash, koncowka: s.key_hint || '', utworzony: s.key_created_at || null, ostatnie_uzycie: s.last_used_at || null },
-    przyklad: P.sample(false), moze_zmieniac: req.user && require('../lib/rbac').can(req.user, 'ai.settings') });
+    klucz: { ustawiony: !!s.key_hash, koncowka: adm ? s.key_hint || '' : '', utworzony: s.key_created_at || null, ostatnie_uzycie: s.last_used_at || null },
+    przyklad: P.sample(false), moze_zmieniac: adm });
 }));
 r.post('/integracja/klucz', admin, wrap(async (req, res) => {
   const key = await P.newKey(req.user.id);
@@ -141,7 +141,7 @@ r.get('/eksport', use, requirePerm('export.xlsx'), wrap(async (req, res) => {
       { header: 'Notatka', key: 'note', width: 30 }, { header: 'Zlecenie serwisowe', key: 'zlecenie', width: 16 }, { header: 'Test', key: 'is_test' }] }
   ], { title: 'Asystent telefoniczny' });
   await audit(req, 'eksport.xlsx', { resource: 'asystent/eksport', details: { rozmowy: calls.length, zgloszenia: reqs.length } });
-  xlsx.send(res, buf, 'Asystent_telefoniczny');
+  await xlsx.send(res, buf, 'Asystent_telefoniczny');
 }));
 
 module.exports = { webhook, office: r };

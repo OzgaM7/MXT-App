@@ -16,4 +16,8 @@ function testPort(base, span) { let p; if (process.env.TEST_PORTS) { base = Numb
 // Data „dziś + n dni” wg czasu polskiego (jak w aplikacji). Data UTC różni się od polskiej między 23:00 a 1:00 UTC – testy oparte na niej
 // losowo nie przechodziły tuż po północy.
 const warsawDay = (n = 0) => { const d = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' }) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-module.exports = { relaxPasswordFlags, testPort, BAD_PORTS, warsawDay };
+// Konto właściciela chroni wyzwalacz w bazie – test zmienia je z tym samym oznaczeniem co aplikacja (jedna transakcja).
+const asOwner = (pool, sql) => pool.query(`BEGIN; SELECT set_config('mxt.wlasciciel', 'tak', true); ${sql}; COMMIT`);
+// Osoba biura z dostępem do marż i prowizji (nadaje go właściciel w Strefie bezpieczeństwa).
+const grant = (pool, userId, key, allow = true) => pool.query('INSERT INTO user_access (user_id, key, allow) VALUES ($1, $2, $3) ON CONFLICT (user_id, key) DO UPDATE SET allow = excluded.allow', [userId, key, allow]);
+module.exports = { asOwner, grant, relaxPasswordFlags, testPort, BAD_PORTS, warsawDay };

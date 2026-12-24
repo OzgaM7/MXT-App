@@ -35,7 +35,7 @@ const lastErr = () => { const x = seen.at(-1).messages.at(-1).content[0]; return
   try {
     for (let i = 0; i < 100; i++) { try { await fetch(`http://localhost:${P}/api/health`); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4), id = {}, ck = {};
-    await pool.query(`UPDATE users SET is_active = false WHERE role = 'administrator'`);
+    await require('./_setup').asOwner(pool, `UPDATE users SET is_active = false WHERE role = 'administrator'`);
     for (const [k, role] of [['szef', 'administrator'], ['kier', 'kierownik'], ['kier2', 'kierownik'], ['monter', 'pracownik'], ['monter2', 'pracownik']]) {
       id[k] = (await pool.query(`INSERT INTO users (login, password_hash, role, full_name, must_change_password) VALUES ($1,$2,$3,$4,false) RETURNING id`, [`pl.${k}.${TAG}`, hash, role, 'Osoba ' + k])).rows[0].id;
       ck[k] = ((await call('login', null, { login: `pl.${k}.${TAG}`, password: PASS })).h.get('set-cookie') || '').split(';')[0]; }

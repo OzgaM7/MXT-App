@@ -148,6 +148,7 @@ const near = (a, b, m) => { assert.ok(Math.abs(Number(a) - Number(b)) < 0.011, `
 
     // ---------- wyniki działów, polisy, przepływy, eksport, integracje ----------
     const pc = (await call('klienci', { kind: 'osoba_prywatna', name: '[T7] Klient polisy' }, SP.c)).j; T.customers.push(pc.id);
+    await require('./_setup').grant(pool, SP.id, 'ubezpieczenia.finanse');
     const pol = (await call('polisy', { customer_id: pc.id, number: 'T7/POL', insurer: '[T7] Warta', insurance_type: 'NNW', signed_at: today, start_date: today, end_date: '2099-01-01', total_amount: '10000', margin_pct: '12' }, SP.c)).j; T.policies.push(pol.id);
     r = await call(`finanse-erp/wyniki?od=${today}&do=${today}`, null, KS.c);
     const d = k => r.j.departments.find(x => x.department_id === k);

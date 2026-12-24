@@ -27,6 +27,8 @@
   <script src="/pomocnik.js" defer></script>
   <script src="/aplikacja.js" defer></script>
   <script src="/konta.js" defer></script>
+  <script src="/konto.js" defer></script>
+  <script src="/bezpieczenstwo.js" defer></script>
   <script src="/teren.js" defer></script>
   <script src="/serwisy.js" defer></script>
   <script src="/odczyty.js" defer></script>
@@ -88,6 +90,21 @@
           </div>
           <p class="form-error" id="login-error" role="alert" hidden></p>
           <button type="submit" class="btn btn-primary btn-block" id="login-submit">Zaloguj</button>
+          <button type="button" class="btn btn-ghost btn-block" id="login-key" hidden>Zaloguj kluczem dostępu</button>
+        </form>
+        <!-- Drugi krok logowania: kod z aplikacji, klucz dostępu albo kod odzyskiwania -->
+        <form class="card login" id="dwa-form" novalidate hidden>
+          <h1 class="pw-title">Potwierdź logowanie</h1>
+          <p class="pw-lead" id="dwa-lead"></p>
+          <div class="field" id="dwa-field">
+            <label for="dwa-code" id="dwa-label">Kod z aplikacji</label>
+            <input id="dwa-code" name="kod" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="20">
+          </div>
+          <label class="toggle" id="dwa-trust-row"><input type="checkbox" id="dwa-trust"> Zaufaj temu urządzeniu</label>
+          <p class="form-error" id="dwa-error" role="alert" hidden></p>
+          <button type="submit" class="btn btn-primary btn-block" id="dwa-submit">Zaloguj</button>
+          <button type="button" class="btn btn-secondary btn-block" id="dwa-key" hidden>Użyj klucza dostępu</button>
+          <div class="dwa-links"><button type="button" class="linkish" id="dwa-other"></button><button type="button" class="linkish" id="dwa-back">Wróć</button></div>
         </form>
         <button type="button" class="login-ins" data-install><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>Zainstaluj aplikację</button>
       </div>
@@ -131,6 +148,7 @@
     <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title" id="modal-box"></div>
   </div>
 
+  <div class="idle" id="idle" role="alertdialog" aria-label="Wylogowanie z powodu bezczynności" hidden><span>Brak aktywności. Wylogowanie za <b id="idle-n">60</b> s.</span><button type="button" class="btn btn-primary btn-sm">Zostań</button></div>
   <div class="toast" id="toast" role="status" hidden></div>
   <noscript><p class="noscript">Aplikacja MXT wymaga włączonej obsługi JavaScript.</p></noscript>
 </body>

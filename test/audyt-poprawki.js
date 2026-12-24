@@ -39,6 +39,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
     };
     const AD = await mk('taud.admin', 'administrator'), KR = await mk('taud.kierownik', 'kierownik'), UZ = await mk('taud.biuro', 'uzytkownik'),
       KS = await mk('taud.ksiegowa', 'ksiegowosc'), MG = await mk('taud.magazyn', 'magazynier'), RZ = await mk('taud.rozlicza', 'rozliczajacy');
+    await require('./_setup').grant(pool, UZ.id, 'ubezpieczenia.finanse');
 
     // ---------- N1: zerwanie połączeń z bazą nie zatrzymuje serwera ----------
     ok(pool.listenerCount('error') > 0, 'pula połączeń ma obsługę zdarzenia „error”');
@@ -374,7 +375,7 @@ const NIP = ['7110079199', '7110158384', '7110316765', '7110395954'];
       const inst = async uid => (await pool.query('SELECT * FROM installers WHERE user_id = $1', [uid])).rows[0];
       const user = async uid => (await pool.query('SELECT role, extra_roles, full_name, phone FROM users WHERE id = $1', [uid])).rows[0];
       const M = (await call('meta', null, AD.c)).j;
-      ok(JSON.stringify(M.roleKeys) === JSON.stringify(['administrator', 'kierownik', 'ksiegowosc', 'pracownik']) && M.roles.administrator === 'Administrator / Właściciel', 'role nadawane: 4 (Administrator / Właściciel, Kierownik, Księgowość, Pracownik)');
+      ok(JSON.stringify(M.roleKeys) === JSON.stringify(['administrator', 'kierownik', 'ksiegowosc', 'agent_ubezp', 'monter', 'serwisant', 'pracownik']) && M.roles.administrator === 'Administrator', 'role nadawane: 7');
       r = await call('konta', { login: 'taud.prac' + sfx3, full_name: '[T-AUD] Nowy Pracownik ' + sfx3, phone: '600 300 400' }, AD.c);
       eq(r.s, 201, 'nowe konto (domyślnie rola Pracownik)'); const U1 = r.j.id; users.push(U1);
       eq((await user(U1)).role, 'pracownik', 'rola Pracownik');

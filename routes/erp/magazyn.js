@@ -238,6 +238,7 @@ r.patch('/dostawcy/:id', idParam, requirePerm('purchases.manage'), fresh('suppli
 
 // ---------- usuwanie wpisów bez historii (lib/usun.js); z historią – wyłączenie ----------
 const zeroLevels = (col) => ({ skip: ['stock_levels'], extra: [['stan magazynowy', `SELECT count(*)::int FROM stock_levels WHERE ${col} = $1 AND (qty <> 0 OR reserved <> 0)`]],
+  kosz: x => [{ t: 'stock_levels', col, id: x.id }],
   before: async (c, x) => { await c.query(`DELETE FROM stock_levels WHERE ${col} = $1`, [x.id]); } });   // puste wiersze stanu zakładane automatycznie
 usun.register(r, '/pozycje', items, { table: 'stock_items', action: 'magazyn.pozycja.usuniecie', what: x => `Pozycja ${x.sku}`, ...zeroLevels('item_id'),
   hint: 'Wyłącz pozycję (nieaktywna) – historia ruchów zostanie.' });

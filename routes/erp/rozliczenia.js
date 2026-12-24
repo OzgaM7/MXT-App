@@ -59,8 +59,7 @@ r.get('/rozliczenie-projektow/:id/xlsx', idParam, fin, wrap(async (req, res) => 
     rows: d.ledger.map(x => ({ ...x, rodzaj: x.typ === 'przychod' ? 'Przychód' : 'Koszt', zrodlo: SRC[x.zrodlo] || x.zrodlo, kat: P.CAT_LABEL[x.kategoria] || x.kategoria,
       kwota: x.typ === 'koszt' ? -x.kwota : x.kwota })) }
   ], { title: `MXT – Rozliczenie projektu ${d.number}` });
-  await audit(req, 'eksport.xlsx', { resource: 'rozliczenie-projektow', resourceId: d.id, details: { projekt: d.number, wiersze: d.ledger.length } });
-  xlsx.send(res, buf, 'Rozliczenie_' + d.number);
+  await xlsx.send(res, buf, 'Rozliczenie_' + d.number, { resource: 'rozliczenie-projektow', resourceId: d.id, details: { projekt: d.number, wiersze: d.ledger.length } });
 }));
 
 module.exports = r;

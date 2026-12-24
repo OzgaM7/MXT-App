@@ -28,6 +28,8 @@
     return Number((a * m + 500000n) / 1000000n) / 100;
   }
 
+  // Marże i prowizje widzi konto z dostępem do danych finansowych działu (Strefa bezpieczeństwa → Dostęp).
+  const fin = () => (U().me().access || []).includes('ubezpieczenia.finanse'), F = html => fin() ? html : '', FC = (...c) => fin() ? c : [];
   async function page(root, path, alive) {
     const sp = U().urlParams();
     tab = U().pickTab(TABS, sp.get('tab'), tab);
@@ -61,17 +63,17 @@
       <section class="hm-kpis" aria-label="Polisy">
         ${tile('Podpisane polisy', String(s.liczba), `aktywne: ${s.aktywne}`, '')}
         ${tile('Kwota polis (łącznie)', pln(s.kwota), 'wartość u towarzystw – nie przychód MXT', '')}
-        ${tile('Zysk MXT', pln(s.zysk), 'z marży', 'ok')}
+        ${F(tile('Zysk MXT', pln(s.zysk), 'z marży', 'ok'))}
         ${tile('Średnia kwota polisy', pln(s.srednia_kwota), '', '')}
-        ${tile('Średnia marża', pct(s.srednia_marza), s.marza_wazona != null ? 'ważona kwotą: ' + pct(s.marza_wazona) : '', '')}
+        ${F(tile('Średnia marża', pct(s.srednia_marza), s.marza_wazona != null ? 'ważona kwotą: ' + pct(s.marza_wazona) : '', ''))}
         ${tile('Kończą się w 30 dni', String(s.konczy_30_wszystkie), s.konczy_30_wszystkie ? 'do odnowienia' : '', 'warn', s.konczy_30_wszystkie ? 'data-go-tab="odnowienia"' : '')}
         ${tile('Przypomnienia do obsłużenia', String(s.przypomnienia_nowe), '', s.przypomnienia_nowe ? 'danger' : '', s.przypomnienia_nowe ? 'data-go-tab="przypomnienia"' : '')}
       </section>
       <div class="pu-grid">
-        <section class="panel"><h2 class="panel-title">Towarzystwa</h2>${ctable(['Towarzystwo', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, { t: 'Zysk', num: 1 }], s.by_insurer.map(x => `<tr>${td('Towarzystwo', esc(x.k))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num')}</tr>`), 'Brak polis.')}</section>
-        <section class="panel"><h2 class="panel-title">Rodzaje ubezpieczeń</h2>${ctable(['Rodzaj', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, { t: 'Zysk', num: 1 }], s.by_type.map(x => `<tr>${td('Rodzaj', esc(x.k))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num')}</tr>`), 'Brak polis.')}</section>
+        <section class="panel"><h2 class="panel-title">Towarzystwa</h2>${ctable(['Towarzystwo', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, ...FC({ t: 'Zysk', num: 1 })], s.by_insurer.map(x => `<tr>${td('Towarzystwo', esc(x.k))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${F(td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num'))}</tr>`), 'Brak polis.')}</section>
+        <section class="panel"><h2 class="panel-title">Rodzaje ubezpieczeń</h2>${ctable(['Rodzaj', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, ...FC({ t: 'Zysk', num: 1 })], s.by_type.map(x => `<tr>${td('Rodzaj', esc(x.k))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${F(td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num'))}</tr>`), 'Brak polis.')}</section>
       </div>
-      <section class="panel"><h2 class="panel-title">Ostatnie 12 miesięcy (data podpisania)</h2>${ctable(['Miesiąc', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, { t: 'Zysk', num: 1 }], s.months.map(x => `<tr>${td('Miesiąc', esc(x.m))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num')}</tr>`), 'Brak polis w ostatnich 12 miesiącach.')}
+      <section class="panel"><h2 class="panel-title">Ostatnie 12 miesięcy (data podpisania)</h2>${ctable(['Miesiąc', { t: 'Polisy', num: 1 }, { t: 'Kwota polis', num: 1 }, ...FC({ t: 'Zysk', num: 1 })], s.months.map(x => `<tr>${td('Miesiąc', esc(x.m))}${td('Polisy', esc(x.n), 'num')}${td('Kwota polis', esc(pln(x.kwota)), 'num')}${F(td('Zysk', `<b>${esc(pln(x.zysk))}</b>`, 'num'))}</tr>`), 'Brak polis w ostatnich 12 miesiącach.')}
         <p class="muted small">${esc(s.uwaga)}</p></section>`;
     body.querySelector('#pd').addEventListener('submit', e => { e.preventDefault(); const f = e.target; Object.assign(pst, { od: val(f, 'od'), do: val(f, 'do'), towarzystwo: val(f, 'towarzystwo'), rodzaj: val(f, 'rodzaj') }); reload(); });
     const x = body.querySelector('#pd-x'); if (x) x.addEventListener('click', () => { for (const k of Object.keys(pst)) pst[k] = ''; reload(); });
@@ -84,7 +86,7 @@
     ${td('Klient', `${esc(window.MXT_UI.firm(p.customer_name))}${p.customer_phone ? `<div class="muted small">${esc(p.customer_phone)}</div>` : ''}`)}
     ${td('Rodzaj', esc(p.insurance_type))}
     ${td('Ochrona', `${esc(fd(p.start_date))} – ${esc(fd(p.end_date))}${p.status === 'konczy_sie' ? `<div class="small txt-warn">zostało ${esc(days(p.days_left))}</div>` : p.status === 'zakonczona' && p.days_left < 0 && !p.closed_at ? `<div class="small txt-danger">${esc(days(-p.days_left))} po końcu</div>` : ''}`)}
-    ${td('Kwota polisy', esc(pln(p.total_amount)), 'num')}${td('Marża', esc(pct(p.margin_pct)), 'num')}${td('Zysk', `<b>${esc(pln(p.profit))}</b>`, 'num')}
+    ${td('Kwota polisy', esc(pln(p.total_amount)), 'num')}${F(td('Marża', esc(pct(p.margin_pct)), 'num') + td('Zysk', `<b>${esc(pln(p.profit))}</b>`, 'num'))}
     ${td('Status', chip(ST_CLS[p.status], ST[p.status]))}${actions ? td('', actions(p), 'td-actions') : ''}</tr>`;
   async function polisy(body, reload, alive) {
     const q = new URLSearchParams(Object.entries(st).filter(([k, v]) => v && k !== 'klient_name'));
@@ -92,7 +94,7 @@
     if (!alive()) return;
     const sum = list.reduce((a, p) => ({ k: a.k + p.total_amount, z: a.z + p.profit }), { k: 0, z: 0 });
     const sel = (id, k, label, o) => `<label class="visually-hidden" for="${id}">${label}</label><select id="${id}" class="select-sm" name="${k}">${o.map(([v, t]) => `<option value="${esc(v)}"${st[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
-    body.innerHTML = `<p data-ws-sub>${list.length} polis · kwota ${esc(pln(sum.k))} · zysk MXT ${esc(pln(sum.z))}${st.klient_name ? ' · klient: ' + esc(st.klient_name) : ''}</p>
+    body.innerHTML = `<p data-ws-sub>${list.length} polis · kwota ${esc(pln(sum.k))}${F(' · zysk MXT ' + esc(pln(sum.z)))}${st.klient_name ? ' · klient: ' + esc(st.klient_name) : ''}</p>
       <form class="toolbar" id="lf"><label class="visually-hidden" for="lq">Szukaj</label><input id="lq" name="q" enterkeyhint="search" class="select-sm" placeholder="Numer polisy, klient, towarzystwo, opis" value="${esc(st.q)}">
         ${sel('ls', 'status', 'Status', [['', 'Każdy status'], ...Object.entries(ST)])}
         ${sel('lt', 'towarzystwo', 'Towarzystwo', [['', 'Wszystkie towarzystwa'], ...dict.insurers.map(i => [i, i])])}
@@ -100,7 +102,7 @@
         <label class="small muted" for="lod">Podpisane od</label><input id="lod" name="od" type="date" class="select-sm" value="${esc(st.od)}"><label class="small muted" for="ldo">do</label><input id="ldo" name="do" type="date" class="select-sm" value="${esc(st.do)}">
         ${sel('lso', 'sort', 'Sortowanie', [['', 'Najnowsze'], ['koniec', 'Koniec ochrony'], ['kwota', 'Kwota'], ['klient', 'Klient']])}
         <button type="submit" class="btn btn-secondary btn-sm">Szukaj</button>${st.klient ? '<button type="button" class="btn btn-ghost btn-sm" id="lk-x">Wszyscy klienci</button>' : ''}<div class="pol-sv"></div></form>
-      <section class="panel">${ctable(['Polisa', 'Klient', 'Rodzaj', 'Ochrona', { t: 'Kwota polisy', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Zysk', num: 1 }, 'Status'], list.map(p => row(p)), 'Brak polis dla wybranych filtrów. Dodaj polisę przyciskiem „Dodaj polisę”.')}</section>`;
+      <section class="panel">${ctable(['Polisa', 'Klient', 'Rodzaj', 'Ochrona', { t: 'Kwota polisy', num: 1 }, ...FC({ t: 'Marża', num: 1 }, { t: 'Zysk', num: 1 }), 'Status'], list.map(p => row(p)), 'Brak polis dla wybranych filtrów. Dodaj polisę przyciskiem „Dodaj polisę”.')}</section>`;
     body.querySelector('#lf').addEventListener('submit', e => { e.preventDefault(); const f = e.target; for (const k of ['q', 'status', 'towarzystwo', 'rodzaj', 'od', 'do', 'sort']) st[k] = val(f, k).trim(); st.limit = ''; reload(); });
     U().moreBar(body, list, n => { st.limit = n; reload(); });
     const kx = body.querySelector('#lk-x'); if (kx) kx.addEventListener('click', () => { st.klient = ''; st.klient_name = ''; reload(); });
@@ -113,7 +115,7 @@
     const list = await api('polisy/do-odnowienia');
     if (!alive()) return;
     body.innerHTML = `<p data-ws-sub>${list.filter(p => p.status === 'konczy_sie').length} kończą się w ciągu 30 dni · ${list.filter(p => p.status === 'zakonczona').length} zakończone w ostatnich 30 dniach bez odnowienia</p>
-      <section class="panel">${ctable(['Polisa', 'Klient', 'Rodzaj', 'Ochrona', { t: 'Kwota polisy', num: 1 }, { t: 'Marża', num: 1 }, { t: 'Zysk', num: 1 }, 'Status', ''], list.map(p => row(p, x => `<button type="button" class="btn btn-primary btn-sm" data-renew="${esc(x.id)}">Odnów</button><button type="button" class="btn btn-ghost btn-sm" data-end="${esc(x.id)}">Klient nie odnawia</button>`)),
+      <section class="panel">${ctable(['Polisa', 'Klient', 'Rodzaj', 'Ochrona', { t: 'Kwota polisy', num: 1 }, ...FC({ t: 'Marża', num: 1 }, { t: 'Zysk', num: 1 }), 'Status', ''], list.map(p => row(p, x => `<button type="button" class="btn btn-primary btn-sm" data-renew="${esc(x.id)}">Odnów</button><button type="button" class="btn btn-ghost btn-sm" data-end="${esc(x.id)}">Klient nie odnawia</button>`)),
         'Brak polis do odnowienia w najbliższych 30 dniach.')}</section>
       <p class="muted small">Odnowienie: nowa polisa z danymi poprzedniej (klient, towarzystwo, rodzaj, opis); po zapisie poprzednia polisa jest oznaczona jako odnowiona. Przypomnienie powstaje automatycznie 30 dni przed końcem ochrony.</p>`;
     body.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => policyCard(b.dataset.p, reload)));
@@ -146,10 +148,10 @@
     if (!alive()) return;
     const by = {}; for (const p of pol) (by[p.customer_id] = by[p.customer_id] || []).push(p);
     body.innerHTML = `<p data-ws-sub>${list.length} klientów z polisami lub oznaczonych w CRM jako klienci działu</p>
-      <section class="panel">${ctable(['Klient', 'Kontakt', { t: 'Polisy', num: 1 }, { t: 'Aktywne', num: 1 }, { t: 'Kwota polis', num: 1 }, { t: 'Zysk', num: 1 }, ''], list.map(c => { const ps = by[c.id] || [];
+      <section class="panel">${ctable(['Klient', 'Kontakt', { t: 'Polisy', num: 1 }, { t: 'Aktywne', num: 1 }, { t: 'Kwota polis', num: 1 }, ...FC({ t: 'Zysk', num: 1 }), ''], list.map(c => { const ps = by[c.id] || [];
         return `<tr>${td('Klient', `<button type="button" class="linkish" data-c="${esc(c.id)}">${esc(c.name)}</button>`)}${td('Kontakt', esc([c.phone, c.email].filter(Boolean).join(' · ') || '–'))}
           ${td('Polisy', esc(ps.length), 'num')}${td('Aktywne', esc(ps.filter(p => ['aktywna', 'konczy_sie'].includes(p.status)).length), 'num')}
-          ${td('Kwota polis', esc(pln(ps.reduce((s, p) => s + p.total_amount, 0))), 'num')}${td('Zysk', `<b>${esc(pln(ps.reduce((s, p) => s + p.profit, 0)))}</b>`, 'num')}
+          ${td('Kwota polis', esc(pln(ps.reduce((s, p) => s + p.total_amount, 0))), 'num')}${F(td('Zysk', `<b>${esc(pln(ps.reduce((s, p) => s + p.profit, 0)))}</b>`, 'num'))}
           ${td('', `<button type="button" class="btn btn-ghost btn-sm" data-cp="${esc(c.id)}" data-cn="${esc(c.name)}">Polisy</button>`, 'td-actions')}</tr>`; }), 'Brak klientów. Klient powstaje w CRM przy rejestracji pierwszej polisy.')}</section>`;
     body.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => window.MXT_BIZ.customerCard(b.dataset.c, reload)));
     body.querySelectorAll('[data-cp]').forEach(b => b.addEventListener('click', () => { st.klient = b.dataset.cp; st.klient_name = b.dataset.cn; tab = 'polisy'; reload(); }));
@@ -164,8 +166,8 @@
     const refresh = () => { policyCard(id, after); if (after) after(); };
     const box = modal(`Polisa ${p.number}`, `<p class="muted">${chip(ST_CLS[p.status], ST[p.status])} · ${esc(p.insurer)} · ${esc(p.insurance_type)}${p.status === 'konczy_sie' ? ` · <b class="txt-warn">koniec za ${esc(days(p.days_left))}</b>` : ''}</p>
       <div class="kpis kpis-3"><div class="kpi kpi-neutral"><span class="kpi-v">${esc(pln(p.total_amount))}</span><span class="kpi-l">Kwota polisy (nie przychód MXT)</span></div>
-        <div class="kpi kpi-neutral"><span class="kpi-v">${esc(pct(p.margin_pct))}</span><span class="kpi-l">Marża</span></div>
-        <div class="kpi kpi-ok"><span class="kpi-v">${esc(pln(p.profit))}</span><span class="kpi-l">Zysk MXT</span></div></div>
+        ${F(`<div class="kpi kpi-neutral"><span class="kpi-v">${esc(pct(p.margin_pct))}</span><span class="kpi-l">Marża</span></div>
+        <div class="kpi kpi-ok"><span class="kpi-v">${esc(pln(p.profit))}</span><span class="kpi-l">Zysk MXT</span></div>`)}</div>
       <dl class="kv"><dt>Klient</dt><dd><button type="button" class="linkish" id="pc-cust">${esc(window.MXT_UI.firm(p.customer_name))}</button>${p.customer_phone ? ' · ' + esc(p.customer_phone) : ''}${p.customer_email ? ' · ' + esc(p.customer_email) : ''}</dd>
         <dt>Podpisana</dt><dd>${esc(fd(p.signed_at))}</dd><dt>Ochrona</dt><dd>${esc(fd(p.start_date))} – ${esc(fd(p.end_date))}</dd>
         ${p.description ? `<dt>Opis polisy</dt><dd class="pre-wrap">${esc(p.description)}</dd>` : ''}${p.notes ? `<dt>Uwagi</dt><dd class="pre-wrap">${esc(p.notes)}</dd>` : ''}
@@ -233,15 +235,15 @@
         ${field('pf-a', 'Początek ochrony', `<input id="pf-a" name="start_date" type="date" required value="${esc(start)}">`)}
         ${field('pf-e', 'Koniec ochrony', `<input id="pf-e" name="end_date" type="date" required value="${esc(p ? String(p.end_date).slice(0, 10) : plusYear(start))}">`)}</div>
       <div class="field-row pf-money">${field('pf-k', 'Kwota całkowita polisy (zł)', `<input id="pf-k" name="total_amount" required inputmode="decimal" placeholder="np. 3000" value="${esc(p ? String(p.total_amount).replace('.', ',') : '')}">`)}
-        ${field('pf-m', 'Procent marży (%)', `<input id="pf-m" name="margin_pct" required inputmode="decimal" placeholder="np. 15" value="${esc(src.margin_pct != null ? String(src.margin_pct).replace('.', ',') : '')}">`)}
-        <div class="field"><span class="flabel">Zysk MXT (wyliczany)</span><output id="pf-z" class="pf-profit" aria-live="polite">–</output></div></div>
-      <p class="muted small">Zysk = kwota całkowita × procent marży / 100, zaokrąglony do grosza. Kwota polisy nie jest przychodem MXT.</p>
+        ${F(`${field('pf-m', 'Procent marży (%)', `<input id="pf-m" name="margin_pct" required inputmode="decimal" placeholder="np. 15" value="${esc(src.margin_pct != null ? String(src.margin_pct).replace('.', ',') : '')}">`)}
+        <div class="field"><span class="flabel">Zysk MXT (wyliczany)</span><output id="pf-z" class="pf-profit" aria-live="polite">–</output></div>`)}</div>
+      ${F('<p class="muted small">Zysk = kwota całkowita × procent marży / 100, zaokrąglony do grosza. Kwota polisy nie jest przychodem MXT.</p>')}
       ${field('pf-x', 'Uwagi (opcjonalnie)', `<textarea id="pf-x" name="notes" rows="2" maxlength="4000">${esc(p ? p.notes : '')}</textarea>`)}
       ${p ? field('pf-r', 'Powód zmiany (do historii, opcjonalnie)', '<input id="pf-r" name="powod" maxlength="300">') : field('pf-f', 'Dokument polisy (PDF, JPG, PNG – opcjonalnie)', '<input id="pf-f" name="file" type="file" accept="application/pdf,image/jpeg,image/png">')}
       ${renewOf ? `<p class="notice">Po zapisie polisa ${esc(renewOf.number)} zostanie oznaczona jako <b>odnowiona</b> (zastąpiona nową).</p>` : ''}`,
     { submit: p ? 'Zapisz zmiany' : 'Zarejestruj polisę', wide: true, onSubmit: async f => {
       const b = { number: val(f, 'number'), insurer: val(f, 'insurer'), insurance_type: val(f, 'insurance_type'), description: val(f, 'description'), signed_at: val(f, 'signed_at'),
-        start_date: val(f, 'start_date'), end_date: val(f, 'end_date'), total_amount: val(f, 'total_amount'), margin_pct: val(f, 'margin_pct'), notes: val(f, 'notes') };
+        start_date: val(f, 'start_date'), end_date: val(f, 'end_date'), total_amount: val(f, 'total_amount'), ...(fin() ? { margin_pct: val(f, 'margin_pct') } : {}), notes: val(f, 'notes') };
       const cid = val(f, 'customer_id');
       if (p) {
         if (cid && cid !== p.customer_id) b.customer_id = cid;
@@ -258,11 +260,11 @@
         try { await api('polisy/' + x.id + '/dokument', { plik: await window.MXT_BIZ.fileToB64(file), nazwa: file.name }); }
         catch (e) { toast('Polisa zapisana, ale dokument nie: ' + e.message); after(); return; }
       }
-      toast(`Polisa ${x.number} zarejestrowana · zysk ${pln(x.profit)}.`); after();
+      toast(`Polisa ${x.number} zarejestrowana${fin() ? ' · zysk ' + pln(x.profit) : ''}.`); after();
     } });
     const box = document.getElementById('modal-box'), $ = s => box.querySelector(s);
-    const z = $('#pf-z'), calc = () => { const v = previewProfit($('#pf-k').value, $('#pf-m').value); z.textContent = v == null ? '–' : pln(v); z.classList.toggle('pf-bad', v == null && !!($('#pf-k').value && $('#pf-m').value)); };
-    $('#pf-k').addEventListener('input', calc); $('#pf-m').addEventListener('input', calc); calc();
+    const z = $('#pf-z'), calc = () => { if (!z) return; const v = previewProfit($('#pf-k').value, $('#pf-m').value); z.textContent = v == null ? '–' : pln(v); z.classList.toggle('pf-bad', v == null && !!($('#pf-k').value && $('#pf-m').value)); };
+    $('#pf-k').addEventListener('input', calc); if (z) $('#pf-m').addEventListener('input', calc); calc();
     $('#pf-a').addEventListener('change', () => { if (!p && $('#pf-a').value) $('#pf-e').value = plusYear($('#pf-a').value); });
     // Wybór klienta z kartoteki (wyszukiwanie na bieżąco) albo nowy klient.
     const pick = $('#pf-pick'), hid = box.querySelector('[name="customer_id"]'), res = $('#pf-res');

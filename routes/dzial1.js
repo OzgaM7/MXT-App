@@ -4,6 +4,7 @@
 const express = require('express');
 const { pool } = require('../db');
 const { audit } = require('../lib/audit');
+const kosz = require('../lib/bezp/kosz');
 const { requirePerm, can } = require('../lib/rbac');
 const docs = require('../lib/docs');
 const pdf = require('../lib/pdf');
@@ -93,6 +94,7 @@ r.delete('/budynki/:id', idParam, use, wrap(async (req, res) => {
     if (!b) throw bad(404, 'Nie znaleziono budynku.');
     const rel = await buildingRelations(client, b.id);
     if (rel.length) throw bad(409, `Budynek ma historię (${rel.map(([l, n]) => `${l}: ${n}`).join(', ')}) – nie można go usunąć. Przenieś go do archiwum.`);
+    await kosz.keep(client, 'buildings', b.id, b.name, req);
     await client.query('DELETE FROM buildings WHERE id = $1', [b.id]);
     await audit(req, 'budynek.usuniecie', { resource: 'buildings', resourceId: b.id, details: { nazwa: b.name, adres: b.address }, client });
     await client.query('COMMIT');
@@ -535,6 +537,7 @@ r.delete('/montaze/:id', idParam, use, wrap(async (req, res) => {
     if (x.crew_id && x.status !== 'anulowany') await notifyCrew(client, x.crew_id, x, 'montaz.anulowanie', `Usunięto montaż ${x.number} z harmonogramu`, { deleted: true });
     const wks = (await client.query('SELECT installer_id FROM installation_workers WHERE installation_id = $1', [x.id])).rows.map(r => r.installer_id);
     if (wks.length && x.status !== 'anulowany') await notifyWorkers(client, wks, x, 'montaz.anulowanie', `Usunięto montaż ${x.number} z harmonogramu`, { deleted: true });
+    await kosz.keep(client, 'installations', x.id, x.number, req);
     await client.query('DELETE FROM installations WHERE id = $1', [x.id]);
     const b = x.site_name ? { name: x.site_name } : (await client.query('SELECT name FROM buildings WHERE id = $1', [x.building_id])).rows[0] || {};
     await audit(req, 'montaz.usuniecie', { resource: 'installations', resourceId: x.id, details: { numer: x.number, budynek: b.name, termin: x.planned_date, status: x.status }, client });

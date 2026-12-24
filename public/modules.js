@@ -1,5 +1,5 @@
 'use strict';
-// Moduły MXT – etap 1: Centrum firmy, Zadania, Moje wnioski, Wnioski, Bezpieczeństwo, Ustawienia AI.
+// Moduły MXT – etap 1: Centrum firmy, Zadania, Moje wnioski, Wnioski, Ustawienia AI.
 // Widoczność w interfejsie wynika z uprawnień z backendu; o dostępie zawsze decyduje serwer (403 + wpis w audycie).
 (() => {
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +35,6 @@
     '/ai-board': { title: 'Zarząd AI', perm: 'command.view', render: aiBoard },
     '/ai-workforce': { title: 'Agenci AI', perm: 'command.view', render: aiWorkforce },
     '/akceptacje': { title: 'Wnioski', perm: 'approvals.request', render: approvalCenter },
-    '/bezpieczenstwo': { title: 'Bezpieczeństwo', perm: 'security.audit', render: securityPage, admin: true },
     '/ustawienia-ai': { title: 'Konfiguracja agentów AI', perm: 'ai.settings', render: aiSettings, admin: true }
   };
   // Trasa bez `perm` jest dostępna dla każdego zalogowanego (np. Powiadomienia); o danych i tak decyduje serwer.
@@ -436,84 +435,6 @@
       : `<section class="panel"><p class="empty-inline">${empty}</p></section>`);
     body.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { apTab = b.dataset.tab; reload(); }));
     bindApprovalActions(body, list, reload);
-  }
-
-  // ---------- Bezpieczeństwo ----------
-  const auditFilter = { status: '', actor_type: '', q: '' };
-  const ACT_LABEL = { logowanie: 'Logowanie', wylogowanie: 'Wylogowanie', odmowa_dostepu: 'Odmowa dostępu' };
-  async function securityPage(root, path, alive) {
-    const body = frame(root, path, 'Bezpieczeństwo', 'Rejestr operacji użytkowników i agentów AI oraz wyłącznik bezpieczeństwa.');
-    const reload = () => render(path, root);
-    const q = new URLSearchParams(Object.entries(auditFilter).filter(([, v]) => v));
-    const [stop, logs, M] = await Promise.all([api('security/agents-stop'), api('audit?' + q), meta()]);
-    if (!alive()) return;
-    const roles = M.roleKeys || Object.keys(M.roles);
-    body.innerHTML = `
-      <section class="panel kill ${stop.stopped ? 'kill-on' : ''}">
-        <div class="kill-text"><h2 class="panel-title">Wyłącznik wszystkich agentów AI</h2>
-          <p>${stop.stopped ? '<b>Agenci są zatrzymani.</b> Żadna operacja zgłoszona przez agenta nie zostanie przyjęta ani wykonana.' : 'Agenci mogą pracować w granicach swoich uprawnień.'}</p>
-          ${stop.updated_by ? `<p class="muted small">Ostatnia zmiana: ${esc(stop.updated_by)} · ${esc(fdt(stop.updated_at))}${stop.reason ? ' · „' + esc(stop.reason) + '”' : ''}</p>` : ''}
-</div>
-        <button type="button" class="btn ${stop.stopped ? 'btn-primary' : 'btn-danger'} btn-kill" id="kill">${stop.stopped ? 'Wznów pracę agentów' : 'Zatrzymaj wszystkich agentów'}</button>
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2 class="panel-title">Rejestr operacji</h2></div>
-        <form class="toolbar" id="af">
-          <label class="visually-hidden" for="af-q">Szukaj</label><input id="af-q" name="q" enterkeyhint="search" class="select-sm" placeholder="Szukaj: akcja, login, zasób" value="${esc(auditFilter.q)}">
-          <label class="visually-hidden" for="af-s">Status</label><select id="af-s" name="status" class="select-sm"><option value="">Każdy status</option>${[['ok', 'OK'], ['odmowa', 'Odmowa'], ['blad', 'Błąd']].map(([k, v]) => `<option value="${k}"${auditFilter.status === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-          <label class="visually-hidden" for="af-a">Kto</label><select id="af-a" name="actor_type" class="select-sm"><option value="">Wszyscy</option>${[['user', 'Użytkownicy'], ['agent', 'Agenci AI'], ['system', 'System'], ['anonim', 'Niezalogowani']].map(([k, v]) => `<option value="${k}"${auditFilter.actor_type === k ? ' selected' : ''}>${v}</option>`).join('')}</select>
-          <button type="submit" class="btn btn-secondary btn-sm">Filtruj</button>
-        </form>
-        <div class="table-wrap"><table class="table table-audit"><thead><tr><th>Czas</th><th>Kto</th><th>Akcja</th><th>Zasób</th><th>Status</th><th>Szczegóły</th></tr></thead><tbody id="audit-rows">${auditRows(logs)}</tbody></table></div>
-        ${logs.length === 100 ? '<button type="button" class="btn btn-secondary btn-sm" id="more">Pokaż starsze</button>' : ''}
-        ${logs.length ? '' : '<p class="empty-inline">Brak wpisów dla wybranych filtrów.</p>'}
-      </section>
-      <section class="panel panel-link"><h2 class="panel-title">Konta pracowników</h2>
-        <p class="muted">Zakładanie kont, role, powiązanie z instalatorami, wyłączanie kont i reset hasła są w menu Zespół.</p>
-        <button type="button" class="btn btn-secondary btn-sm" data-go-konta>Przejdź do kont</button></section>
-      <section class="panel"><h2 class="panel-title">Role i uprawnienia</h2>
-        <div class="table-wrap"><table class="table"><thead><tr><th>Uprawnienie</th>${roles.map(r => `<th class="c">${esc(M.roles[r])}</th>`).join('')}</tr></thead><tbody>
-        ${Object.entries(M.permissions).filter(([k]) => k !== 'parts.sell' || !window.MXT.hidden('czesci')).map(([k, p]) => `<tr><td>${esc(p.label)}</td>${roles.map(r => `<td class="c">${p.roles.includes(r) ? '<b class="txt-ok">TAK</b>' : '<span class="muted">NIE</span>'}</td>`).join('')}</tr>`).join('')}
-        </tbody></table></div>
-        <p class="muted small">Konto ma jedną rolę (konta sprzed uproszczenia ról zachowują dawne uprawnienia do czasu zmiany roli). Aktywne konta: ${M.users.filter(u => u.is_active !== false).map(u => esc(u.login) + ' – ' + [u.role, ...(u.extra_roles || [])].map(r => esc(M.roles[r] || r)).join(' + ')).join(', ')}.</p></section>`;
-    body.querySelector('#kill').addEventListener('click', () => {
-      const stopping = !stop.stopped;
-      modal(stopping ? 'Zatrzymać wszystkich agentów?' : 'Wznowić pracę agentów?', `
-        <p>${stopping ? 'Wszystkie operacje zgłaszane i wykonywane przez agentów AI zostaną natychmiast zablokowane przez serwer.' : 'Agenci wrócą do pracy w granicach swoich uprawnień.'}</p>
-        ${field('k-reason', 'Powód (zapisany w rejestrze)', `<input id="k-reason" name="reason" maxlength="500" ${stopping ? 'required' : ''}>`)}`,
-      { submit: stopping ? 'Zatrzymaj agentów' : 'Wznów agentów', danger: stopping, onSubmit: async f => {
-        if (stopping && !val(f, 'reason').trim()) throw new Error('Podaj powód zatrzymania.');
-        await api('security/agents-stop', { stopped: stopping, reason: val(f, 'reason') });
-        toast(stopping ? 'Agenci zatrzymani.' : 'Agenci wznowieni.'); reload();
-      } });
-    });
-    body.querySelector('[data-go-konta]').addEventListener('click', () => go('/konta'));
-    body.querySelector('#af').addEventListener('submit', e => {
-      e.preventDefault(); const f = e.target;
-      auditFilter.q = val(f, 'q').trim(); auditFilter.status = val(f, 'status'); auditFilter.actor_type = val(f, 'actor_type'); reload();
-    });
-    const more = body.querySelector('#more');
-    if (more) {
-      let last = logs[logs.length - 1].id;
-      more.addEventListener('click', async () => {
-        const q2 = new URLSearchParams(Object.entries(auditFilter).filter(([, v]) => v)); q2.set('przed', last);
-        const next = await api('audit?' + q2);
-        body.querySelector('#audit-rows').insertAdjacentHTML('beforeend', auditRows(next));
-        if (next.length) last = next[next.length - 1].id;
-        if (next.length < 100) more.remove();
-      });
-    }
-  }
-  function auditRows(rows) {
-    const ACT_TYPE = { user: 'użytkownik', agent: 'agent AI', system: 'system', anonim: 'niezalogowany' };
-    return rows.map(x => {
-      // Puste wartości (null / brak) pomijamy – np. import faktury bez AI nie ma modelu ani kosztu.
-      const ent = x.details ? Object.entries(x.details).filter(([, v]) => v != null && v !== '') : [];
-      const det = ent.length ? ent.map(([k, v]) => esc(k) + ': ' + esc(typeof v === 'object' ? JSON.stringify(v) : v)).join(', ') : '';
-      return `<tr class="${x.status === 'odmowa' ? 'row-deny' : ''}"><td class="nowrap">${esc(fdt(x.ts))}</td><td>${esc(x.actor_label || '–')}<div class="muted small">${esc(ACT_TYPE[x.actor_type] || x.actor_type)}</div></td>
-        <td>${esc(ACT_LABEL[x.action] || x.action)}</td><td class="muted">${esc(x.resource || '')}</td>
-        <td>${chip(x.status === 'ok' ? 'ok' : x.status === 'odmowa' ? 'deny' : 'warn', x.status === 'ok' ? 'OK' : x.status === 'odmowa' ? 'Odmowa' : 'Błąd')}</td><td class="muted small">${det}</td></tr>`;
-    }).join('');
   }
 
   // =====================================================================

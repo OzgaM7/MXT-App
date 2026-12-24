@@ -4,6 +4,7 @@
 const express = require('express');
 const { pool } = require('../../db');
 const { audit } = require('../../lib/audit');
+const kosz = require('../../lib/bezp/kosz');
 const { can, requirePerm, ROLES } = require('../../lib/rbac');
 const { tx, r2 } = require('../../lib/erp/stock');
 const { wrap, bad, idParam, V, fresh } = require('../_util');
@@ -59,8 +60,10 @@ r.post('/nieobecnosci', mgr, wrap(async (req, res) => {
   res.status(201).json(q.rows[0]);
 }));
 r.delete('/nieobecnosci/:id', idParam, mgr, wrap(async (req, res) => {
-  const q = await pool.query('DELETE FROM absences WHERE id = $1 RETURNING id', [req.params.id]);
-  if (!q.rows[0]) throw bad(404, 'Nie znaleziono nieobecności.');
+  await tx(async c => {
+    if (!(await kosz.keep(c, 'absences', req.params.id, 'Nieobecność', req))) throw bad(404, 'Nie znaleziono nieobecności.');
+    await c.query('DELETE FROM absences WHERE id = $1', [req.params.id]);
+  });
   await audit(req, 'pracownik.nieobecnosc.usuniecie', { resource: 'absences', resourceId: req.params.id });
   res.json({ ok: true });
 }));
@@ -117,7 +120,7 @@ r.delete('/czas/:id', idParam, own, wrap(async (req, res) => {
   if (!t) throw bad(404, 'Nie znaleziono wpisu.');
   const mine = t.user_id === req.user.id && Date.now() - new Date(t.created_at).getTime() < 7 * 864e5;
   if (!mine && !can(req.user, 'employees.manage')) throw bad(403, 'Możesz usunąć tylko własny wpis do 7 dni od jego dodania.');
-  await pool.query('DELETE FROM time_entries WHERE id = $1', [t.id]);
+  await tx(async c => { await kosz.keep(c, 'time_entries', t.id, `Czas pracy ${Number(t.hours)} h`, req); await c.query('DELETE FROM time_entries WHERE id = $1', [t.id]); });
   await audit(req, 'czas.usuniecie', { resource: 'time_entries', resourceId: t.id, details: { godziny: Number(t.hours), data: String(t.work_date).slice(0, 10) } });
   res.json({ ok: true });
 }));

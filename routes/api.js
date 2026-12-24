@@ -27,7 +27,8 @@ r.get('/meta', requirePerm('departments.view'), wrap(async (req, res) => {
     pool.query(`SELECT a.id, s.display_name, a.title, a.department_id, s.is_active FROM agents a JOIN agent_settings s ON s.agent_id = a.id ORDER BY a.sort_order`).catch(() => ({ rows: [] }))
   ]);
   res.json({
-    departments: d.rows, users: u.rows, roles: ROLES, roleKeys: ROLE_KEYS, roleHelp: ROLE_HELP, agents: ag.rows.map(a => ({ ...a, hidden: require('../lib/ukryte').deptHidden(a.department_id) })),
+    // Role i loginy innych osób widzi tylko zarządzający kontami – pozostałym wystarczy lista nazwisk do wyboru.
+    departments: d.rows, users: can(req.user, 'users.manage') ? u.rows : u.rows.map(({ id, login, full_name, is_active }) => ({ id, login: full_name || login, full_name, is_active })), roles: ROLES, roleKeys: ROLE_KEYS, roleHelp: ROLE_HELP, agents: ag.rows.map(a => ({ ...a, hidden: require('../lib/ukryte').deptHidden(a.department_id) })),
     permissions: Object.fromEntries(Object.entries(PERMISSIONS).map(([k, v]) => [k, { label: v.label, roles: v.roles }])),
     levels: ops.LEVELS,
     operations: Object.fromEntries(Object.entries(ops.OPERATIONS).map(([k, v]) => [k, { ...v, requestable: ops.REQUESTABLE_BY_USER.includes(k) }]))
@@ -179,10 +180,13 @@ r.patch('/tasks/:id', idParam, requirePerm('tasks.own'), fresh('tasks'), wrap(as
 
 r.delete('/tasks/:id', idParam, requirePerm('tasks.use'), wrap(async (req, res) => {
   const t = await loadTaskFor(req, 'delete');
-  await pool.query('DELETE FROM tasks WHERE id = $1', [t.id]);
-  await pool.query('DELETE FROM system_settings WHERE key = ANY($1)', [[Z.TASK + t.id, Z.WHO + t.id]]);
-  await P.drop(pool, 'zadanie', t.id);
-  await audit(req, 'zadanie.usuniecie', { resource: 'tasks', resourceId: t.id, details: { tytul: t.title } });
+  await tx(async c => {
+    await require('../lib/bezp/kosz').keep(c, 'tasks', t.id, t.title, req, [...[Z.TASK, Z.WHO].map(k => ({ t: 'system_settings', col: 'key', id: k + t.id })), ...P.trash(t.id)]);
+    await c.query('DELETE FROM tasks WHERE id = $1', [t.id]);
+    await c.query('DELETE FROM system_settings WHERE key = ANY($1)', [[Z.TASK + t.id, Z.WHO + t.id]]);
+    await P.drop(c, 'zadanie', t.id);
+    await audit(req, 'zadanie.usuniecie', { resource: 'tasks', resourceId: t.id, details: { tytul: t.title }, client: c });
+  });
   res.json({ ok: true });
 }));
 
@@ -314,7 +318,7 @@ r.get('/command-center', requirePerm('command.view'), wrap(async (req, res) => {
       (SELECT count(*)::int FROM installations WHERE status IN ('zaplanowany','w_toku') AND current_date BETWEEN planned_date AND greatest(planned_date, coalesce(planned_end, planned_date))) AS montaze_dzis,
       (SELECT count(*)::int FROM installations WHERE status IN ('zaplanowany','w_toku') AND greatest(planned_date, coalesce(planned_end, planned_date)) < current_date) AS montaze_po_terminie,
       (SELECT count(*)::int FROM installations x WHERE status IN ('zaplanowany','w_toku') AND planned_date BETWEEN current_date AND current_date + 3 AND crew_id IS NULL AND NOT EXISTS (SELECT 1 FROM installation_workers w WHERE w.installation_id = x.id)) AS montaze_bez`).catch(() => ({ rows: [{}] }))).rows[0];
-  if (d3.faktury_po_terminie) alerts.push({ level: 'ostrzezenie', text: `Faktury po terminie płatności: ${d3.faktury_po_terminie}.`, link: '/finanse?tab=naleznosci' });
+  if (d3.faktury_po_terminie && can(req.user, 'finance.view')) alerts.push({ level: 'ostrzezenie', text: `Faktury po terminie płatności: ${d3.faktury_po_terminie}.`, link: '/finanse?tab=naleznosci' });
   if (d3.reklamacje) alerts.push({ level: 'info', text: `Otwarte reklamacje: ${d3.reklamacje}.`, link: '/dzial/podzielniki-i-montaze' });
   if (d3.montaze_po_terminie) alerts.push({ level: 'ostrzezenie', text: `Montaże po terminie: ${d3.montaze_po_terminie} – zaplanuj ponownie.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
   if (d3.montaze_bez) alerts.push({ level: 'ostrzezenie', text: `Montaże w ciągu 3 dni bez pracowników: ${d3.montaze_bez}.`, link: '/dzial/podzielniki-i-montaze?tab=harmonogram' });
@@ -325,7 +329,10 @@ r.get('/command-center', requirePerm('command.view'), wrap(async (req, res) => {
     const m = (await pool.query(`SELECT count(*)::int n FROM jobs WHERE kind = 'mail' AND status = 'blad' AND created_at >= now() - interval '14 days'`)).rows[0].n;
     if (m) alerts.push({ level: 'ostrzezenie', text: `E-maile, których nie udało się wysłać: ${m} – sprawdź i ponów.`, link: '/automatyzacje' });
   }
-  if (admin && denied.rows[0].n) alerts.push({ level: 'info', text: `Odmowy dostępu w ostatnich 24 godzinach: ${denied.rows[0].n}.`, link: '/bezpieczenstwo' });
+  if (can(req.user, 'security.audit')) {
+    const z = (await pool.query(`SELECT count(*)::int n, count(*) FILTER (WHERE level = 'krytyczny')::int k FROM security_alerts WHERE status <> 'zamkniety' AND level <> 'info'`)).rows[0];
+    if (z.n) alerts.push({ level: z.k ? 'krytyczny' : 'ostrzezenie', text: `Alerty bezpieczeństwa: ${z.n}.`, link: '/bezpieczenstwo?tab=historia' });
+  }
   res.json({
     admin, kpi: { ...k, moje: mine.rows[0].n, oczekujace: pend.rows[0].n, decyzje_7d: decided.rows[0].n, odmowy_24h: denied.rows[0].n, agenci_zatrzymani: stopped },
     alerts, tasks: recentTasks.rows, pending: pendList.rows
@@ -333,16 +340,7 @@ r.get('/command-center', requirePerm('command.view'), wrap(async (req, res) => {
 }));
 
 // ---------- Security & Audit ----------
-r.get('/audit', requirePerm('security.audit'), wrap(async (req, res) => {
-  const w = [], p = [];
-  if (['ok', 'odmowa', 'blad'].includes(req.query.status)) { p.push(req.query.status); w.push(`status = $${p.length}`); }
-  if (['user', 'agent', 'system', 'anonim'].includes(req.query.actor_type)) { p.push(req.query.actor_type); w.push(`actor_type = $${p.length}`); }
-  if (req.query.q) { p.push('%' + String(req.query.q).slice(0, 80) + '%'); w.push(`(action ILIKE $${p.length} OR actor_label ILIKE $${p.length} OR resource ILIKE $${p.length})`); }
-  const before = parseInt(req.query.przed, 10);
-  if (before > 0) { p.push(before); w.push(`id < $${p.length}`); }
-  const q = await pool.query(`SELECT * FROM audit_logs ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT 100`, p);
-  res.json(q.rows);
-}));
+r.use('/', require('./bezpieczenstwo'));   // Strefa bezpieczeństwa: przegląd, uprawnienia, sesje, dziennik, alerty, ochrona, kopie, tryb awaryjny
 // Konta pracowników i reset hasła: routes/konta.js (uprawnienie users.manage).
 r.use('/konta', require('./konta'));
 // Powiadomienia (każde konto, tylko własne) i widok pracowników terenowych (monter: tylko montaże własnej ekipy).

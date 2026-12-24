@@ -107,7 +107,7 @@
         <p class="ghost-muted">Pierwsze wejście. Ustaw osobne hasło – inne niż do MXT. Nikt inny go nie zna, więc je zapamiętaj.</p>
         ${field('g-n', 'Nowe hasło GHOST', '<input id="g-n" name="ghost_new" type="password" autocomplete="new-password" required maxlength="200">')}
         ${field('g-r', 'Powtórz hasło', '<input id="g-r" name="ghost_rep" type="password" autocomplete="new-password" required maxlength="200">')}
-        <p class="ghost-hint">Co najmniej 10 znaków, litera i cyfra.</p>
+        <p class="ghost-hint">Co najmniej 15 znaków, litera i cyfra.</p>
         <p class="ghost-err" role="alert" hidden></p>
         <button type="submit" class="ghost-btn">Ustaw hasło i wejdź</button></form>`,
       async f => { await api('ghost/haslo', { nowe: f.ghost_new.value, powtorz: f.ghost_rep.value }); await show(); }, '#g-n');

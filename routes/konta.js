@@ -8,15 +8,16 @@ const { requirePerm, ROLES, EXTRA_ROLES } = require('../lib/rbac');
 const { wrap, bad, idParam, V, fresh } = require('./_util');
 
 const r = express.Router();
+const H = require('../lib/bezp/konta'), S = require('../lib/bezp/sesje'), A = require('../lib/bezp/alerty');   // hierarchia kont, sesje, alerty
 const PR = require('../lib/pracownik');   // konto ↔ pracownik działu (jedna lista pracowników)
 const manage = requirePerm('users.manage');
 const LOGIN = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const EMAIL = /^[^@\s<>,;]+@[^@\s<>,;]+\.[^@\s<>,;]+$/;
 
-// Hasło tymczasowe: 12 znaków bez mylących (0/O, 1/l/I), co najmniej jedna cyfra i litera. Pokazywane raz.
+// Hasło tymczasowe (ważne 24 godziny): 16 znaków bez mylących (0/O, 1/l/I), co najmniej jedna cyfra i litera. Pokazywane raz.
 function tempPassword() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  let t; do { t = Array.from(crypto.randomBytes(12), b => A[b % A.length]).join(''); } while (!/\d/.test(t) || !/[A-Za-z]/.test(t));
+  let t; do { t = Array.from(crypto.randomBytes(16), b => A[b % A.length]).join(''); } while (!/\d/.test(t) || !/[A-Za-z]/.test(t));
   return t;
 }
 const roleOf = v => V.oneOf(v, Object.keys(ROLES), 'Rola');
@@ -27,7 +28,9 @@ function extraRoles(v, main) {
 }
 const email = v => { const e = V.str(v, 200); if (e && !EMAIL.test(e)) throw bad(400, 'Nieprawidłowy adres e-mail.'); return e; };
 
-const LIST = `SELECT u.id, u.updated_at, u.login, u.full_name, u.email, u.phone, u.role, u.extra_roles, u.is_active, u.notify_email, u.must_change_password, u.created_at,
+const TEMP_H = 24;
+const newAdmin = (req, id, login) => A.raise({ kind: 'nowy_administrator', level: 'krytyczny', userId: id, dedup: id, title: `Nadano uprawnienia administratora: ${login}`, details: { konto: login, nadal: req.user.login } });
+const LIST = `SELECT u.id, u.is_owner, u.blocked_at, u.access_expires_at, u.access_role_id, u.updated_at, u.login, u.full_name, u.email, u.phone, u.role, u.extra_roles, u.is_active, u.notify_email, u.must_change_password, u.created_at,
     (SELECT max(ts) FROM audit_logs a WHERE a.actor_id = u.id::text AND a.action = 'logowanie' AND a.status = 'ok') AS last_login,
     (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND s.expires_at > now()) AS sessions,
     (SELECT count(*)::int FROM push_subscriptions p WHERE p.user_id = u.id) AS push_devices,
@@ -65,19 +68,21 @@ r.post('/', manage, wrap(async (req, res) => {
   const login = V.str(b.login, 64, true, 'Login').toLowerCase();
   if (!LOGIN.test(login)) throw bad(400, 'Login: 3–64 znaki, małe litery, cyfry, kropka, myślnik lub podkreślenie (np. j.kowalski).');
   const role = roleOf(b.role || 'pracownik'), extra = extraRoles(b.extra_roles, role);
+  H.assertRoles(req.user, null, { role, extra_roles: extra });
   const temp = tempPassword();
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const u = (await client.query(`INSERT INTO users (login, password_hash, must_change_password, role, extra_roles, full_name, email, phone, created_by)
-      VALUES ($1, $2, true, $3, $4, $5, $6, $7, $8) RETURNING id, login`,
+    const u = (await client.query(`INSERT INTO users (login, password_hash, must_change_password, role, extra_roles, full_name, email, phone, created_by, temp_password_until)
+      VALUES ($1, $2, true, $3, $4, $5, $6, $7, $8, now() + interval '${TEMP_H} hours') RETURNING id, login`,
       [login, await bcrypt.hash(temp, 12), role, extra, V.str(b.full_name, 120, true, 'Imię i nazwisko'), email(b.email), V.str(b.phone, 40), req.user.id])).rows[0];
     const inst = await linkInstaller(client, u.id, V.uuid(b.installer_id, 'Instalator'));
     await PR.fromUser(client, u.id);   // każde konto jest też pracownikiem (nowy wpis albo powiązany pracownik); funkcje z ról
     await audit(req, 'konto.utworzenie', { resource: 'users', resourceId: u.id, details: { konto: login, rola: role, role_dodatkowe: extra, instalator: inst }, client });
     await client.query('COMMIT');
+    if (role === 'administrator') await newAdmin(req, u.id, login);
     res.status(201).json({ id: u.id, login, temporary_password: temp,
-      info: 'Przekaż login i hasło tymczasowe pracownikowi bezpiecznym kanałem (osobiście lub SMS-em). Przy pierwszym logowaniu ustawi własne hasło.' });
+      info: 'Przekaż login i hasło tymczasowe pracownikowi bezpiecznym kanałem (osobiście lub SMS-em). Hasło działa 24 godziny, przy pierwszym logowaniu pracownik ustawi własne.' });
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     if (e.code === '23505') throw bad(409, 'Konto o takim loginie już istnieje.');
@@ -93,6 +98,7 @@ r.patch('/:id', idParam, manage, fresh('users'), wrap(async (req, res) => {
     const t = (await client.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
     if (!t) throw bad(404, 'Nie znaleziono konta.');
     const self = t.id === req.user.id;
+    H.assertManage(req.user, t);
     if (b.full_name !== undefined) f.full_name = V.str(b.full_name, 120, true, 'Imię i nazwisko');
     if (b.email !== undefined) f.email = email(b.email);
     if (b.phone !== undefined) f.phone = V.str(b.phone, 40);
@@ -102,6 +108,7 @@ r.patch('/:id', idParam, manage, fresh('users'), wrap(async (req, res) => {
       if (self && f.role !== t.role) throw bad(400, 'Nie możesz zmienić własnej roli głównej.');
     }
     if (b.extra_roles !== undefined || f.role) f.extra_roles = extraRoles(b.extra_roles !== undefined ? b.extra_roles : t.extra_roles, f.role || t.role);
+    if (f.role || f.extra_roles) H.assertRoles(req.user, t, { role: f.role || t.role, extra_roles: f.extra_roles });
     if (b.is_active !== undefined) {
       f.is_active = !!b.is_active;
       if (self && !f.is_active) throw bad(400, 'Nie możesz wyłączyć własnego konta.');
@@ -116,13 +123,13 @@ r.patch('/:id', idParam, manage, fresh('users'), wrap(async (req, res) => {
     await assertAdminLeft(client);
     // Wyłączone konto: natychmiastowe wylogowanie ze wszystkich urządzeń i koniec powiadomień push.
     if (f.is_active === false) {
-      await client.query('DELETE FROM sessions WHERE user_id = $1', [t.id]);
-      await client.query('DELETE FROM push_subscriptions WHERE user_id = $1', [t.id]);
+      await S.cut(client, t.id);
     }
     const details = { konto: t.login, ...f, ...(b.installer_id !== undefined ? { instalator: inst || 'brak' } : {}) };
     await audit(req, f.is_active === false ? 'konto.wylaczenie' : f.is_active === true && !t.is_active ? 'konto.wlaczenie' : 'konto.zmiana',
       { resource: 'users', resourceId: t.id, details, client });
     await client.query('COMMIT');
+    if (f.role === 'administrator' && t.role !== 'administrator') await newAdmin(req, t.id, t.login);
     res.json((await pool.query(LIST + ' WHERE u.id = $1', [t.id])).rows[0]);
   } catch (e) { await client.query('ROLLBACK').catch(() => {}); throw e; } finally { client.release(); }
 }));
@@ -148,9 +155,10 @@ r.delete('/:id', idParam, manage, wrap(async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const t = (await client.query('SELECT id, login, role FROM users WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
+    const t = (await client.query('SELECT id, login, role, is_owner FROM users WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
     if (!t) throw bad(404, 'Nie znaleziono konta.');
     if (t.id === req.user.id) throw bad(400, 'Nie możesz usunąć własnego konta.');
+    H.assertManage(req.user, t);
     const h = await userHistory(client, t.id);
     if (h.length) throw bad(409, `Konto ma historię w systemie (${h.map(([l, k]) => `${l}: ${k}`).join(', ')}) – nie można go usunąć. Wyłącz konto: pracownik nie zaloguje się, a jego wpisy zostaną.`);
     await client.query('DELETE FROM system_settings WHERE key = $1', ['stawki:' + t.id]);
@@ -164,15 +172,16 @@ r.delete('/:id', idParam, manage, wrap(async (req, res) => {
 
 // Reset hasła (np. gdy pracownik zapomniał hasła): hasło tymczasowe pokazywane raz, zmiana wymagana przy logowaniu.
 r.post('/:id/reset-hasla', idParam, manage, wrap(async (req, res) => {
-  const t = (await pool.query('SELECT id, login, is_active FROM users WHERE id = $1', [req.params.id])).rows[0];
+  const t = (await pool.query('SELECT id, login, role, is_owner, is_active FROM users WHERE id = $1', [req.params.id])).rows[0];
   if (!t) throw bad(404, 'Nie znaleziono konta.');
   if (t.id === req.user.id) throw bad(400, 'Własne hasło zmieniasz w Menu → Zmień hasło.');
+  H.assertManage(req.user, t);
   if (!t.is_active) throw bad(409, 'Konto jest wyłączone. Najpierw je włącz.');
   const temp = tempPassword();
-  await pool.query('UPDATE users SET password_hash = $2, must_change_password = true, updated_at = now() WHERE id = $1', [t.id, await bcrypt.hash(temp, 12)]);
-  await pool.query('DELETE FROM sessions WHERE user_id = $1', [t.id]);
+  await pool.query('UPDATE users SET password_hash = $2, must_change_password = true, temp_password_until = now() + make_interval(hours => $3), updated_at = now() WHERE id = $1', [t.id, await bcrypt.hash(temp, 12), TEMP_H]);
+  await S.cut(pool, t.id);
   await audit(req, 'haslo.reset', { resource: 'users', resourceId: t.id, details: { konto: t.login } });
-  res.json({ login: t.login, temporary_password: temp, info: 'Przekaż hasło tymczasowe pracownikowi bezpiecznym kanałem. Przy logowaniu ustawi własne hasło.' });
+  res.json({ login: t.login, temporary_password: temp, info: 'Przekaż hasło tymczasowe pracownikowi bezpiecznym kanałem. Hasło działa 24 godziny, przy logowaniu ustawi własne hasło.' });
 }));
 
 module.exports = r;

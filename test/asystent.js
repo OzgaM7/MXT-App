@@ -46,9 +46,10 @@ const warsawDate = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/War
     let r = await call('asystent/integracja/klucz', {}, A); eq(r.s, 201, 'administrator generuje klucz');
     const KEY = r.j.klucz; ok(/^mxt_tel_[\w-]{30,}$/.test(KEY), 'format klucza');
     r = await call('asystent/integracja', null, U);
-    ok(r.s === 200 && r.j.adres.endsWith('/api/asystent/webhook') && r.j.klucz.ustawiony && r.j.klucz.koncowka === KEY.slice(-4) && !JSON.stringify(r.j).includes('key_hash') && !JSON.stringify(r.j).includes(KEY),
+    ok(r.s === 200 && r.j.adres.endsWith('/api/asystent/webhook') && r.j.klucz.ustawiony && r.j.klucz.koncowka === '' && !JSON.stringify(r.j).includes('key_hash') && !JSON.stringify(r.j).includes(KEY),
       'integracja: adres, stan klucza, bez klucza i skrótu w odpowiedzi');
     eq(r.j.moze_zmieniac, false, 'pracownik biura bez zmian integracji');
+    eq((await call('asystent/integracja', null, A)).j.klucz.koncowka, KEY.slice(-4), 'końcówkę klucza widzi tylko administrator');
     const stored = (await pool.query(`SELECT value FROM system_settings WHERE key = 'asystent'`)).rows[0].value;
     ok(stored.key_hash && stored.key_hash.length === 64 && !JSON.stringify(stored).includes(KEY), 'w bazie tylko skrót klucza');
     eq((await hook({ call_sid: sid(), rozpoczeta: iso(5) })).s, 401, 'brak nagłówka – odmowa');

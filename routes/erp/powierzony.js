@@ -5,6 +5,8 @@
 const express = require('express');
 const { pool } = require('../../db');
 const { audit } = require('../../lib/audit');
+const { tx } = require('../../lib/erp/stock');
+const kosz = require('../../lib/bezp/kosz');
 const { requirePerm } = require('../../lib/rbac');
 const crypto = require('crypto');
 const MP = require('../../lib/erp/powierzony');
@@ -107,7 +109,7 @@ r.delete('/mp/pozycje/:id', idParam, manage, wrap(async (req, res) => {
   const it = (await pool.query('SELECT id, symbol FROM cm_items WHERE id = $1', [req.params.id])).rows[0];
   if (!it) throw bad(404, 'Nie znaleziono pozycji.');
   if ((await pool.query('SELECT 1 FROM cm_lines WHERE item_id = $1 LIMIT 1', [it.id])).rows[0]) throw bad(409, `Pozycja ${it.symbol} ma ruchy na magazynie – nie można jej usunąć. Możesz ją wycofać (Edytuj → Aktywna).`);
-  await pool.query('DELETE FROM cm_items WHERE id = $1', [it.id]);
+  await tx(async c => { await kosz.keep(c, 'cm_items', it.id, it.symbol, req); await c.query('DELETE FROM cm_items WHERE id = $1', [it.id]); });
   await audit(req, 'magazyn_powierzony.pozycja_usunieta', { resource: 'cm_items', resourceId: it.id, details: { oznaczenie: it.symbol } });
   res.json({ ok: true });
 }));

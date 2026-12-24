@@ -50,7 +50,7 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
     r = await call('ghost/stan', null, G.c); ok(r.j.ustaw_haslo === true && r.j.odblokowany === false, 'właściciel bez hasła: ustaw hasło');
     eq((await call('ghost/panel', null, G.c)).s, 403, 'bez hasła – panel zablokowany');
     eq((await call('ghost/login', { login: G.login, haslo: '' }, G.c)).s, 400, 'bez hasła nie da się zalogować');
-    r = await call('ghost/haslo', { nowe: 'krotkie1', powtorz: 'krotkie1' }, G.c); ok(r.s === 400 && r.j.error.includes('10 znaków'), 'zasady hasła');
+    r = await call('ghost/haslo', { nowe: 'krotkie1', powtorz: 'krotkie1' }, G.c); ok(r.s === 400 && r.j.error.includes('15 znaków'), 'zasady hasła');
     r = await call('ghost/haslo', { nowe: GHOST_PASS, powtorz: GHOST_PASS + 'x' }, G.c); ok(r.s === 400 && r.j.error.includes('Powtórzone'), 'powtórzenie musi się zgadzać');
     r = await call('ghost/haslo', { nowe: MXT_PASS, powtorz: MXT_PASS }, G.c); ok(r.s === 400 && r.j.error.includes('inne niż hasło do MXT'), 'hasło inne niż do MXT');
     r = await call('ghost/haslo', { nowe: GHOST_PASS, powtorz: GHOST_PASS }, G.c); eq(r.s, 201, 'hasło ustawione'); eq(r.j.odblokowany, true);

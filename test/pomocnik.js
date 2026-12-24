@@ -31,7 +31,7 @@ const use = (name, input) => ({ content: [{ type: 'tool_use', id: 'tu_' + name, 
     for (const p of [P, P2]) for (let i = 0; i < 100; i++) { try { await fetch(`http://localhost:${p}/api/health`); break; } catch (e) { await new Promise(r => setTimeout(r, 100)); } }
     const hash = await bcrypt.hash(PASS, 4), id = {}, ck = {};
     // Administratorzy z danych startowych nie biorą udziału w teście (odbiorcami są tylko konta założone tutaj).
-    await pool.query(`UPDATE users SET is_active = false WHERE role = 'administrator'`);
+    await require('./_setup').asOwner(pool, `UPDATE users SET is_active = false WHERE role = 'administrator'`);
     for (const [k, role] of [['szef', 'administrator'], ['pawel', 'administrator'], ['monter', 'pracownik'], ['monter2', 'pracownik'], ['kier', 'kierownik'], ['ksieg', 'ksiegowosc'], ['ogr', 'ograniczony']]) {
       id[k] = (await pool.query(`INSERT INTO users (login, password_hash, role, full_name, must_change_password) VALUES ($1,$2,$3,$4,false) RETURNING id`, [`pm.${k}.${TAG}`, hash, role, 'Osoba ' + k])).rows[0].id;
       const lg = await call(P, 'login', null, { login: `pm.${k}.${TAG}`, password: PASS }); ck[k] = (lg.h.get('set-cookie') || '').split(';')[0]; }

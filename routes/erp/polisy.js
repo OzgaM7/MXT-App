@@ -4,7 +4,7 @@
 const express = require('express');
 const { pool } = require('../../db');
 const { audit } = require('../../lib/audit');
-const { requirePerm } = require('../../lib/rbac');
+const { requirePerm, may } = require('../../lib/rbac');
 const docs = require('../../lib/docs');
 const P = require('../../lib/erp/policies');
 const { tx } = require('../../lib/erp/stock');
@@ -12,6 +12,15 @@ const { wrap, bad, idParam, V, checkFresh, listLimit, withTotal } = require('../
 
 const r = express.Router();
 const use = requirePerm('insurance.manage');
+// Marża i zysk z polis: tylko z dostępem do danych finansowych działu (macierz uprawnień). Pozostali pracują na polisach bez tych pól.
+const MONEY = /^(margin_pct|profit|zysk|marza|marza_wazona|srednia_marza)$/;
+const strip = v => Array.isArray(v) ? v.map(strip) : v && typeof v === 'object' && !(v instanceof Date) ? Object.fromEntries(Object.entries(v).filter(([k]) => !MONEY.test(k)).map(([k, x]) => [k, strip(x)])) : v;
+r.use('/polisy', (req, res, next) => {
+  if (may(req.user, 'ubezpieczenia', 'finanse')) return next();
+  const json = res.json.bind(res); res.json = b => json(strip(b));
+  if (req.body && typeof req.body === 'object') { delete req.body.margin_pct; if (req.method === 'POST' && req.path === '/') req.body.margin_pct = 0; }
+  next();
+});
 const TODAY = `(now() AT TIME ZONE 'Europe/Warsaw')::date`;
 const FIELDS = { number: 'Numer polisy', insurer: 'Towarzystwo', insurance_type: 'Rodzaj ubezpieczenia', description: 'Opis polisy', signed_at: 'Data podpisania',
   start_date: 'Początek ochrony', end_date: 'Koniec ochrony', total_amount: 'Kwota polisy', margin_pct: 'Marża %', notes: 'Uwagi', customer_id: 'Klient' };

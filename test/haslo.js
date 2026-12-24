@@ -13,7 +13,7 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
   const call = async (p, body, cookie, method) => { const r = await fetch(base + '/api/' + p, { method: method || (body ? 'POST' : 'GET'),
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(cookie ? { Cookie: cookie } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { s: r.status, j: await r.json().catch(() => ({})), c: (r.headers.get('set-cookie') || '').split(';')[0] }; };
-  const saved = (await pool.query('SELECT id, password_hash, must_change_password FROM users')).rows;
+  const saved = (await pool.query('SELECT id, login, password_hash, must_change_password FROM users ORDER BY is_owner')).rows;
   const t0 = (await pool.query('SELECT now() AS t')).rows[0].t;
   try {
     await pool.query(`UPDATE users SET must_change_password = true WHERE login IN ('m.ozga', 'm.ozga1')`);
@@ -30,21 +30,21 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
     eq((await call('tasks', { title: 'x' }, U)).s, 403, 'zapis też zablokowany');
 
     // --- polityka haseł (serwer) ---
-    eq((await call('haslo', { obecne: 'zle', nowe: 'Zielona-Gora27' }, U)).s, 400, 'błędne obecne hasło');
-    for (const [p, why] of [['krotkie1', 'za krótkie'], ['bezcyfrhaslo', 'bez cyfry'], ['1234567890', 'popularne'], ['qwerty12345', 'popularne'], ['Mozga1-tajne99', 'zawiera login'], ['98765432101!', 'bez liter']]) {
+    eq((await call('haslo', { obecne: 'zle', nowe: 'Zielona-Gora-2027' }, U)).s, 400, 'błędne obecne hasło');
+    for (const [p, why] of [['Krotkie-Has-14', 'za krótkie (14 znaków)'], ['bezcyfrwtymhasle', 'bez cyfry'], ['aaaaaaaaaaaaaa1', 'za mało różnych znaków'], ['Mozga1-tajne-99999', 'zawiera login'], ['9876543210198765!', 'bez liter']]) {
       r = await call('haslo', { obecne: '1234', nowe: p }, U); eq(r.s, 400, `${p}: ${why}`); ok(r.j.problems && r.j.problems.length, 'lista niespełnionych wymagań');
     }
-    eq((await call('haslo', { obecne: '1234', nowe: 'Zielona-Gora27', powtorz: 'Zielona-Gora28' }, U)).s, 400, 'powtórzenie musi się zgadzać');
-    r = await call('haslo', { obecne: '1234', nowe: 'Zielona-Gora27', powtorz: 'Zielona-Gora27' }, U);
+    eq((await call('haslo', { obecne: '1234', nowe: 'Zielona-Gora-2027', powtorz: 'Zielona-Gora-2028' }, U)).s, 400, 'powtórzenie musi się zgadzać');
+    r = await call('haslo', { obecne: '1234', nowe: 'Zielona-Gora-2027', powtorz: 'Zielona-Gora-2027' }, U);
     eq(r.s, 200); eq(r.j.mustChangePassword, false);
     eq((await call('command-center', null, U)).s, 200, 'po zmianie dostęp do modułów');
     eq((await call('me', null, U2)).s, 401, 'pozostałe sesje wylogowane');
     eq((await login('m.ozga1')).s, 401, 'stare hasło nie działa');
-    r = await login('m.ozga1', 'Zielona-Gora27'); eq(r.s, 200); eq(r.j.mustChangePassword, false, 'kolejne logowanie bez wymuszenia');
+    r = await login('m.ozga1', 'Zielona-Gora-2027'); eq(r.s, 200); eq(r.j.mustChangePassword, false, 'kolejne logowanie bez wymuszenia');
     const hash = (await pool.query(`SELECT password_hash FROM users WHERE login = 'm.ozga1'`)).rows[0].password_hash;
     ok(hash.startsWith('$2') && !hash.includes('Zielona'), 'hasło zapisane jako hash bcrypt');
     // dobrowolna zmiana: nowe musi różnić się od obecnego
-    eq((await call('haslo', { obecne: 'Zielona-Gora27', nowe: 'Zielona-Gora27' }, r.c)).s, 400, 'nowe = obecne');
+    eq((await call('haslo', { obecne: 'Zielona-Gora-2027', nowe: 'Zielona-Gora-2027' }, r.c)).s, 400, 'nowe = obecne');
 
     // --- limit błędnych prób ---
     const K = (await login('k.kretkowska')).c;
@@ -54,17 +54,17 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
     // --- reset hasła przez administratora ---
     let A = (await login('m.ozga')).c;
     eq((await call('konta', null, A)).s, 403, 'administrator też najpierw zmienia hasło startowe');
-    eq((await call('haslo', { obecne: '1234', nowe: 'Admin-Mxt-2026x' }, A)).s, 200);
+    eq((await call('haslo', { obecne: '1234', nowe: 'Admin-Konto-2026x' }, A)).s, 200);
     eq((await call('konta', null, A)).s, 200);
     eq((await call('konta/' + saved[0].id + '/reset-hasla', {}, K)).s, 403, 'użytkownik nie resetuje haseł (zablokowany flagą)');
     const uid = (await pool.query(`SELECT id FROM users WHERE login = 'm.ozga1'`)).rows[0].id;
-    const Uok = (await login('m.ozga1', 'Zielona-Gora27')).c;
+    const Uok = (await login('m.ozga1', 'Zielona-Gora-2027')).c;
     r = await call(`konta/${uid}/reset-hasla`, {}, A); eq(r.s, 200); const temp = r.j.temporary_password;
-    ok(temp.length === 12 && /\d/.test(temp) && /[A-Za-z]/.test(temp), 'hasło tymczasowe');
+    ok(temp.length === 16 && /\d/.test(temp) && /[A-Za-z]/.test(temp), 'hasło tymczasowe');
     eq((await call('me', null, Uok)).s, 401, 'reset wylogowuje konto');
     r = await login('m.ozga1', temp); eq(r.s, 200); eq(r.j.mustChangePassword, true, 'po resecie wymuszona zmiana');
     eq((await call('tasks', null, r.c)).s, 403);
-    eq((await call('haslo', { obecne: temp, nowe: 'Nowe-Haslo-2027' }, r.c)).s, 200);
+    eq((await call('haslo', { obecne: temp, nowe: 'Nowe-Haslo-2027-abc' }, r.c)).s, 200);
     const self = (await pool.query(`SELECT id FROM users WHERE login = 'm.ozga'`)).rows[0].id;
     eq((await call(`konta/${self}/reset-hasla`, {}, A)).s, 400, 'własnego hasła nie resetuje się tą drogą');
     await pool.query(`UPDATE users SET must_change_password = false WHERE login = 'k.kretkowska'`);
@@ -75,7 +75,8 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
     console.log(`OK: testy zmiany hasła przeszły (${passed} sprawdzeń)`);
   } catch (e) { console.error('BŁĄD', e); process.exitCode = 1; }
   finally {
-    for (const u of saved) await pool.query('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1', [u.id, u.password_hash, u.must_change_password]).catch(() => {});
+    for (const u of saved) await pool.query('UPDATE users SET password_hash = $2, must_change_password = $3 WHERE id = $1 AND NOT is_owner', [u.id, u.password_hash, u.must_change_password]).catch(() => {});
+    await require('./_setup').asOwner(pool, `UPDATE users SET password_hash = '${(saved.find(u => u.login === 'm.ozga') || {}).password_hash}', must_change_password = true WHERE is_owner`).catch(() => {});
     await pool.query(`DELETE FROM sessions WHERE created_at >= $1`, [t0]).catch(() => {});
     await pool.end(); srv.kill();
   }

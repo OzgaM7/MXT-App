@@ -223,7 +223,7 @@ r.get('/szablon', use, wrap(async (req, res) => {
       'Przed zapisem aplikacja pokaże podgląd: błędne wiersze i możliwe duplikaty (ten sam budynek i termin) nie zostaną zaimportowane.'
     ].map(t => ({ t })) }
   ], { title: 'MXT – szablon importu montaży' });
-  xlsx.send(res, buf, 'szablon_importu_montazy');
+  await xlsx.send(res, buf, 'szablon_importu_montazy', false);
 }));
 
 r.post('/excel', use, wrap(async (req, res) => {

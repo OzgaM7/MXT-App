@@ -6,7 +6,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bad = (s, m) => new ops.PolicyError(s, m);
 
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(e => {
-  if (e instanceof ops.PolicyError || (e && e.status && e.status < 500 && e.message)) return res.status(e.status).json({ error: e.message });
+  if (e instanceof ops.PolicyError || (e && e.status && e.status < 500 && e.message)) return res.status(e.status).json({ error: e.message, ...(e.kod ? { code: e.kod } : {}) });
+  if (e && e.code === 'MXT01') return res.status(403).json({ error: 'Konto właściciela jest chronione. Zmienia je tylko właściciel.' });
   if (e && e.code === '22P02') return res.status(400).json({ error: 'Nieprawidłowe dane lub identyfikator.' });
   // Dane spoza zakresu bazy (za długi tekst, liczba lub data poza zakresem, niedozwolony znak) – błąd danych, nie serwera.
   if (e && ['22001', '22003', '22007', '22008', '22021', '22004'].includes(e.code)) return res.status(400).json({ error: 'Nieprawidłowe dane (za długi tekst, liczba lub data poza zakresem).' });

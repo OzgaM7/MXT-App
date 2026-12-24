@@ -6,7 +6,8 @@ Moduły działów będą dodawane w kolejnych etapach.
 - **Serwer:** Node.js 22 + Express
 - **Baza:** PostgreSQL (własny serwer, Docker albo Supabase)
 - **Hasła:** wyłącznie hash bcrypt (koszt 12)
-- **Sesja:** losowy token w ciasteczku httpOnly; w bazie zapisany jest tylko jego skrót SHA-256. Logowanie jest pamiętane 30 dni.
+- **Sesja:** losowy token w ciasteczku httpOnly; w bazie zapisany jest tylko jego skrót SHA-256. Administrator jest wylogowywany po 15 minutach bezczynności, pozostali po 7 dniach.
+- **Strefa bezpieczeństwa** (2FA, klucze dostępu, uprawnienia, dziennik, kopie, tryb awaryjny, odzyskiwanie konta właściciela): `docs/BEZPIECZENSTWO.md`
 
 ## Układ aplikacji (od 22.12.2026, wersja 60)
 
@@ -209,12 +210,12 @@ Zakładka **Magazyn** (Ewidencja) obsługuje materiał przekazany przez zlecenio
 
 - **Wymuszenie przez serwer:** konto z `must_change_password = true` (hasło startowe `1234` albo hasło tymczasowe po resecie) po zalogowaniu widzi tylko ekran „Ustaw własne hasło”. Każde inne API zwraca 403 z kodem `must_change_password`, także przy bezpośrednim wywołaniu.
 - **Wymagania hasła** (`lib/password.js`, ten sam zestaw podpowiada ekran na żywo):
-  - co najmniej 10 znaków, litera i cyfra;
+  - co najmniej 15 znaków, litera i cyfra (starsze, krótsze hasła działają do najbliższej zmiany);
   - nie popularne hasło (np. 1234, qwerty), nie zawiera loginu;
   - inne niż obecne.
 - **Po zmianie:** pozostałe sesje są wylogowane, a w rejestrze pojawia się wpis `haslo.zmiana`. Po 5 błędnych próbach podania obecnego hasła obowiązuje 15 minut blokady.
-- **Zmiana w dowolnym momencie:** Menu → „Zmień hasło”.
-- **Zapomniane hasło:** administrator w Konta i role → „Reset hasła”. Hasło tymczasowe jest pokazywane raz, konto zostaje wylogowane, a przy logowaniu pracownik ustawia własne. Wpis w rejestrze: `haslo.reset`.
+- **Zmiana w dowolnym momencie:** Menu → „Moje konto i hasło”.
+- **Zapomniane hasło:** administrator w Zespół → osoba → „Reset hasła” (konto administratora: tylko właściciel). Hasło tymczasowe jest pokazywane raz, konto zostaje wylogowane, a przy logowaniu pracownik ustawia własne. Wpis w rejestrze: `haslo.reset`.
 - **Testy:** `test/haslo.js`, 56 sprawdzeń, w ramach `npm test`.
 
 ## Rozbudowa działu Podzielniki i Montaże – etap 1 (fundament)

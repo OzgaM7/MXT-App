@@ -19,6 +19,8 @@ const fin = requirePerm('finance.view');
 const { r2 } = require('../lib/erp/stock');
 const { plToday } = require('../lib/dzis');
 const usun = require('../lib/usun');
+const kosz = require('../lib/bezp/kosz');
+const { insuranceOnly, may, denied } = require('../lib/bezp/dostep');
 const DEPTS = ['podzielniki-i-montaze', 'sprzedaz-czesci-i-eksport', 'ubezpieczenia'];
 const CUSTOMER_KINDS = ['osoba_prywatna', 'firma', 'wspolnota', 'spoldzielnia', 'zarzadca', 'klient_zagraniczny', 'inny'];
 
@@ -53,6 +55,13 @@ async function findDuplicate(o, exceptId) {
     ) ORDER BY archived_at NULLS FIRST LIMIT 1`, [nip, o.name || '', ph, exceptId || null, o.email || '']);
   return r.rows[0] || null;
 }
+// Agent ubezpieczeniowy widzi i zmienia wyłącznie klientów działu Ubezpieczenia (z polisą albo przypisanych do działu).
+const INSURED = `('ubezpieczenia' = ANY(departments) OR EXISTS (SELECT 1 FROM policies pz WHERE pz.customer_id = customers.id))`;
+r.use('/klienci/:id', wrap(async (req, res, next) => {
+  if (!insuranceOnly(req.user) || !/^[0-9a-f-]{36}$/i.test(req.params.id)) return next();
+  if (!(await pool.query(`SELECT 1 FROM customers WHERE id = $1 AND ${INSURED}`, [req.params.id])).rows[0]) throw bad(404, 'Nie znaleziono klienta.');
+  next();
+}));
 r.get('/klienci', use, wrap(async (req, res) => {
   const p = [], w = [];
   if (req.query.q) {
@@ -65,6 +74,7 @@ r.get('/klienci', use, wrap(async (req, res) => {
   }
   if (DEPTS.includes(req.query.dzial)) { p.push(req.query.dzial); w.push(`$${p.length} = ANY(departments)`); }
   if (CUSTOMER_KINDS.includes(req.query.rodzaj)) { p.push(req.query.rodzaj); w.push(`kind = $${p.length}`); }
+  if (insuranceOnly(req.user)) w.push(INSURED.replace('customers.id', 'c.id'));
   w.push(req.query.archiwum === '1' ? 'archived_at IS NOT NULL' : 'archived_at IS NULL');   // archiwum osobno, domyślnie aktywni
   const q = await pool.query(`SELECT count(*) OVER()::int AS total_count, c.*, (SELECT count(*)::int FROM buildings b WHERE b.customer_id = c.id) AS buildings,
       (SELECT count(*)::int FROM offers o WHERE o.customer_id = c.id) AS offers, (SELECT count(*)::int FROM complaints x WHERE x.customer_id = c.id AND x.status NOT IN ('rozwiazana','odrzucona')) AS open_complaints
@@ -73,8 +83,10 @@ r.get('/klienci', use, wrap(async (req, res) => {
 }));
 r.post('/klienci', use, wrap(async (req, res) => {
   const o = customerFields(req.body || {}, false);
+  if (insuranceOnly(req.user)) o.departments = ['ubezpieczenia'];
   if (!(req.body || {}).potwierdz_duplikat) {
     const d = await findDuplicate(o);
+    if (d && insuranceOnly(req.user)) return res.status(409).json({ error: 'Taki klient jest już w kartotece firmy. Poproś administratora o przypisanie go do działu Ubezpieczenia.' });
     if (d) return res.status(409).json({ error: `W CRM jest już klient „${d.name}”${d.tax_id ? ' (NIP ' + d.tax_id + ')' : ''}${d.archived_at ? ' – w archiwum' : ''}. Otwórz istniejącego albo potwierdź dodanie nowego.`,
       duplikat: true, istniejacy: { id: d.id, name: d.name, archiwum: !!d.archived_at } });
   }
@@ -86,7 +98,9 @@ r.post('/klienci', use, wrap(async (req, res) => {
 }));
 r.patch('/klienci/:id', idParam, use, wrap(async (req, res) => {
   await assertFresh(pool, 'customers', req.params.id, (req.body || {}).updated_at);
-  const { sql, params } = patchSql('customers', req.params.id, customerFields(req.body || {}, true));
+  const f = customerFields(req.body || {}, true);
+  if (insuranceOnly(req.user)) delete f.departments;
+  const { sql, params } = patchSql('customers', req.params.id, f);
   const q = await pool.query(sql, params);
   if (!q.rows[0]) throw bad(404, 'Nie znaleziono klienta.');
   await audit(req, 'klient.zmiana', { resource: 'customers', resourceId: req.params.id });
@@ -115,6 +129,7 @@ r.delete('/klienci/:id', idParam, delPerm, wrap(async (req, res) => {
     if (!c) throw bad(404, 'Nie znaleziono klienta.');
     const rel = await customerRelations(client, c.id);
     if (rel.length) throw bad(409, `Klient ma historię (${rel.map(([l, n]) => `${l}: ${n}`).join(', ')}) – nie można go usunąć. Zarchiwizuj go albo zanonimizuj dane osobowe.`);
+    await kosz.keep(client, 'customers', c.id, c.name, req);
     await client.query('DELETE FROM customers WHERE id = $1', [c.id]);   // historia kontaktów usuwa się kaskadowo
     await audit(req, 'klient.usuniecie', { resource: 'customers', resourceId: c.id, details: { nazwa: c.name }, client });
   });
@@ -145,9 +160,17 @@ r.post('/klienci/:id/anonimizuj', idParam, delPerm, wrap(async (req, res) => {
     await client.query('DELETE FROM communications WHERE customer_id = $1', [c.id]);
     await client.query(`UPDATE mail_outbox SET to_addr = '', body_text = '' WHERE customer_id = $1`, [c.id]);
     await client.query(`UPDATE service_orders SET client_name = 'Zanonimizowano', contact_name = '', contact_phone = '' WHERE customer_id = $1`, [c.id]);
+    await kosz.forget(client, c.id);   // także kopie w koszu
     await audit(req, 'klient.anonimizacja', { resource: 'customers', resourceId: c.id, details: { powod: reason }, client });
   });
   res.json({ ok: true });
+}));
+// Odsłonięcie zasłoniętego numeru PESEL lub dokumentu (w odpowiedziach API numery są maskowane) – z wpisem w dzienniku.
+r.post('/klienci/:id/odslon', idParam, use, wrap(async (req, res) => {
+  const c = (await pool.query('SELECT tax_id, notes FROM customers WHERE id = $1', [req.params.id])).rows[0];
+  if (!c) throw bad(404, 'Nie znaleziono klienta.');
+  await audit(req, 'dane.odsloniecie', { resource: 'customers', resourceId: req.params.id });
+  res.jawne = true; res.json(c);
 }));
 // Karta klienta: kontakty i pełna historia współpracy.
 r.get('/klienci/:id', idParam, use, wrap(async (req, res) => {
@@ -166,6 +189,7 @@ r.get('/klienci/:id', idParam, use, wrap(async (req, res) => {
   ]);
   // Sekcje innych modułów (zlecenia serwisowe, montaże, odczyty, polisy…) – tylko te, do których użytkownik ma uprawnienia.
   const more = await require('../lib/customer360').load(req.user, id);
+  if (insuranceOnly(req.user)) return res.json({ ...c, buildings: [], projects: [], offers: [], sales: [], complaints: [], communications: cm.rows, finance: null, ...more });
   res.json({ ...c, buildings: b.rows, projects: pr.rows, offers: of.rows, sales: sa.rows, complaints: co.rows, communications: cm.rows, finance: can(req.user, 'finance.view') ? fi.rows[0] : null, ...more });
 }));
 r.post('/klienci/:id/komunikacja', idParam, use, wrap(async (req, res) => {
@@ -451,7 +475,7 @@ r.get('/wiedza', use, wrap(async (req, res) => {
   res.json(q.rows);
 }));
 r.get('/wiedza/:id', idParam, use, wrap(async (req, res) => {
-  const d = (await pool.query('SELECT * FROM documents WHERE id = $1', [req.params.id])).rows[0];
+  const d = (await pool.query(`SELECT * FROM documents WHERE id = $1 AND kind IN ('wiedza', 'procedura')`, [req.params.id])).rows[0];
   if (!d) throw bad(404, 'Nie znaleziono dokumentu.');
   const v = await pool.query(`SELECT v.version, v.content, v.file_name, v.file_size, v.note, v.created_at, coalesce(u.login, v.created_by_agent, 'system') AS author
     FROM document_versions v LEFT JOIN users u ON u.id = v.created_by WHERE v.document_id = $1 ORDER BY v.version DESC`, [d.id]);
@@ -486,11 +510,13 @@ r.post('/wiedza', use, wrap(async (req, res) => res.status(201).json(await kbSav
 r.post('/wiedza/:id/wersja', idParam, use, wrap(async (req, res) => res.status(201).json(await kbSave(req, req.params.id))));
 
 // Plik dowolnego dokumentu (PDF) – podgląd w przeglądarce.
-r.get('/dokumenty/:id/plik', idParam, use, wrap(async (req, res) => {
+// Obszar dokumentu decyduje, kto może go pobrać – także gdy ktoś zna identyfikator.
+const docArea = d => d.related_type === 'policy' || (d.department_id === 'ubezpieczenia' && d.kind !== 'szkolenie') ? 'ubezpieczenia' : ['wiedza', 'procedura', 'szkolenie'].includes(d.kind) ? 'wiedza'
+  : d.kind === 'oferta' ? 'klienci' : d.kind === 'eksport' ? 'czesci' : d.related_type === 'service_order' ? 'serwis' : d.related_type === 'reading_schedule' ? 'odczyty' : 'podzielniki';
+r.get('/dokumenty/:id/plik', idParam, wrap(async (req, res) => {
   const v = await docs.getVersion(req.params.id, parseInt(req.query.v, 10) || null);
   if (!v || !v.file_data) throw bad(404, 'Ten dokument nie ma pliku PDF.');
-  // Dokumenty polis (dane osobowe i majątkowe klientów) – tylko z dostępem do Ubezpieczeń, także przy znajomości identyfikatora.
-  if ((v.related_type === 'policy' || v.department_id === 'ubezpieczenia') && !can(req.user, 'insurance.manage')) throw bad(403, 'Brak dostępu do dokumentów działu Ubezpieczenia.');
+  if (!may(req.user, docArea(v), 'pobieranie')) { await denied(req, { dokument: v.kind }); throw bad(403, 'Brak dostępu do tego dokumentu.'); }
   // Skan dokumentu (np. polisy) jako obraz – z właściwym typem i bez wykonywania treści.
   if (['image/jpeg', 'image/png'].includes(v.mime_type)) {
     res.set({ 'Content-Type': v.mime_type, 'Content-Length': v.file_data.length, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
@@ -502,7 +528,7 @@ r.get('/dokumenty/:id/plik', idParam, use, wrap(async (req, res) => {
 
 // ---------- usuwanie wpisów bez historii (lib/usun.js) ----------
 // Oferta: tylko niewysłana (szkic, do akceptacji, anulowana, odrzucona) i bez sprzedaży, faktur, zamówień.
-usun.register(r, '/oferty', use, { table: 'offers', action: 'oferta.usuniecie', what: x => `Oferta ${x.number}`,
+usun.register(r, '/oferty', use, { table: 'offers', kosz: x => x.document_id ? [{ t: 'documents', col: 'id', id: x.document_id }] : [], action: 'oferta.usuniecie', what: x => `Oferta ${x.number}`,
   blockers: x => [...(['szkic', 'do_akceptacji', 'anulowana', 'odrzucona'].includes(x.status) ? [] : [`status „${x.status}”`]), ...(x.sent_at ? ['wysłana do klienta'] : [])],
   after: async (c, x) => { if (x.document_id) await c.query(`DELETE FROM documents d WHERE d.id = $1 AND d.kind = 'oferta' AND NOT EXISTS (SELECT 1 FROM offers WHERE document_id = d.id)
       AND NOT EXISTS (SELECT 1 FROM export_documents WHERE document_id = d.id)`, [x.document_id]); },

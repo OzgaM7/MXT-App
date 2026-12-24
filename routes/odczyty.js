@@ -139,8 +139,7 @@ r.get('/eksport', use, wrap(async (req, res) => {
       { header: 'Wynik', key: 'result', width: 16 }, { header: 'Lokale bez odczytu', key: 'missing_units', type: 'int' }, { header: 'Kolejny termin', key: 'next_due', type: 'date', width: 13 },
       { header: 'Uwagi', key: 'note', width: 36 }] }
   ], { title: 'MXT – odczyty' });
-  await audit(req, 'eksport.xlsx', { resource: 'eksport/odczyty', details: { zestawienie: 'Odczyty', wiersze: s.rows.length + h.rows.length } });
-  xlsx.send(res, buf, 'Odczyty');
+  await xlsx.send(res, buf, 'Odczyty', { resource: 'eksport/odczyty', details: { zestawienie: 'Odczyty' } });
 }));
 
 // ---------- obiekt do odczytów ----------

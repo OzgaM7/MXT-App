@@ -38,6 +38,7 @@ const eq = (a, b, m) => { assert.equal(a, b, m); passed++; };
       return { id, c: (await call('login', { login, password: PASS })).c };
     };
     const AG = await mk('terp6.agent', 'uzytkownik'), SZ = await mk('terp6.szef', 'kierownik'), MG = await mk('terp6.magazyn', 'magazynier'), KS = await mk('terp6.ksiegowa', 'ksiegowosc');
+    await require('./_setup').grant(pool, AG.id, 'ubezpieczenia.finanse');
     // Odbiorcy przypomnień na czas testu: kierownik (+ zawsze osoba rejestrująca polisę).
     await pool.query(`INSERT INTO system_settings (key, value) VALUES ('insurance', $1) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, [JSON.stringify({ recipients: [SZ.id] })]);
 
