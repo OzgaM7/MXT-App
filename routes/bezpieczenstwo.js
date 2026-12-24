@@ -13,7 +13,7 @@ const r = express.Router(), zone = requirePerm('security.audit');
 const P = '/bezpieczenstwo';
 // Operacja krytyczna: ponowne potwierdzenie tożsamości najwyżej 5 minut wcześniej (POST /konto/potwierdz).
 const confirmed = (req, res, next) => req.user.reauth ? next() : res.status(403).json({ error: 'Potwierdź, że to Ty.', code: 'potwierdz' });
-const owner = wrap(async (req, res, next) => { if (!req.user.is_owner) { await D.denied(req, { wymagane: 'właściciel' }); H.assertOwner(req.user); } next(); });
+const owner = wrap(async (req, res, next) => { if (!D.full(req.user)) { await D.denied(req, { wymagane: 'właściciel' }); H.assertOwner(req.user); } next(); });
 async function tx(fn) {
   const c = await pool.connect();
   try { await c.query('BEGIN'); const x = await fn(c); await c.query('COMMIT'); return x; } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
@@ -75,16 +75,16 @@ r.get(P + '/macierz', zone, wrap(async (req, res) => {
 }));
 const ACCOUNTS = () => `SELECT ${S.USER}, u.access_role_id, u.blocked_reason, u.password_changed_at, u.created_at, r.name AS rola_nazwa,
     (SELECT max(last_seen_at) FROM user_devices d WHERE d.user_id = u.id) AS aktywnosc, (SELECT count(*)::int FROM sessions s WHERE s.user_id = u.id AND ${ACTIVE()}) AS sesje,
-    (SELECT count(*)::int FROM user_access x WHERE x.user_id = u.id AND (x.expires_at IS NULL OR x.expires_at > now())) AS wyjatkow
+    (SELECT count(*)::int FROM user_access x WHERE x.user_id = u.id AND x.key <> '${D.FULL}' AND (x.expires_at IS NULL OR x.expires_at > now())) AS wyjatkow
   FROM users u LEFT JOIN access_roles r ON r.id = u.access_role_id`;
 const canManage = (me, x) => { try { H.assertManage(me, x); return x.id !== me.id; } catch (e) { return false; } };
-const accountOut = (me, x) => ({ id: x.id, login: x.login, nazwa: S.nameOf(x), rola: x.role, rola_nazwa: x.is_owner ? 'Właściciel' : x.rola_nazwa || ROLES[x.role] || x.role, rola_ind: x.access_role_id, wlasciciel: x.is_owner, aktywne: x.is_active, zablokowane: x.blocked_at, powod: x.blocked_reason,
+const accountOut = (me, x) => ({ id: x.id, login: x.login, nazwa: S.nameOf(x), rola: x.role, pelne: !x.is_owner && D.full(x), rola_nazwa: x.is_owner ? 'Właściciel' : D.full(x) ? 'Administrator – pełne uprawnienia' : x.rola_nazwa || ROLES[x.role] || x.role, rola_ind: x.access_role_id, wlasciciel: x.is_owner, aktywne: x.is_active, zablokowane: x.blocked_at, powod: x.blocked_reason,
   termin: x.access_expires_at, dwa: S.has2fa(x), dwa_wymagane: S.needs2fa(x), dwa_wymuszone: x.require_2fa, dwa_termin: S.has2fa(x) ? null : x.twofa_due_at, zmiana_hasla: x.must_change_password, haslo_od: x.password_changed_at, aktywnosc: x.aktywnosc, sesje: x.sesje, wyjatkow: x.wyjatkow, mozna: canManage(me, x) });
 r.get(P + '/konta', zone, wrap(async (req, res) => res.json((await pool.query(ACCOUNTS() + ` ORDER BY u.is_owner DESC, u.is_active DESC, (u.role = 'administrator') DESC, ${NAME}`)).rows.map(x => accountOut(req.user, x)))));
 const account = async id => { const x = (await pool.query(ACCOUNTS() + ' WHERE u.id = $1', [id])).rows[0]; if (!x) throw bad(404, 'Nie znaleziono konta.'); return x; };
 r.get(P + '/konta/:id', zone, idParam, wrap(async (req, res) => {
   const x = await account(req.params.id);
-  const ex = (await pool.query(`SELECT x.key, x.allow, x.expires_at, x.reason, x.created_at, ${NAME} AS nadal FROM user_access x LEFT JOIN users u ON u.id = x.granted_by WHERE x.user_id = $1 AND (x.expires_at IS NULL OR x.expires_at > now())`, [x.id])).rows;
+  const ex = (await pool.query(`SELECT x.key, x.allow, x.expires_at, x.reason, x.created_at, ${NAME} AS nadal FROM user_access x LEFT JOIN users u ON u.id = x.granted_by WHERE x.user_id = $1 AND x.key <> '${D.FULL}' AND (x.expires_at IS NULL OR x.expires_at > now())`, [x.id])).rows;
   res.json({ ...accountOut(req.user, x), dostep: D.accessOf(x), z_roli: D.accessOf({ ...x, wyjatki: null, wyjatki_: undefined }), wyjatki: ex });
 }));
 // Wspólny szkielet zmian na koncie: blokada wiersza, hierarchia, wpis w dzienniku.
@@ -128,6 +128,15 @@ change('2fa-reset', '2fa.reset', async (c, t, b, req) => {
   return { zakonczone_sesje: await S.cut(c, t.id), alert: { kind: 'zmiana_2fa', level: 'krytyczny', userId: t.id, dedup: t.id + 'reset', title: `${S.nameOf(t)}: 2FA zresetowane przez ${req.user.login}`, details: { konto: t.login, wykonal: req.user.login } } };
 }, { step: true });
 change('wyloguj', 'sesja.wylogowanie_konta', async (c, t) => ({ zakonczone_sesje: await S.cut(c, t.id, { push: false }) }));
+// Pełne uprawnienia właściciela dla administratora: nadaje i odbiera wyłącznie właściciel.
+change('pelne', 'uprawnienia.pelne', async (c, t, b, req) => {
+  if (!req.user.is_owner) throw bad(403, 'Pełne uprawnienia nadaje i odbiera tylko właściciel.');
+  const on = b.wlacz === true;
+  if (on && (t.role !== 'administrator' || !t.is_active || t.blocked_at)) throw bad(409, 'Pełne uprawnienia może mieć tylko aktywny administrator.');
+  if (on) await c.query(`INSERT INTO user_access (user_id, key, allow, granted_by) VALUES ($1, $2, true, $3) ON CONFLICT (user_id, key) DO UPDATE SET allow = true, expires_at = NULL, granted_by = excluded.granted_by, created_at = now()`, [t.id, D.FULL, req.user.id]);
+  else await c.query('DELETE FROM user_access WHERE user_id = $1 AND key = $2', [t.id, D.FULL]);
+  return { wlacz: on, alert: { kind: 'pelne_uprawnienia', level: on ? 'uwaga' : 'info', userId: t.id, dedup: t.id + on, title: `${S.nameOf(t)}: ${on ? 'nadano' : 'odebrano'} pełne uprawnienia właściciela`, details: { konto: t.login, wykonal: req.user.login } } };
+}, { step: true });
 r.put(P + '/konta/:id/uprawnienie', zone, idParam, wrap(async (req, res) => {
   const b = req.body || {}, key = String(b.klucz || ''), allow = b.zezwol === null || b.zezwol === undefined ? null : !!b.zezwol;
   const until = b.do ? new Date(b.do) : null;
@@ -172,7 +181,7 @@ r.post(P + '/role', zone, wrap(async (req, res) => {
 }));
 r.patch(P + '/role/:id', zone, idParam, wrap(async (req, res) => {
   const old = (await pool.query('SELECT * FROM access_roles WHERE id = $1', [req.params.id])).rows[0]; if (!old) throw bad(404, 'Nie znaleziono roli.');
-  if (!req.user.is_owner && Object.keys(old.access).some(D.ownerOnly)) throw bad(403, 'Rolę z dostępem do finansów zmienia właściciel.');
+  if (!D.full(req.user) && Object.keys(old.access).some(D.ownerOnly)) throw bad(403, 'Rolę z dostępem do finansów zmienia właściciel.');
   const x = roleInput(req);
   await tx(async c => {
     await c.query('UPDATE access_roles SET name = $2, base_role = $3, access = $4, updated_at = now() WHERE id = $1', [old.id, x.name, x.base, JSON.stringify(x.access)]);
@@ -250,7 +259,7 @@ r.patch(P + '/alerty/:id', zone, wrap(async (req, res) => {
   if (!/^\d{1,18}$/.test(req.params.id)) throw bad(404, 'Nie znaleziono alertu.');
   const a = (await pool.query('SELECT * FROM security_alerts WHERE id = $1', [req.params.id])).rows[0]; if (!a) throw bad(404, 'Nie znaleziono alertu.');
   // Alertu o własnym koncie nie zamyka jego bohater – chyba że to właściciel.
-  if (a.user_id === req.user.id && !req.user.is_owner) throw bad(403, 'Alert dotyczący Twojego konta zamyka inny administrator albo właściciel.');
+  if (a.user_id === req.user.id && !D.full(req.user)) throw bad(403, 'Alert dotyczący Twojego konta zamyka inny administrator albo właściciel.');
   await pool.query('UPDATE security_alerts SET status = $2, note = $3, handled_by = $4, handled_at = now() WHERE id = $1', [a.id, st, V.str(b.notatka, 500) || a.note, req.user.id]);
   await audit(req, 'alert.' + (st === 'zamkniety' ? 'zamkniecie' : 'przejecie'), { resource: 'security_alerts', resourceId: a.id, details: { alert: a.title, notatka: V.str(b.notatka, 500) } });
   res.json({ ok: true });
@@ -264,7 +273,7 @@ r.get(P + '/ochrona', zone, wrap(async (req, res) => {
     pool.query(`SELECT count(*)::int AS n FROM integration_tokens WHERE is_active`).catch(() => ({ rows: [{ n: 0 }] })), B.status(),
     pool.query(`SELECT value FROM system_settings WHERE key = 'bezp.awaryjny'`), pool.query(`SELECT value ? 'key_hash' AS jest FROM system_settings WHERE key = 'asystent'`)]);
   const env = k => !!process.env[k];
-  res.json({ wlasciciel: !!req.user.is_owner, ustawienia: st, zakresy: U.LIMITS, eksporty: ex.rows, kosz: trash.rows[0].n, kopie: kop, awaryjny: a, awaryjny_od: (who.rows[0] || { value: {} }).value.od || null,
+  res.json({ wlasciciel: D.full(req.user), glowny: !!req.user.is_owner, ustawienia: st, zakresy: U.LIMITS, eksporty: ex.rows, kosz: trash.rows[0].n, kopie: kop, awaryjny: a, awaryjny_od: (who.rows[0] || { value: {} }).value.od || null,
     // Klucze i sekrety: tylko informacja, czy są ustawione – wartości nigdy nie opuszczają serwera.
     klucze: [['Szyfrowanie danych i czatu', env('MXT_SECRET_KEY')], ['Claude (asystent, odczyt dokumentów)', env('ANTHROPIC_API_KEY')], ['Poczta (SMTP)', env('SMTP_HOST')], ['Asystent telefoniczny', !!(phone.rows[0] || {}).jest], ['Magazyn kopii', S3.configured()]].map(([nazwa, jest]) => ({ nazwa, jest })), tokeny: tok.rows[0].n });
 }));
@@ -327,14 +336,14 @@ r.post(P + '/awaryjny', zone, owner, confirmed, wrap(async (req, res) => {
     const out = {};
     if (op === 'wyloguj' || op === 'hasla') {
       if (!on) throw bad(400, 'Tej operacji nie da się wyłączyć.');
-      if (op === 'hasla') out.konta = (await c.query('UPDATE users SET must_change_password = true WHERE is_active AND NOT is_owner')).rowCount;
+      if (op === 'hasla') out.konta = (await c.query('UPDATE users SET must_change_password = true WHERE is_active AND NOT is_owner AND id <> $1', [req.user.id])).rowCount;
       out.sesje = (await c.query('DELETE FROM sessions WHERE token_hash <> $1' + (op === 'hasla' ? ' AND user_id <> $2' : ' AND $2::uuid IS NOT NULL'), [req.sessionHash, req.user.id])).rowCount;
       await c.query('UPDATE user_devices SET trusted_until = NULL WHERE user_id <> $1', [req.user.id]);
     } else {
       const { a } = await U.get();
       await U.save('bezp.awaryjny', { ...a, [op]: on, od: on ? new Date().toISOString() : a.od }, req.user.id, c);
       if (on && op === 'zawieszenie') out.sesje = (await c.query(`DELETE FROM sessions s USING users u WHERE u.id = s.user_id AND u.role <> 'administrator' AND NOT u.is_owner`)).rowCount;
-      if (on && op === 'lockdown') { out.sesje = (await c.query('DELETE FROM sessions s USING users u WHERE u.id = s.user_id AND NOT u.is_owner')).rowCount; await c.query('UPDATE user_devices SET trusted_until = NULL WHERE user_id <> $1', [req.user.id]); }
+      if (on && op === 'lockdown') { out.sesje = (await c.query('DELETE FROM sessions s USING users u WHERE u.id = s.user_id AND NOT ' + D.FULL_SQL)).rowCount; await c.query('UPDATE user_devices SET trusted_until = NULL WHERE user_id <> $1', [req.user.id]); }
     }
     await c.query('UPDATE sessions SET reauth_at = NULL WHERE token_hash = $1', [req.sessionHash]);   // następna operacja wymaga ponownego potwierdzenia
     await audit(req, 'awaryjny.' + op, { resource: 'system', details: { wlaczono: on, ...out }, client: c });
@@ -348,6 +357,7 @@ r.post(P + '/awaryjny', zone, owner, confirmed, wrap(async (req, res) => {
 }));
 // Przekazanie roli właściciela innemu administratorowi – tylko sam właściciel.
 r.post(P + '/wlasciciel', zone, owner, confirmed, wrap(async (req, res) => {
+  if (!req.user.is_owner) throw bad(403, 'Rolę przekazuje tylko właściciel.');
   const b = req.body || {}, id = V.uuid(b.konto, 'Konto', true);
   if (String(b.potwierdzenie || '').trim().toUpperCase() !== 'PRZEKAZUJĘ') throw bad(400, 'Wpisz słowo PRZEKAZUJĘ.');
   const t = await account(id);

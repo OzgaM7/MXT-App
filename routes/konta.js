@@ -116,6 +116,7 @@ r.patch('/:id', idParam, manage, fresh('users'), wrap(async (req, res) => {
     const keys = Object.keys(f);
     if (keys.length) await client.query(`UPDATE users SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`, [t.id, ...keys.map(k => f[k])]);
     let inst;
+    if (f.role && f.role !== 'administrator') await client.query('DELETE FROM user_access WHERE user_id = $1 AND key = $2', [t.id, require('../lib/bezp/dostep').FULL]);   // pełne uprawnienia tylko dla administratora
     if (b.installer_id !== undefined) inst = await linkInstaller(client, t.id, V.uuid(b.installer_id, 'Instalator'));
     if (!keys.length && b.installer_id === undefined) throw bad(400, 'Brak zmian.');
     await PR.fromUser(client, t.id, { create: b.installer_id === undefined || !!b.installer_id,

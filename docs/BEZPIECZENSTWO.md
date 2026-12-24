@@ -15,6 +15,11 @@ Moduł „Strefa bezpieczeństwa”: menu → Ustawienia → Strefa bezpieczeńs
 | Ekran | `routes/bezpieczenstwo.js`, `public/bezpieczenstwo.js` |
 | Testy | `test/bezpieczenstwo.js` (własna, jednorazowa baza lokalna) |
 
+## Właściciel i administrator z pełnymi uprawnieniami
+- **Właściciel** (`users.is_owner`) – jedno konto, chronione także w bazie. Tylko on nadaje pełne uprawnienia i przekazuje swoją rolę.
+- **Administrator z pełnymi uprawnieniami** – wpis `system.wlasciciel` w `user_access` (Dostęp → osoba → „Nadaj pełne uprawnienia”). Może wszystko to, co właściciel: finanse, konta, ustawienia, kopie, tryb awaryjny; LOCKDOWN go nie odcina. Nie zmieni ani nie zablokuje konta właściciela. Uprawnienie znika przy zmianie roli.
+- W kodzie: `D.full(user)` oznacza „może to co właściciel”, a `is_owner` – ochronę samego konta.
+
 ## Kopie zapasowe poza Render
 Bez magazynu kopię wykonuje i pobiera ręcznie właściciel. Automatyczne kopie działają po ustawieniu na serwerze (Render → Environment):
 
