@@ -5,6 +5,7 @@ const { pool } = require('../db');
 const { audit } = require('../lib/audit');
 const { requirePerm, can } = require('../lib/rbac');
 const P = require('../lib/pomocnik'), plany = require('../lib/asystent/plany');
+const Z = require('../lib/asystent/zlecenia'), { full } = require('../lib/bezp/dostep');
 const { wrap, bad } = require('./_util');
 
 const r = express.Router();
@@ -25,6 +26,13 @@ const one = async (req, p) => { const v = await plany.view(req.user, p); if (!v)
 r.get('/plany/:id', use, wrap(async (req, res) => { res.json(await one(req, await plany.get(req.params.id))); }));
 r.post('/plany/:id/zatwierdz', use, wrap(async (req, res) => { res.json(await one(req, await plany.approve(req, req.params.id))); }));
 r.post('/plany/:id/odrzuc', use, wrap(async (req, res) => { res.json(await one(req, await plany.reject(req, req.params.id, String((req.body || {}).note || '').slice(0, 1000)))); }));
+
+// ---------- zlecenia dla Agenta AI (praca w tle, tylko pełne uprawnienia) ----------
+const pelne = wrap(async (req, res, next) => { if (!full(req.user)) throw bad(403, 'Zadania Agentowi AI zleca właściciel albo administrator z pełnymi uprawnieniami.'); next(); });
+r.get('/zlecenia', use, pelne, wrap(async (req, res) => { res.json(await Z.list(req.user)); }));
+r.post('/zlecenia', use, pelne, wrap(async (req, res) => { const b = req.body || {}; res.status(201).json(await Z.start(req, { tekst: b.tekst, files: b.files, po: b.po })); }));
+r.get('/zlecenia/:id', use, pelne, wrap(async (req, res) => { res.json(await Z.one(req.user, req.params.id)); }));
+r.post('/zlecenia/:id/stop', use, pelne, wrap(async (req, res) => { res.json(await Z.stop(req, req.params.id)); }));
 
 r.post('/przekaz', use, wrap(async (req, res) => {
   const q = String((req.body || {}).message || '').trim();

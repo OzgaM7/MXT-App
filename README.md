@@ -315,8 +315,17 @@ Krótkie polecenie albo zdjęcie, PDF lub Excel z harmonogramem, fakturą lub WZ
 - **`plany.js`** – plan w `system_settings` (`asystent.plan:<id>`, 60 dni). Kroki to żądania do API MXT z sesją osoby, która zatwierdziła, więc obowiązują te same uprawnienia i rejestr zdarzeń.
 - **Kto zatwierdza:** zadania od razu (chyba że w rozmowie jest plik); reszta – autor polecenia; ważne (projekty, wpisy od 5 000 zł, usuwanie, e-mail do klienta, zakupy, ponad 30 montaży) – opiniuje Zarząd AI, decyduje administrator na karcie lub we Wnioskach.
 - **Wiadomości:** krok z wiadomością (stan planu `wysylka`) szyfruje i wysyła przeglądarka osoby zatwierdzającej; serwer uznaje go dopiero, gdy szyfrogram jest w bazie.
-- **Poza zasięgiem:** konta, hasła, role, ustawienia AI i bezpieczeństwa, klucze, anonimizacja, ukryte moduły.
+- **Poza zasięgiem zwykłych kont:** konta, hasła, role, ustawienia AI i bezpieczeństwa, klucze, anonimizacja, ukryte moduły.
 - **Przerwany plan:** wykonane kroki się nie powtarzają. Gdy nie wiadomo, czy krok się zapisał, plan nie wykona się ponownie.
+
+### Agent AI z pełnymi uprawnieniami (wersja 80)
+Przycisk **„Zleć zadanie Agentowi AI”** na Start (po lewej od „Nowy wniosek”) i strona `/agent`. Tylko właściciel i administrator z pełnymi uprawnieniami (`D.full`); te same konta mają pełny katalog także w zwykłej rozmowie z asystentem.
+- **Zakres:** `akcje-pelne.js` – działania dla wszystkich tras zapisu aplikacji. Trasy bez działania są w `POMINIETE` z powodem (m.in. własne hasło i 2FA, klucze szyfrowania czatu, webhooki, moduły ukryte). `test/agent.js` nie przechodzi, gdy nowa trasa zapisu nie ma ani działania, ani powodu, i wykonuje każde działanie przez API.
+- **Praca w tle:** `zlecenia.js`, zapis `asystent.zlecenie:<id>` w `system_settings` (60 dni), do 12 minut, najwyżej dwa naraz, powiadomienie na koniec. Agent działa sesją osoby zlecającej (ciasteczko tylko w pamięci): wylogowanie lub blokada konta odbiera mu dostęp. Po restarcie serwera praca nie rusza sama.
+- **Co robi sam, a co czeka:** zwykłe zmiany od razu. Na „Zatwierdź” czekają: pieniądze, konta i uprawnienia, usuwanie, ustawienia, wiadomości, sprawy ważne (z opinią Zarządu AI) oraz wszystko po wczytaniu pliku albo treści z zewnątrz (poczta, telefony, dziennik), bo może zawierać cudze polecenia.
+- **Operacje krytyczne** (tryb awaryjny, przekazanie roli właściciela itp.): karta ze skutkami, osobne potwierdzenie i ponowne podanie hasła. Ochrona konta właściciela obowiązuje bez zmian.
+- **Tajne wartości** (hasło tymczasowe, klucz, token) widzi raz osoba zatwierdzająca. Nie trafiają do bazy, dziennika ani do modelu AI.
+- Testy: `test/agent.js` (serwer), `test/ui-agent.js` (przeglądarka).
 
 ### Komunikator (od wersji 78: szyfrowanie end-to-end)
 Rozmowy prywatne i firmowe, szyfrowane na urządzeniu. Pełny opis, ograniczenia i procedury: `docs/KOMUNIKATOR.md`. Kto jest online: `lib/obecnosc.js` (pamięć serwera, ostatnie 90 s, bez zapisu w bazie).
@@ -827,6 +836,8 @@ test/harmonogram.js       testy harmonogramu: import z Excela, wczytanie z umowy
 test/erp-*.js             testy ERP: fundamenty, dział operacyjny i magazyn, ubezpieczenia, części/zakupy/finanse/pulpit właściciela
 test/ui-erp.js            test interfejsu ERP w przeglądarce (npm run test:ui)
 test/ui-teren.js          „Moje montaże” bez internetu, test w przeglądarce (npm run test:ui)
+test/agent.js             Agent AI: pokrycie tras, każde działanie i źródło, praca w tle, ochrona właściciela
+test/ui-agent.js          „Zleć zadanie Agentowi AI” w przeglądarce (npm run test:ui)
 test/planowanie.js        zbiorcze planowanie, dni robocze, przypomnienia montaży
 public/erp-*.js           ERP w przeglądarce: operacje, magazyn, pracownicy, ubezpieczenia, części i zakupy, finanse firmy i pulpit właściciela
 ```

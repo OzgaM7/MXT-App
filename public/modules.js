@@ -219,9 +219,10 @@
   const LEVEL = { krytyczny: 'danger', ostrzezenie: 'warn', info: 'info' };
   async function startPage(root, path, alive) {
     const body = frame(root, path, 'Start', new Intl.DateTimeFormat('pl-PL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Europe/Warsaw' }).format(new Date()),
-      `<button type="button" class="btn btn-secondary" id="st-req">Nowy wniosek</button><button type="button" class="btn btn-primary" id="st-task">Nowe zadanie</button>`);
+      `${me().owner ? `<button type="button" class="btn btn-secondary st-agent" id="st-agent">${icon('ai', 'ic ic-sm')}<span>Zleć zadanie Agentowi AI</span></button>` : ''}<button type="button" class="btn btn-secondary" id="st-req">Nowy wniosek</button><button type="button" class="btn btn-primary" id="st-task">Nowe zadanie</button>`);
     const reload = () => render(path, root), F = window.MXT_FIN;
     root.querySelector('#st-task').addEventListener('click', () => taskForm(null, reload));
+    if (me().owner) root.querySelector('#st-agent').addEventListener('click', () => window.MXT_AGENT.zlec());
     root.querySelector('#st-req').addEventListener('click', () => requestForm(null, reload));
     const [d, own] = await Promise.all([has('command.view') ? api('command-center')
       : Promise.all([api('tasks?scope=moje&status=otwarte'), api('approvals/moje')]).then(([t, a]) => ({ alerts: [], tasks: t.slice(0, 8), pending: a.filter(x => x.status === 'oczekuje').slice(0, 5) })),

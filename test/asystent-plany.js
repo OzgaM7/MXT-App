@@ -124,7 +124,7 @@ const lastErr = () => { const x = seen.at(-1).messages.at(-1).content[0]; return
     eq(await n(`SELECT count(*)::int AS n FROM installations x JOIN installation_workers w ON w.installation_id = x.id LEFT JOIN buildings b ON b.id = x.building_id WHERE x.project_id = $1 AND w.installer_id = $2 AND b.address LIKE 'Zielona%'`, [proj, w2]), 2, 'montaże z arkusza w projekcie i z pracownikiem');
 
     // ---------- każde działanie z listy naprawdę działa (jako administrator) ----------
-    const A = require('../lib/asystent/akcje').A, done = new Set(['harmonogram.zapisz', 'faktura.zapisz', 'material.przyjmij', 'montaz.zakoncz_budynek']);   // sprawdzane osobno
+    const done = new Set(['harmonogram.zapisz', 'faktura.zapisz', 'material.przyjmij', 'montaz.zakoncz_budynek']);   // sprawdzane osobno
     const run = async (...steps) => { const x = await ask('szef', 'zrób', [plan(steps), say('ok')]); ok(x.j.plans && x.j.plans[0], steps.map(q => q[0]) + ' – plan: ' + (lastErr() || JSON.stringify(x.j))); const y = x.j.plans[0].stan === 'wykonany' ? x : await ok1('szef', x.j.plans[0].id), v = y.j.plans ? y.j.plans[0] : y.j;
       ok(v.stan === 'wykonany', steps.map(q => q[0]) + ' – wykonanie: ' + JSON.stringify(v.kroki ? v.kroki.map(k => k.blad) : v)); steps.forEach(q => done.add(q[0])); return (await pool.query('SELECT value FROM system_settings WHERE key = $1', ['asystent.plan:' + v.id])).rows[0].value.kroki.map(k => (k.wynik || {}).id); };
     const D = warsawDay(0), room = (await call('czat/grupy', ck.szef, { name: 'Grupa ' + TAG, members: [id.monter] })).j.id;
@@ -154,7 +154,7 @@ const lastErr = () => { const x = seen.at(-1).messages.at(-1).content[0]; return
     await run(['nieobecnosc.dodaj', { user_id: id.monter, kind: 'urlop', date_from: warsawDay(40), date_to: warsawDay(41) }], ['czas.dodaj', { work_date: D, hours: 2, note: 'Biuro' }]);
     const [k2] = await run(['klient.dodaj', { name: 'Do usunięcia ' + TAG, kind: 'inny' }]); await run(['klient.archiwizuj', { id: k2 }]); await run(['klient.usun', { id: k2 }]);
     // wczytanie towaru i faktury
-    eq(Object.keys(A).filter(x => !done.has(x)).join(), '', 'sprawdzone wszystkie działania');
+    eq(require('../lib/asystent/akcje').PODSTAWOWE.filter(x => !done.has(x)).join(), '', 'sprawdzone wszystkie działania');   // pozostałe: test/agent.js
     const party = { name: 'Hurtownia', tax_id: '1234567890', address: '' }, pick = (rodzaj, extra, f) => [use('wczytaj_dokument', { zalacznik: 1, rodzaj, ...extra }), takeId(f), say('ok')];
     doc = { document_type: 'wz', document_number: 'WZ/9', document_date: D, issuer: 'X', recipient: 'MXT', project_hint: '', uncertain: '', items: [{ symbol: 'A1', name: 'Podzielnik', quantity: 5, unit: 'szt.' }, { symbol: 'B2', name: 'Plomba', quantity: 100, unit: 'szt.' }] };
     r = await ask('szef', 'przyjmij', pick('towar', { zleceniodawca_id: k }, d => plan([['material.przyjmij', { dokument_id: d, project_id: pr }]])), upload); ok(r.j.plans[0] && r.j.plans[0].kroki[0].tabela.wiersze.length === 2, 'WZ: pozycje na karcie ' + lastErr()); r = await ok1('szef', r.j.plans[0].id);

@@ -32,7 +32,7 @@
   const lead = t => { const l = String(t).split('\n').map(x => x.replace(/[*#_`]/g, '').replace(/^[-\d.)\s]+/, '').trim()).filter(x => x.length > 12)[0] || 'opinia gotowa'; return l.length > 170 ? l.slice(0, 168).replace(/\s+\S*$/, '') + '…' : l; };
   function planHtml(p) {
     const [c, l] = ST[p.stan] || ST.oczekuje, z = p.zarzad;
-    return `<section class="pl" data-plan="${esc(p.id)}" aria-label="Plan: ${esc(p.tytul)}"><header><h3>${esc(p.tytul)}</h3>${U().chip(c, l)}</header>
+    return `<section class="pl" data-plan="${esc(p.id)}"${p.krytyczny ? ' data-kryt' : ''} aria-label="Plan: ${esc(p.tytul)}"><header><h3>${esc(p.tytul)}</h3>${U().chip(c, l)}</header>
       ${p.powod ? `<p class="pl-why">${esc(p.powod)}</p>` : ''}
       ${z ? `<div class="pl-z">${z.stan === 'w_toku' ? '<b>Zarząd AI</b> <span>opiniuje ten plan. Opinia pojawi się tutaj za chwilę.</span>' : z.stan === 'blad' ? '<b>Zarząd AI</b> <span>nie wydał opinii. Plan możesz ocenić samodzielnie.</span>' : z.tekst ? `<details><summary><b>Zarząd AI:</b> ${esc(lead(z.tekst))}</summary><div class="pl-zt">${U().pre(z.tekst)}</div></details>` : '<b>Zarząd AI</b> <span>wydał opinię dla administratora.</span>'}</div>` : ''}
       <ol class="pl-l">${p.kroki.map((k, i) => stepHtml(k, i, p.kroki.length)).join('')}</ol>
@@ -50,6 +50,14 @@
     const w = await window.MXT_CZAT.wyslijDo(z.osoby.map(o => o.id), z.txt), ok = w.filter(x => !x.blad); if (!ok.length) throw new Error(w[0] ? w[0].blad : 'Nie ma do kogo wysłać pytania.');
     return z.osoby.filter(o => ok.some(x => x.id === o.id)).map(o => o.nazwa);
   }
+  // Operacja krytyczna: osobne okno ze skutkami, potem serwer pyta jeszcze o tożsamość („Potwierdź, że to Ty”).
+  const naPewno = el => new Promise(done => {
+    const w = [...el.querySelectorAll('.pl-w li')].map(x => x.textContent), co = [...el.querySelectorAll('.pl-s:not(.pl-gotowe) .pl-h b')].map(x => x.textContent);
+    const box = U().modal('Potwierdź ważną operację', `<p>Agent AI wykona: <b>${esc(co.join(', '))}</b>.</p>${w.length ? `<ul class="pl-w">${w.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`, { submit: 'Wykonaj', danger: true, onSubmit: async () => { tak = true; done(true); } });
+    let tak = false; const f = box.querySelector('form'), t = setInterval(() => { if (f.isConnected && !document.getElementById('modal').hidden) return; clearInterval(t); if (!tak) done(false); }, 150);
+  });
+  // Hasła tymczasowe, klucze i tokeny serwer podaje raz, osobie zatwierdzającej. Zostają tylko w tym oknie.
+  const pokazTajne = p => { if (p && p.sekrety && p.sekrety.length) U().modal('Zapisz teraz', `<p>Te dane widać tylko raz. Po zamknięciu okna nie da się ich odczytać.</p>${p.sekrety.map(s => `<p class="label-sm">${esc(s.nazwa)}${s.opis ? ' – ' + esc(s.opis) : ''}</p><p class="mono sel token-box">${esc(s.wartosc)}</p>`).join('')}`, { cancel: 'Mam zapisane' }); };
   // Jeden nasłuch na kontener; po zmianie stanu wywołuje change(plan).
   function bindPlans(box, change) {
     box.addEventListener('click', async e => {
@@ -57,10 +65,10 @@
       if (go) return U().go(go.dataset.plgo);
       if (more) { more.previousElementSibling.classList.remove('pl-cut'); return more.remove(); }
       if (!b) return;
-      const el = b.closest('[data-plan]'), yes = b.hasAttribute('data-plok');
+      const el = b.closest('[data-plan]'), yes = b.hasAttribute('data-plok'); if (yes && el.hasAttribute('data-kryt') && !await naPewno(el)) return;
       el.querySelectorAll('footer button').forEach(x => { x.disabled = true; }); if (yes) b.textContent = 'Wykonuję…';
       let p;
-      try { p = await api(`pomocnik/plany/${el.dataset.plan}/${yes ? 'zatwierdz' : 'odrzuc'}`, {}); if (yes) p = await wyslijZPlanu(p); if (p.stan === 'wykonany') toast('Gotowe.'); }
+      try { p = await api(`pomocnik/plany/${el.dataset.plan}/${yes ? 'zatwierdz' : 'odrzuc'}`, {}); pokazTajne(p); if (yes) p = await wyslijZPlanu(p); if (p.stan === 'wykonany') toast('Gotowe.'); }
       catch (err) { toast(err.message); p = await api('pomocnik/plany/' + el.dataset.plan).catch(() => null); }
       if (p) change(p); else el.querySelectorAll('footer button').forEach(x => { x.disabled = false; });
     });
@@ -100,15 +108,15 @@
       const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.86));
     }; img.src = url;
   });
-  async function addFiles(list, after) {
+  async function addFiles(list, after, to) {
     for (const f of [...list]) {
       try {
-        if (files.length >= 4) throw new Error('Najwyżej 4 pliki w jednej wiadomości.');
+        if ((to || files).length >= 4) throw new Error('Najwyżej 4 pliki w jednej wiadomości.');
         const pic = /^image\//.test(f.type) || /\.(jpe?g|png|heic|webp)$/i.test(f.name);
         if (!pic && !/\.(pdf|xlsx|xlsm|csv|txt)$/i.test(f.name)) throw new Error('Dodaj zdjęcie, PDF, Excel (.xlsx) albo CSV.');
         if (!pic && f.size > 10 * 1024 * 1024) throw new Error('Plik jest za duży (najwyżej 10 MB).');
         const data = pic ? await shrink(await read(f)) : await read(f);
-        files.push({ nazwa: pic ? (f.name || 'zdjęcie').replace(/\.\w+$/, '') + '.jpg' : f.name, plik: data, pic });
+        (to || files).push({ nazwa: pic ? (f.name || 'zdjęcie').replace(/\.\w+$/, '') + '.jpg' : f.name, plik: data, pic });
       } catch (e) { toast(e.message); }
     }
     after();
@@ -205,11 +213,11 @@
       <p class="muted small">W tym miesiącu: ${esc(d.admin.pytania)} wiadomości, ${esc(d.admin.przekazane)} przekazanych, koszt ${esc(U().usd(d.admin.koszt))} z limitu ${esc(U().usd(d.admin.limit_usd))}. Materiały: ${esc(d.materials)}.</p>
       <label class="toggle"><input type="checkbox" name="enabled"${d.enabled ? ' checked' : ''}> Asystent włączony dla pracowników</label>
       ${U().field('pm-l', 'Miesięczny limit kosztów (USD)', `<input id="pm-l" name="limit_usd" type="number" min="0" max="1000" step="1" required value="${esc(d.admin.limit_usd)}">`)}
-      <p class="muted small">Asystent robi tylko to, na co pozwala rola osoby, która pisze. Projekty, większe kwoty, usuwanie i e-maile do klientów opiniuje Zarząd AI, a zatwierdza administrator. Koszt opinii Zarządu i odczytu dokumentów jest liczony osobno.</p>`,
+      <p class="muted small">Asystent robi tylko to, na co pozwala rola osoby, która pisze. Zadania dla Agenta AI wliczają się w ten sam limit. Projekty, większe kwoty, usuwanie i e-maile do klientów opiniuje Zarząd AI, a zatwierdza administrator. Koszt opinii Zarządu i odczytu dokumentów jest liczony osobno.</p>`,
     { submit: 'Zapisz', onSubmit: async f => { await api('pomocnik/ustawienia', { enabled: f.querySelector('[name=enabled]').checked, limit_usd: Number(U().val(f, 'limit_usd')) }, 'PUT'); toast('Zapisano.'); U().render(path, root); } }));
     const q = new URLSearchParams(location.search).get('q');   // polecenie wpisane na Start
     if (q) { history.replaceState(history.state, '', path); send(q); }
   }
   window.MXT_MODULES.register('/pomocnik', { title: 'Asystent AI', perm: 'chat.use', render: page });
-  window.MXT_PLAN = { into: planInto };
+  window.MXT_PLAN = { into: planInto, html: planHtml, bind: bindPlans, addFiles, clip: I.clip };
 })();
